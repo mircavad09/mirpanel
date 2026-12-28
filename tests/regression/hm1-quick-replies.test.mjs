@@ -29,11 +29,11 @@ test('owner, staff and a newly created account add, edit and delete',{timeout:10
  const session=await (await owner.request.get(p.h.base+'/api/session')).json();
  const made=await owner.request.post(p.h.base+'/api/admin/team/accounts',{headers:{origin:p.h.base,'x-csrf-token':session.csrfToken},data:{login:'qa.fresh',password:'Synthetic-fresh-1',role:'staff'}});
  assert.equal(made.status(),201);
- await Promise.all([[owner,'/admin.html','sahib'],[null,'/team','isci',STAFF],[null,'/team','yeni',{username:'qa.fresh',password:'Synthetic-fresh-1'}]].map(async([context,path,name,who])=>{
+ for(const [context,path,name,who] of [[owner,'/admin.html','sahib'],[null,'/team','isci',STAFF],[null,'/team','yeni',{username:'qa.fresh',password:'Synthetic-fresh-1'}]]){
   const c=context||await p.context();if(who)await p.login(c,who);
-  const page=await c.newPage(),open=async()=>{await p.chat(page,path);await p[path==='/team'?'slash':'list'](page);};
+  const page=await c.newPage(),open=async()=>{await p.chat(page,path);await p.list(page);};
   await open();await useWindow(page,name,open);await c.close();
- }));
+ }
 });
 
 test('a seller adds, edits and deletes in the same window, in English',{timeout:60000},async()=>{
@@ -57,6 +57,38 @@ test('a seller adds, edits and deletes in the same window, in English',{timeout:
  await c.close();
 });
 async function until(page){const e=page.locator('.sc-template-error:not([hidden])');await e.waitFor();return e.textContent();}
+
+test('a saved reply shows at once even when the chat redraws meanwhile or an older list answers late',{timeout:60000},async()=>{
+ const c=await p.context();await p.login(c,STAFF);const page=await c.newPage();
+ await page.goto(p.h.base+'/team',{waitUntil:'load'});await page.waitForFunction(()=>window.MirpanelPersonalReplies);
+ // The same chat state in a rebuilt composer: what the live chat does on read receipts and new messages.
+ const mount=()=>page.evaluate(async()=>{
+  const {supportComposer}=await import('/community-assets/support-chat-ui.js');window.__state??={};document.getElementById('hm1')?.remove();
+  const form=document.createElement('form'),text=document.createElement('textarea'),send=document.createElement('button');
+  form.id='hm1';form.style.cssText='position:fixed;left:20px;right:20px;bottom:20px;z-index:9999;background:#111';send.type='submit';form.append(text,send);form.onsubmit=e=>e.preventDefault();document.body.append(form);
+  supportComposer(form,text,{state:window.__state,error(){},templates:o=>window.MirpanelSupportTemplates(o)});
+ });
+ const URL_='**/api/team/personal-replies*',gate=()=>{let open;const wait=new Promise(r=>open=r);return {wait,open};};
+ const visible=text=>page.locator('#hm1 .sc-template-row',{hasText:text}).waitFor();
+ // 1. The chat is rebuilt while the save is on its way; the save answers before the new window has its list.
+ const post=gate(),list=gate(),asked=gate();let hold=false;
+ const slow=async route=>{
+  if(route.request().method()==='POST'){const r=await route.fetch();await post.wait;return route.fulfill({response:r});}
+  if(!hold)return route.continue();
+  hold=false;const r=await route.fetch();asked.open();await list.wait;return route.fulfill({response:r});
+ };
+ await mount();await page.locator('#hm1 .sc-templates-button').click();await page.locator('#hm1 .sc-template-add').waitFor();await page.waitForLoadState('networkidle').catch(()=>{});
+ await page.route(URL_,slow);
+ // A list request that started before the save answers after it.
+ hold=true;await page.evaluate(()=>{void window.MirpanelSupportTemplates({fresh:true});});await asked.wait;
+ await page.locator('#hm1 .sc-template-add').click();await page.locator('#hm1 .sc-template-editor textarea').fill('Yenidən çəkiləndə');
+ const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('personal-replies'));
+ await page.locator('#hm1 .sc-template-save').click();await mount();
+ post.open();await saved;await page.waitForTimeout(300);list.open();
+ await visible('Yenidən çəkiləndə');await page.waitForTimeout(500);await visible('Yenidən çəkiləndə');
+ assert.equal(await page.locator('#hm1 .sc-template-row',{hasText:'Yenidən çəkiləndə'}).count(),1);
+ await page.unroute(URL_,slow);await c.close();
+});
 
 test('two sign-ins in one browser: each panel writes to its own account only',{timeout:80000},async()=>{
  const c=await p.context();await p.login(c);await p.login(c,STAFF);

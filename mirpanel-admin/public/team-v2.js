@@ -334,8 +334,9 @@
  // Live support: quick replies for the composer's ⚡ button and "/" shortcut (text in the panel language, editable).
  let templates=null,templatesAt=0;
  // Shared list (Komanda → Hazır mesajlar) first, then this account's personal replies.
- let personalRows=null,personalAt=0,personalEditable=false;
- async function loadPersonal(fresh){if(fresh||!personalRows||Date.now()-personalAt>60000){try{const d=await api('/api/team/personal-replies');personalRows=d.replies||[];personalEditable=d.editable===true;personalAt=Date.now();}catch{personalRows=personalRows||[];}}return personalRows;}
+ // personalEdits: a list asked for before a change is out of date when it answers after it, so it is asked for again.
+ let personalRows=null,personalAt=0,personalEditable=false,personalEdits=0;
+ async function loadPersonal(fresh){if(fresh||!personalRows||Date.now()-personalAt>60000){try{let d,edits;do{edits=personalEdits;d=await api('/api/team/personal-replies');}while(edits!==personalEdits);personalRows=d.replies||[];personalEditable=d.editable===true;personalAt=Date.now();}catch{personalRows=personalRows||[];}}return personalRows;}
  window.MirpanelSupportTemplates=async({fresh=false}={})=>{const [shared,own]=await Promise.all([(async()=>{if(!templates||Date.now()-templatesAt>60000){try{templates=(await api('/api/team/templates')).templates||[];templatesAt=Date.now();}catch{templates=templates||[];}}return templates;})(),loadPersonal(fresh)]);
   if(window.MirpanelPersonalReplies)window.MirpanelPersonalReplies.editable=personalEditable;
   // Each account (owner, staff, seller) has its own editable list, seeded once on the server with the 4 defaults.
@@ -368,7 +369,7 @@
   catch(e){const kind=await personalFailure(e);throw Object.assign(Error(PERSONAL_ERRORS[kind][lang()==='az'?0:1]),{status:e.status,kind});}
  }
  // The saved change is applied to the kept list too: a failed refresh must not hide it.
- const personalChange=change=>{if(personalRows)personalRows=change(personalRows);personalAt=0;};
+ const personalChange=change=>{personalEdits++;if(personalRows)personalRows=change(personalRows);personalAt=0;};
  window.MirpanelPersonalReplies={editable:false,account:team?.id||'owner',
   async add(text,requestId){const saved=await personalCall('POST',null,{text,requestId});personalChange(rows=>[...rows.filter(x=>x.id!==saved.id),saved]);return saved;},
   async edit(id,text){const saved=await personalCall('PATCH',id,{text});personalChange(rows=>rows.map(x=>x.id===id?{...x,text:saved.text}:x));return saved;},

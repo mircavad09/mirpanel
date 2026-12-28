@@ -56,6 +56,8 @@ export function highlightSupportMessage(node){
 // templates (team only): async ()=>[{text}] — ⚡ button and "/" open a searchable list; a click puts the text into the box.
 // An unsaved quick reply is offered once, in the first chat opened after the page loads.
 let draftResumed=false;
+// The composer on screen: a change saved by one that was rebuilt meanwhile is shown here.
+let refreshQuickReplies=null;
 export const resumeQuickReplyDraft=()=>{draftResumed=false;};
 export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null,linkCatalog=null}){
  form.classList.add('sc-compose');
@@ -166,7 +168,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=[...(problemTemplate?[problemTemplate]:[]),...list].filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
   found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x));
    if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✏️','sc-template-tool'),del=el('button','🗑','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
-    tap(edit,()=>editor(x));tap(del,async()=>{if(del.disabled)return;del.disabled=true;try{await personal().remove(x.id);list=list.filter(y=>y.id!==x.id);drawnKey='';draw('');await reloadList();}catch(e){error(e.message);del.disabled=false;}});row.append(b,edit,del);items.append(row);}
+    tap(edit,()=>editor(x));tap(del,async()=>{if(del.disabled)return;del.disabled=true;try{await personal().remove(x.id);list=list.filter(y=>y.id!==x.id);drawnKey='';draw('');await refreshQuickReplies();}catch(e){error(e.message);del.disabled=false;}});row.append(b,edit,del);items.append(row);}
    else items.append(b);});
   if(!found.length)items.append(el('p',tr('chat.templateNone','Hazır mesaj tapılmadı'),'sc-template-empty'));
   if(personal()?.editable){const add=el('button',tr('chat.personalAdd','+ Yeni mesaj'),'sc-template-add');add.type='button';tap(add,()=>editor(null));items.append(add);}}
@@ -193,7 +195,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
    state.templateDraft={requestId:kept.requestId,id:kept.id||null,text:kept.text.slice(0,500),item:kept.item||null};state.templatesOpen=true;
   }catch{}
  }
- async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}draw(sheet?.querySelector('input')?.value||'');drawStrip();}
+ async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}if(!sheet?.querySelector('.sc-template-editor'))draw(sheet?.querySelector('input')?.value||'');drawStrip();}
  function editor(item){if(!sheet)return;drawnKey='';const items=sheet.querySelector('.sc-template-list'),box=el('form',null,'sc-template-editor'),area=el('textarea'),save=el('button',tr('chat.personalSave','Saxla'),'sc-template-save'),cancel=el('button',tr('chat.personalCancel','Ləğv et'),'sc-template-cancel');
   area.maxLength=500;area.rows=3;
   const same=state.templateDraft?.id===(item?.id||null)?state.templateDraft:null,draft=state.templateDraft=same||{requestId:crypto.randomUUID(),id:item?.id||null,text:item?.text||'',item:item||null};
@@ -207,7 +209,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   tap(cancel,()=>{finished();drawnKey='';draw(sheet.querySelector('input')?.value||'');});
   box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v||draft.saving)return;draft.saving=true;draft.problem='';draft.paint();try{const saved=item?await personal().edit(item.id,v):await personal().add(v,draft.requestId);finished();
    // Show it at once (no wait for the reload), then confirm from the server.
-   if(saved?.id)list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list.filter(x=>x.id!==saved.id),{id:saved.id,text:saved.text,personal:true}];if(state.templateDraft)return;draft.close();await reloadList();}catch(err){draft.saving=false;draft.problem=err.message;draft.paint();}};}
+   if(saved?.id)list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list.filter(x=>x.id!==saved.id),{id:saved.id,text:saved.text,personal:true}];if(state.templateDraft)return;draft.close();await refreshQuickReplies();}catch(err){draft.saving=false;draft.problem=err.message;draft.paint();}};}
  function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
  function pick(item){const problem=item===problemTemplate;if(problem){if(state.edit)cancelEdit();if(state.file){error('Problem formunu göndərməzdən əvvəl faylı silin.');return;}state.problemPrompt=true;}else delete state.problemPrompt;const value=problem?item.body:item.text;text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
@@ -219,7 +221,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
- if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});takeKeptDraft();if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
+ if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});refreshQuickReplies=reloadList;takeKeptDraft();if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
  paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;delete state.links;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.links?.length?{links:snapshot.links.map(x=>({type:x.type,id:x.id}))}:{}),...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};

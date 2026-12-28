@@ -44,12 +44,6 @@ export async function openPanel(){
   },
   // The lightning button opens the list; it stays open when the chat redraws itself.
   async list(page){await page.locator('.ps-detail .sc-templates-button').first().click();await page.locator('.sc-template-sheet:not([hidden]) .sc-template-add').waitFor();},
-  // "/" does the same. A chat that was just opened may still redraw once, so the key is pressed again then.
-  async slash(page){
-   const box=page.locator('.ps-detail .ps-compose textarea').first(),add=page.locator('.sc-template-sheet:not([hidden]) .sc-template-add');
-   for(let n=0;n<4;n++){await box.fill('');await box.pressSequentially('/');await page.waitForTimeout(700);if(await add.isVisible())return;}
-   throw Error('SLASH_LIST_CLOSED');
-  },
   row:(page,text)=>page.locator('.sc-template-row',{has:page.locator('.sc-template',{hasText:text})}),
   async rows(key){return (await h.pool.query('select text from mirpanel_community.account_quick_replies where account_key=$1 order by created_at,id',[key])).rows.map(x=>x.text);},
   async id(login){return (await h.pool.query('select id from mirpanel_community.team_accounts where login=$1',[login])).rows[0].id;},
