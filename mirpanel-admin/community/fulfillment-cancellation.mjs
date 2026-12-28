@@ -88,7 +88,7 @@ export async function cancelFulfillment(pool,actor,id,input){
   const last4=order.method_last4_snapshot||order.last4;
   const preview={orderCode:order.order_code,method:electronic?({ 'apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10' }[purchase.method]):wallet?'MirPanel balansı':bank+(/^\d{4}$/.test(last4||'')?' •••• '+last4:''),refundCents,full,refundStatus:wallet?'wallet_refunded':'card_pending',lines:remaining.map(x=>({...x,title:lines[x.index].title,plan:lines[x.index].planName}))};
   const previewToken=createHash('sha256').update(JSON.stringify({id,...preview})).digest('hex');
-  if(!input){await c.query('commit');return {...preview,previewToken};}
+  if(!input){await c.query('commit');return {...preview,paidCents:total,previewToken};}
   if(input.previewToken!==previewToken)throw conflict('Sifarişin təhvil və ya məbləğ vəziyyəti dəyişib. Yenidən yoxlayıb təsdiqləyin.');
   if(wallet&&refundCents){
    await postLedger(c,{actor:order.user_id,user:order.user_id,key:id,cents:refundCents,kind:'purchase_refund',reason:electronic?'Sifariş №'+order.order_code+' — ləğvə görə MirPanel balansına qaytarma':'Təhvil verilməyən sifarişin balans qaytarılması'});

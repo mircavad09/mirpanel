@@ -14,7 +14,7 @@ const assets=[
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
 const version='v3a-efab4782db7cb3fd';
-const profileVersion=file=>['account-panel.js','profile-entry.js'].includes(file)?'netflix-legacy-1':version;
+const profileVersion=file=>['account-panel.js','profile-entry.js'].includes(file)?'pl-1':version;
 const designAssets=new Set(['catalog-card.css','catalog-card.js','cms-site.js','desktop-header.css','desktop-header.js','desktop-purchases.js','home-loading.css','home-sections.css','site-header.js','support-widget.js']);
 const names=assets.map(file=>file.split('/').pop().replaceAll('.','\\.')).join('|');
 

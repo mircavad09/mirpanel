@@ -525,7 +525,7 @@ function netflixScreen(animation,create){
    const delivered=partial?(o.cancellation.units||[]).filter(u=>u.index===i).sort((a,b)=>a.ordinal-b.ordinal).map((u,_,units)=>{
     if(!u.cancelled){const d=lineDeliveries.find(r=>r.id===u.deliveryId);return d?renderDeliveryCard(d,u.ordinal):'';}
     const position=units.filter(x=>x.cancelled&&x.ordinal<u.ordinal).length;
-    const cents=Number.isSafeInteger(cancelledLine?.cents)&&cancelled?Math.floor((position+1)*cancelledLine.cents/cancelled)-Math.floor(position*cancelledLine.cents/cancelled):null;
+    const cents=Number.isSafeInteger(u.cents)?u.cents:Number.isSafeInteger(cancelledLine?.cents)&&cancelled?Math.floor((position+1)*cancelledLine.cents/cancelled)-Math.floor(position*cancelledLine.cents/cancelled):null;
     return '<article class="browser-order-delivery browser-partial-disabled"><header><del>'+esc('Otaq '+(u.ordinal+1)+' · '+x.title)+'</del><small>Ləğv edildi</small></header><p>Bu ədəd ləğv edildi, giriş məlumatı bağlandı.</p>'+
      (cents>0&&o.cancellation.refundStatus==='wallet_refunded'?'<p class="browser-partial-active">'+esc(money(cents/100))+' balansınıza qaytarıldı.</p>':'')+'</article>';
    }).join(''):lineDeliveries.map(renderDeliveryCard).join('');

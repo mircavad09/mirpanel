@@ -64,6 +64,7 @@ function cancellationCard(order){
  if(!at)return null;
  const reason=cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
  return {kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,
+  ...(cancellation?.refundStatus==='wallet_refunded'&&cancellation.refundCents>0?{refundCents:cancellation.refundCents}:{}),
   lines:deliveryLines(order).map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))};
 }
 const cancelledOrders="(o.status in ('cancelled','canceled') or o.fulfillment_cancellation is not null)";

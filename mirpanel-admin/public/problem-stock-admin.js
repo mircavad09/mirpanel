@@ -33,10 +33,10 @@ const english={
  'Stokda uyğun hesab yoxdur.':'No matching stock account.','Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.':'Manual replacement is unavailable for this order.'
 };
 
-export async function openProblemStock({api,endpoint,source,ownerAnchor,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report}){
+export async function openProblemStock({api,endpoint,source,ownerAnchor,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report,refund=false}){
  if(document.querySelector('dialog[open]'))return;
  if(!document.querySelector('link[data-problem-stock-modal]')){
-  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=urgent-u-1',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
+  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=pl-1',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
  }
  const language=translate('Bağla')==='Bağla'?'az':'en';
  const t=text=>language==='en'?(english[text]||translate(text)):text;
@@ -80,7 +80,10 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
   if(readCurrent){const ribbon=element('span',t('YENİ'));ribbon.className='problemStockNew';current.append(ribbon,loading);}
   const decisionStatus=element('p');decisionStatus.setAttribute('role','status');
   const retry=element('button',t('Yenidən cəhd et'));retry.type='button';retry.hidden=true;
-  actions.append(works,broken);current.append(actions,decisionStatus,retry);content.append(current);
+  // The owner can return the payment without first marking the account faulty.
+  const refundRow=element('div'),refundButton=element('button',t('Ödənişi geri qaytar'));
+  refundRow.className='problemStockRefund';refundRow.hidden=true;refundButton.type='button';refundRow.append(refundButton);
+  actions.append(works,broken);current.append(actions,refundRow,decisionStatus,retry);content.append(current);
   const blocked=contextError&&[400,403,404,409].includes(contextError.status);
   if(contextError){decisionStatus.textContent=t(contextError.message);retry.hidden=!!blocked;broken.disabled=!!blocked;}
   else if(broken.disabled)decisionStatus.textContent=t('Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.');
@@ -126,6 +129,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
     return data?.cancelled?null:data?.lines?.flatMap(line=>line.accounts||[]).find(account=>account.deliveryId===anchor.deliveryId);
    },status);
    works.disabled=!resolveWorking;
+   refundRow.hidden=!refund||window.MirpanelTeam?.role==='seller'||!(anchor.orderId||report?.orderId);
   }).catch(error=>{loading.textContent=t(error.message);});
   works.onclick=async()=>{
    if(busy)return;
@@ -153,6 +157,18 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
    finally{broken.disabled=dialog.classList.contains('problemStockBulk');setBusy(false);}
   };
   retry.onclick=()=>broken.onclick();
+  refundButton.onclick=async()=>{
+   if(busy)return;
+   refundButton.disabled=true;
+   try{
+    const {openCompletedRefund}=await import(new URL('./completed-order-refund.js?v=pl-1',import.meta.url).href);
+    const ordinal=/^[^:]+:\d+:(\d+)$/.exec(report?.productLineId||'')?.[1];
+    // This window stays open underneath, so "Geri" returns to everything typed here.
+    await openCompletedRefund(anchor.orderId||report.orderId,{api,returnFocus:refundButton,problem:{deliveryId:anchor.deliveryId,ordinal},
+     updated:async()=>{dialog.close();await onSent?.();}});
+   }catch(error){status.textContent=t(error.message);}
+   finally{refundButton.disabled=false;}
+  };
 
   function renderBulk({rows,email,brokenAt}){
    const card=element('section'),summary=element('div'),product=element('div');
@@ -170,7 +186,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
    responsiveLabel(works,'✓ Hesab işləyir','✓ İşləyir');
    responsiveLabel(broken,'✗ Həqiqətən xarabdır','✗ Xarabdır');
    broken.setAttribute('aria-pressed','true');
-   card.append(summary,actions);
+   card.append(summary,actions,refundRow);
    const list=element('section'),head=element('h4'),all=element('button'),buyers=element('div'),more=element('div');
    list.className='problemStockBuyers';const others=Math.max(0,rows.length-1);
    for(const [label,kind] of [['Bu hesab daha {n} müştəridə var','Desktop'],['Daha {n} müştəridə var','Mobile']]){

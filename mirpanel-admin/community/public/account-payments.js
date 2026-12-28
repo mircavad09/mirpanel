@@ -1,1 +1,1 @@
-export {mountPayments} from './payment-operations.js?v=payment-return-1';
+export {mountPayments} from './payment-operations.js?v=pl-1';

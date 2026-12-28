@@ -1701,7 +1701,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=sf-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=pl-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
@@ -2038,6 +2038,7 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
     if(pathname==='/order-status-share.js')return serveFile(response,'order-status-share.js');
     if(pathname==='/completed-order-refund.js')return serveFile(response,'completed-order-refund.js');
     if(pathname==='/cancellation-message-form.js')return serveFile(response,'cancellation-message-form.js');
+    if(pathname==='/refund-dialog.css')return serveFile(response,'refund-dialog.css');
     return json(response, 404, { error: "Səhifə tapılmadı." });
   } catch (error) {
     if(adminSessionUnavailable(request,response,error))return;

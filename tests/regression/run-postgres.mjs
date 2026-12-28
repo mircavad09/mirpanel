@@ -1,5 +1,8 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
+ ['--test','tests/regression/pl1-refund-amount.test.mjs'],
+ ['--test','tests/regression/pl1-refund-dialog.test.mjs'],
+ ['--test','tests/regression/pl1-support-problem.test.mjs'],
  ['--test','tests/regression/sr1-content.test.mjs'],
  ['--test','tests/regression/sr1-browser.test.mjs'],
  ['--test','tests/regression/sr1-order.test.mjs'],

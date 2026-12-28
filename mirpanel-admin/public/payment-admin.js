@@ -1304,26 +1304,16 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     paymentState.selectedMethodId = ""; $p("paymentMethodEditor").innerHTML = ""; toast("Ödəniş üsulu təhlükəsiz saxlanıldı."); await loadMethods();
   }
 
-  async function paymentActionDialog({ title, message, confirmText = "Təsdiqlə", danger = false, cancellationReason = false }) {
-    const shared=cancellationReason?await import('/cancellation-message-form.js?v=single-message-20261206-v2'):null;
+  async function paymentActionDialog({ title, message, confirmText = "Təsdiqlə", danger = false }) {
     return new Promise((resolve) => {
       const dialog = document.createElement("dialog"); dialog.className = "paymentActionDialog";
-      dialog.innerHTML = `<form method="dialog" class="paymentActionDialogCard"><div class="sectionHead"><div><h3>${escp(shared?.cancellationHeading||title)}</h3><p>${escp(message)}</p></div>${cancellationReason?'':'<button class="btn" type="button" data-payment-dialog-close aria-label="Bağla">×</button>'}</div><div class="paymentOrderActions"><button class="btn" type="button" data-payment-dialog-close>${cancellationReason?'Geri':'Ləğv et'}</button><button class="btn ${danger ? "danger" : "primary"}" type="submit">${escp(confirmText)}</button></div></form>`;
-      if(shared)dialog.querySelector('.paymentOrderActions').before(shared.cancellationMessageField().label);
+      dialog.innerHTML = `<form method="dialog" class="paymentActionDialogCard"><div class="sectionHead"><div><h3>${escp(title)}</h3><p>${escp(message)}</p></div><button class="btn" type="button" data-payment-dialog-close aria-label="Bağla">×</button></div><div class="paymentOrderActions"><button class="btn" type="button" data-payment-dialog-close>Ləğv et</button><button class="btn ${danger ? "danger" : "primary"}" type="submit">${escp(confirmText)}</button></div></form>`;
       document.body.appendChild(dialog);
       const finish = (result) => { dialog.close(); dialog.remove(); resolve(result); };
       dialog.querySelectorAll("[data-payment-dialog-close]").forEach((button) => button.addEventListener("click", () => finish(false)));
       dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish(false); }, { once: true });
-      const reason=dialog.querySelector('textarea[name="reason"]');
-      reason?.addEventListener("input",()=>reason.setCustomValidity(""));
-      dialog.querySelector("form").addEventListener("submit", (event) => {
-        event.preventDefault();
-        if(!reason){finish(true);return;}
-        const value=reason.value;
-        if(!value.trim()){reason.setCustomValidity("Ləğv səbəbini yazın.");reason.reportValidity();return;}
-        finish({reason:value});
-      });
-      dialog.showModal(); (reason||dialog.querySelector('button[type="submit"]'))?.focus();
+      dialog.querySelector("form").addEventListener("submit", (event) => { event.preventDefault(); finish(true); });
+      dialog.showModal(); dialog.querySelector('button[type="submit"]')?.focus();
     });
   }
 
@@ -1335,15 +1325,9 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if(action==='cancel-fulfillment'){
       if(paymentState.orderActions.has(id))return;
       paymentState.orderActions.add(id);
-      const url='/api/admin/payment-orders/'+id+'/cancel-fulfillment';
       try{
-        const preview=await paymentApi(url);
-        const amount=(preview.refundCents/100).toFixed(2).replace('.',',')+' ₼';
-        const refund=preview.refundStatus==='wallet_refunded'?`Sifarişin seçilmiş hissəsi ləğv ediləcək və ${amount} müştərinin MirPanel balansına əlavə olunacaq. Məbləğ bank kartına qaytarılmır.`:`Əl ilə karta qaytarılacaq: ${amount}. Köçürmə avtomatik icra edilmir.`;
-        const reason=await paymentActionDialog({title:'Sifariş ləğv edilsin?',message:`Sifariş №${preview.orderCode}. Ödəniş üsulu: ${preview.method}. ${(preview.lines||[]).map(x=>`${x.title||'Məhsul'} · ${x.plan||''} · ${x.quantity} ədəd`).join('; ')}. ${refund}`,confirmText:'Ləğvi təsdiqlə',danger:true,cancellationReason:true});
-        if(!reason)return;
-        await paymentApi(url,{method:'POST',body:JSON.stringify({previewToken:preview.previewToken,...reason})});
-        invalidateOrders({historicalFinance:true});toast('Ləğv qeydə alındı.');await loadOrders({automatic:true});
+        const {openPendingCancellation}=await import('/completed-order-refund.js?v=pl-1');
+        await openPendingCancellation(id,{api:paymentApi,updated:async()=>{invalidateOrders({historicalFinance:true});toast('Ləğv qeydə alındı.');await loadOrders({automatic:true});}});
       }finally{paymentState.orderActions.delete(id);}
       return;
     }
@@ -1723,7 +1707,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {
-          const {openCompletedRefund}=await import('/completed-order-refund.js?v=cancel-stock-1');
+          const {openCompletedRefund}=await import('/completed-order-refund.js?v=pl-1');
           await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async result=>{
             invalidateOrders({historicalFinance:true});await loadOrders({automatic:true});
             const stock=result?.stockReturn;

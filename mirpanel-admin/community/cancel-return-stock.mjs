@@ -1,8 +1,12 @@
 import {randomUUID} from 'node:crypto';
 import {replacementHeld} from './replacement-stock-hold.mjs';
 
+export const refundedProblemReason='Problemli hesab · ödəniş qaytarılıb';
+
 // Caller owns the fulfillment advisory lock and the order row lock.
-export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,bindings,legacyRooms=false,order,removed=[]}){
+// A unit cancelled from the problem window may be faulty: it leaves the customer
+// but waits in the existing review state until an admin checks it.
+export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,bindings,legacyRooms=false,order,removed=[],problem=false}){
  const targets=new Set(deliveryIds);
  const roomIds=bindings.rooms.filter(r=>targets.has(r.delivery_id)).map(r=>r.id);
  const stockIds=bindings.stock.filter(r=>targets.has(r.delivery_id)).map(r=>r.id);
@@ -11,7 +15,8 @@ export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,binding
  const skip=(kind,id,reason)=>result.skipped.push({kind,id,reason});
  const {rows:[tables]}=await c.query(`select to_regclass('mirpanel_community.problem_stock_deliveries') replacements,
   to_regclass('mirpanel_community.ready_stock_management') management,
-  to_regclass('mirpanel_community.netflix_room_assignment_history') room_history`);
+  to_regclass('mirpanel_community.netflix_room_assignment_history') room_history,
+  exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.ready_stock_units') and attname='review_reason' and not attisdropped) review`);
  const replaced=tables.replacements?new Set((await c.query(`select old_unit_id from mirpanel_community.problem_stock_deliveries
   where old_unit_id=any($1::uuid[])`,[[...roomIds,...stockIds]])).rows.map(x=>x.old_unit_id)):new Set();
  if(roomIds.length){
@@ -32,6 +37,14 @@ export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,binding
     r.marked||r.availability!=='available'&&!(legacyRooms&&r.availability==='review')?'review':
     r.expired?'expired':r.synthetic?'synthetic':renewals.has(r.delivery_id)?'paid_renewal':
     r.assigned||r.reserved||replacementHeld(r)?'reserved':null;
+   if(problem&&!['reassigned','deleted'].includes(reason)){
+    const bound=['replaced','paid_renewal','reserved'].includes(reason);
+    if((await c.query(`update mirpanel_community.netflix_room_units set availability='review'${bound?'':',delivery_id=null'}
+     where id=$1 and delivery_id=$2`,[r.id,r.delivery_id])).rowCount!==1)throw Error('CANCEL_STOCK_BINDING_CHANGED');
+    if(!bound&&tables.room_history)await c.query(`insert into mirpanel_community.netflix_room_assignment_history
+     (id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,[randomUUID(),r.id,r.delivery_id,'problem-refund:'+actor,r.ends_on]);
+    skip('room',r.id,'review');continue;
+   }
    if(reason){skip('room',r.id,reason);continue;}
    if((await c.query(`update mirpanel_community.netflix_room_units set delivery_id=null,availability='available'
     where id=$1 and delivery_id=$2`,[r.id,r.delivery_id])).rowCount!==1)throw Error('CANCEL_STOCK_BINDING_CHANGED');
@@ -51,6 +64,13 @@ export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,binding
   for(const u of rows){
    const reason=!targets.has(u.delivery_id)?'reassigned':u.deleted_at?'deleted':replaced.has(u.id)?'replaced':
     u.review!=null?'review':u.assignment_id||replacementHeld(u)?'reserved':null;
+   if(problem&&!['reassigned','deleted'].includes(reason)){
+    // Without the review columns the unit simply stays bound, so it cannot be sold.
+    if(tables.review)await c.query(`update mirpanel_community.ready_stock_units set review_reason=coalesce(review_reason,$3),
+     review_original_cipher=coalesce(review_original_cipher,message_cipher)${['replaced','reserved'].includes(reason)?'':',delivery_id=null'}
+     where id=$1 and delivery_id=$2`,[u.id,u.delivery_id,refundedProblemReason]);
+    skip('account',u.id,'review');continue;
+   }
    if(reason){skip('account',u.id,reason);continue;}
    if((await c.query('update mirpanel_community.ready_stock_units set delivery_id=null where id=$1 and delivery_id=$2',
     [u.id,u.delivery_id])).rowCount!==1)throw Error('CANCEL_STOCK_BINDING_CHANGED');
@@ -78,6 +98,6 @@ export async function releaseCancelledStock(c,{orderId,actor,deliveryIds,binding
   [orderId,JSON.stringify(selected)]);
  }
  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
-  values('admin',$1,'order.cancelled_stock_returned','order',$2,$3)`,[actor,orderId,result]);
+  values('admin',$1,'order.cancelled_stock_returned','order',$2,$3)`,[actor,orderId,problem?{...result,cause:refundedProblemReason}:result]);
  return {returned:result.returned,skipped:result.skipped.map(({reason})=>reason)};
 }

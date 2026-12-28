@@ -15,6 +15,16 @@ export function cancelledUnits(cancellation,units){
  if(Array.isArray(cancellation.units))return cancellation.units;
  return (cancellation.lines||[]).flatMap(line=>units.filter(unit=>unit.index===line.index).slice(-line.quantity));
 }
+// What was really returned for each unit: every confirmation splits only its own money.
+export function unitRefunds(cancellation){
+ const result=new Map();
+ for(const event of cancellation?.events||[])for(const line of event.lines||[]){
+  const units=(event.units||[]).filter(unit=>unit.index===line.index);
+  if(Number.isSafeInteger(line.cents))units.forEach((unit,i)=>result.set(unitKey(unit),
+   Math.floor((i+1)*line.cents/units.length)-Math.floor(i*line.cents/units.length)));
+ }
+ return result;
+}
 export function activeDeliveryRecords(lines,records,cancellation){
  if(cancellation?.mode!=='completed_refund'||!cancellation.units)return records;
  const removed=new Set(cancellation.units.map(unitKey));

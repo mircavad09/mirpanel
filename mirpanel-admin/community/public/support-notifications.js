@@ -10,8 +10,11 @@ export function createSupportNotifier(button,status,testButton,{site=false}={}){
  const claims=new Set(),account=()=>site?'customer':window.MirpanelTeam?.id||'owner';
  function label(){enabled=soundSetting(account(),site?'customer':'admin');button.textContent=enabled?'Bildiriş səsini söndür':'Bildiriş səsini aktiv et';button.setAttribute('aria-pressed',String(enabled));}
  async function claim(key){if(claims.has(key))return false;claims.add(key);try{
-  db??=new Promise((resolve,reject)=>{const r=indexedDB.open('mirpanel-support-notifications',1);r.onupgradeneeded=()=>r.result.createObjectStore('played');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-  const store=await db;return await new Promise(resolve=>{const tx=store.transaction('played','readwrite');tx.objectStore('played').add(true,key);tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);});
+  db??=new Promise((resolve,reject)=>{const r=indexedDB.open('mirpanel-support-notifications',1);r.onupgradeneeded=()=>r.result.createObjectStore('played');r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>reject(r.error);});
+  // A blocked browser store must not hold back later messages.
+  const late=new Promise(resolve=>setTimeout(resolve,1500));
+  const store=await Promise.race([db,late]);if(!store)return true;
+  return await new Promise(resolve=>{late.then(()=>resolve(true));const tx=store.transaction('played','readwrite');tx.objectStore('played').add(true,key);tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);});
  }catch{return true;}}
  async function consent(){
   if(!('Notification' in window)||Notification.permission!=='default'||consentAsked)return;

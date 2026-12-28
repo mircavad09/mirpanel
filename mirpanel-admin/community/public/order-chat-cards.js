@@ -190,6 +190,9 @@ export function orderChatCard(event,options={}){
   const lines=el('ul');for(const x of event.lines){const line=el('li');line.append(el('strong',x.title));if(x.plan)line.append(el('span',x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')));lines.append(line);}card.append(lines);
  }
  const total=el('div',null,'mp-chat-order-total');total.append(el('span',paid?'Ödənildi':'Cəmi'),el('strong',(event.amount/100).toFixed(2).replace('.',',')+' '+(event.currency==='AZN'?'₼':event.currency)));if(Number.isSafeInteger(event.amount)&&(!itemNotice||paid))card.append(total);
+ if(cancelled&&Number.isSafeInteger(event.refundCents)&&event.refundCents>0){
+  const refund=el('div',null,'mp-chat-order-total');refund.append(el('span','Balansınıza qaytarılıb'),el('strong',(event.refundCents/100).toFixed(2).replace('.',',')+' ₼'));card.append(refund);
+ }
  if(cancelled&&event.reason)card.append(el('p',event.reason,'mp-chat-order-reason'));
  const href='/profil?tab=sifarislerim&order='+encodeURIComponent(event.orderCode);
  const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';if(admin){node.target='_blank';node.rel='noopener';}else if(event.kind!=='replacement')node.addEventListener('click',()=>readChatBell(event.id));return node;};
