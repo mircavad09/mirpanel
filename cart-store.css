@@ -137,7 +137,7 @@ body:has(.mir-cart-modal-layer[open] .mir-cart-drawer[open]:not(.mir-cart-page))
 
 /* One visual-viewport coordinate system, including direct /sebet entry. */
 html.mir-cart-open{overflow:hidden;overscroll-behavior:none}
-html.mir-cart-open :is(.site-header,.browser-bottom-nav,.community-bottom-nav,.account-mobile-balance,.whatsapp-float,.floating-whatsapp){pointer-events:none}
+html.mir-cart-open :is(.site-header,.browser-bottom-nav,.community-bottom-nav,.account-mobile-balance){pointer-events:none}
 html body dialog.mir-cart-drawer[data-cart-window]{position:fixed;inset:auto 0 auto;margin:0 auto;top:calc(var(--cart-view-top,0px) + var(--cart-view-height,100dvh)/2);transform:translateY(-50%);width:min(440px,calc(100% - 28px));height:auto;min-height:0;max-height:calc(var(--cart-view-height,100dvh) - 48px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0;z-index:2147483646;animation:mir-cart-viewport-in .18s ease-out}
 html body dialog.mir-cart-drawer[data-cart-window][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 html body dialog.mir-cart-drawer[data-cart-window]>.mir-cart-body{min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

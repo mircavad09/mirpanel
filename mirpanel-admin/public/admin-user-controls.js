@@ -78,7 +78,6 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  field(info,'Telefon',profile.phone);
  const social=field(info,'Sosial',null),links=social.lastElementChild;links.replaceChildren();links.className='uc-social';
  for(const [name,value,path] of [
-  ['WhatsApp',profile.whatsapp,'M4 20l1.5-4A8 8 0 1 1 9 19z'],
   ['Instagram',profile.social_links?.instagram,'M5 4h14l1 1v14l-1 1H5l-1-1V5z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M17 7h.01'],
   ['Facebook',profile.social_links?.facebook,'M14 21v-8h3l1-4h-4V7c0-1 1-2 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8z'],
   ['TikTok',profile.social_links?.tiktok,'M14 4v12a4 4 0 1 1-4-4 M14 4a5 5 0 0 0 6 5']

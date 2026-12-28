@@ -571,8 +571,7 @@
           line-height: 1.35 !important;
         }
 
-        body.netflixOrderModalActive .gameFab,
-        body.netflixOrderModalActive .waFab {
+        body.netflixOrderModalActive .gameFab {
           opacity: 0 !important;
           pointer-events: none !important;
           transform: translateY(14px) scale(.96) !important;

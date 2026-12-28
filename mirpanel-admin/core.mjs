@@ -2,6 +2,8 @@ import vm from "node:vm";
 import {epinbyProduct} from '../epinby-product.mjs';
 import {randomUUID} from 'node:crypto';
 import {signature,stockContract} from './employee-security.mjs';
+import {customerCopyDeep,AFTER_PAYMENT} from './customer-copy.mjs';
+import {SITE_PAGE_TEXT} from './legal-pages.mjs';
 import { normalizePlanMetadata } from './public/product-plan-utils.mjs';
 import { normalizeOrderGuide } from './order-guide.mjs';
 
@@ -13,7 +15,7 @@ const UI_MARKER = "const UI";
 const CMS_MARKER = "const CMS_CONTENT";
 
 const SAFE_ICONS = new Set([
-  "home", "products", "search", "info", "contact", "terms", "whatsapp",
+  "home", "products", "search", "info", "contact", "terms",
   "sparkles", "game", "ai", "link", "image", "shield"
 ]);
 
@@ -30,7 +32,7 @@ const COMMON_TEXT_DEFAULTS = {
   close: "Bağla",
   confirm: "Təsdiqləyirəm",
   cancel: "Ləğv et",
-  sendWhatsapp: "WhatsApp-a göndər",
+  sendOrder: "Ödənişə keç",
   requiredField: "Bu sahə məcburidir.",
   invalidEmail: "Düzgün e-poçt ünvanı daxil edin.",
   noSearchResults: "Axtarışa uyğun məhsul tapılmadı.",
@@ -146,8 +148,7 @@ function normalizeInfoCard(item = {}, fallback = {}) {
   };
 }
 
-function cmsDefaults({ brand, phone_wa, ui, siteSections } = {}) {
-  const whatsappNumber = String(phone_wa || "").replace(/\D/g, "") || "994515243545";
+function cmsDefaults({ brand, ui, siteSections } = {}) {
   const searchMarkup = String(ui?.searchTitle || "");
   const searchHighlight = searchMarkup.match(/<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
   const searchPrefix = searchMarkup.replace(/<span[^>]*>[\s\S]*?<\/span>/gi, "").replace(/<[^>]+>/g, "").trim();
@@ -156,9 +157,7 @@ function cmsDefaults({ brand, phone_wa, ui, siteSections } = {}) {
     site: {
       brandName: cleanText(brand, "Mirpanel", 80),
       logo: "",
-      brandSubtitle: cleanText(ui?.brandSub),
-      whatsappNumber,
-      phoneDisplay: cleanText(siteSections?.elaqe?.whatsappNumber, "051 524 35 45", 40)
+      brandSubtitle: cleanText(ui?.brandSub)
     },
     homepage: {
       announcement: { enabled: Boolean(ui?.bannerText), text: cleanText(ui?.bannerText) },
@@ -188,7 +187,7 @@ function cmsDefaults({ brand, phone_wa, ui, siteSections } = {}) {
       },
       infoCards: {
         about: { title: cleanText(siteSections?.haqqimizda?.title, "Haqqımızda"), text: cleanText(siteSections?.haqqimizda?.text), linkText: cleanText(siteSections?.haqqimizda?.linkText, "Ətraflı") },
-        contact: { title: cleanText(siteSections?.elaqe?.title, "Əlaqə"), text: cleanText(siteSections?.elaqe?.text), linkText: cleanText(siteSections?.elaqe?.buttonText, "WhatsApp ilə yaz") },
+        contact: { title: cleanText(siteSections?.elaqe?.title, "Əlaqə"), text: cleanText(siteSections?.elaqe?.text), linkText: cleanText(siteSections?.elaqe?.buttonText, "Canlı dəstəyə yaz") },
         terms: { title: cleanText(siteSections?.sertler?.title, "Şərtlər"), text: cleanText(siteSections?.sertler?.text), linkText: "Ətraflı" }
       }
     },
@@ -204,15 +203,13 @@ function cmsDefaults({ brand, phone_wa, ui, siteSections } = {}) {
       title: "",
       workHours: "",
       alt: "Canlı Dəstək",
-      url: `https://wa.me/${whatsappNumber}`,
+      url: "/elaqe",
       enabled: true
     },
     footer: {
       copyrightText: cleanText(ui?.footRights, "Bütün hüquqlar qorunur."),
       year: new Date().getUTCFullYear(),
       brandName: cleanText(brand, "Mirpanel", 80),
-      phone: cleanText(siteSections?.elaqe?.whatsappNumber, "051 524 35 45", 40),
-      whatsapp: whatsappNumber,
       shortText: "",
       links: []
     },
@@ -222,7 +219,6 @@ function cmsDefaults({ brand, phone_wa, ui, siteSections } = {}) {
       robotsIndexing: true
     },
     orderSettings: {
-      whatsappButtonText: "WhatsApp",
       defaultExtraMessage: "",
       requireConfirmation: false,
       agreementText: "İstifadə qaydalarını və şərtləri oxudum, qəbul edirəm."
@@ -274,9 +270,7 @@ function normalizeCms(source = {}, legacy = {}) {
     site: {
       brandName: cleanText(site.brandName, defaults.site.brandName, 80),
       logo: safeUrl(site.logo),
-      brandSubtitle: cleanText(site.brandSubtitle, defaults.site.brandSubtitle, 200),
-      whatsappNumber: String(site.whatsappNumber || defaults.site.whatsappNumber).replace(/\D/g, "").slice(0, 20),
-      phoneDisplay: cleanText(site.phoneDisplay, defaults.site.phoneDisplay, 40)
+      brandSubtitle: cleanText(site.brandSubtitle, defaults.site.brandSubtitle, 200)
     },
     homepage: {
       announcement: { enabled: announcement.enabled ?? defaults.homepage.announcement.enabled, text: cleanText(announcement.text, defaults.homepage.announcement.text, 500) },
@@ -330,8 +324,6 @@ function normalizeCms(source = {}, legacy = {}) {
       copyrightText: cleanText(footer.copyrightText, defaults.footer.copyrightText, 300),
       year: Math.min(2200, Math.max(2000, Number(footer.year) || defaults.footer.year)),
       brandName: cleanText(footer.brandName, defaults.footer.brandName, 80),
-      phone: cleanText(footer.phone, defaults.footer.phone, 40),
-      whatsapp: String(footer.whatsapp || defaults.footer.whatsapp).replace(/\D/g, "").slice(0, 20),
       shortText: cleanText(footer.shortText, "", 500),
       links: footerLinks
     },
@@ -341,7 +333,6 @@ function normalizeCms(source = {}, legacy = {}) {
       robotsIndexing: source.seo?.robotsIndexing !== false
     },
     orderSettings: {
-      whatsappButtonText: cleanText(source.orderSettings?.whatsappButtonText, defaults.orderSettings.whatsappButtonText, 100),
       defaultExtraMessage: cleanText(source.orderSettings?.defaultExtraMessage, "", 2000),
       requireConfirmation: Boolean(source.orderSettings?.requireConfirmation),
       agreementText: cleanText(source.orderSettings?.agreementText, defaults.orderSettings.agreementText, 500) || defaults.orderSettings.agreementText
@@ -376,7 +367,7 @@ const SITE_SECTION_DEFAULTS = {
     enabled: true,
     kicker: "Haqqımızda",
     title: "Haqqımızda",
-    text: "Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir. Məhsullar WhatsApp üzərindən rahat sifariş olunur və dəstək komandası müştərilərə kömək edir.",
+    text: SITE_PAGE_TEXT.haqqimizda.text,
     linkText: "",
     order: 1
   },
@@ -384,34 +375,17 @@ const SITE_SECTION_DEFAULTS = {
     enabled: true,
     title: "Şərtlər",
     text: "",
-    items: [
-      "Sifarişdən əvvəl məhsul məlumatlarını diqqətlə oxuyun.",
-      "Rəqəmsal məhsullarda aktivləşdirmə qaydası məhsula görə dəyişə bilər.",
-      "Yanlış daxil edilən məlumatlara görə gecikmə yarana bilər.",
-      "Dəstək WhatsApp üzərindən göstərilir."
-    ],
+    items: [],
     order: 2
   },
   elaqe: {
     enabled: true,
     title: "Əlaqə",
-    whatsappNumber: "051 524 35 45",
-    buttonText: "WhatsApp ilə yaz",
-    text: "",
+    buttonText: SITE_PAGE_TEXT.elaqe.buttonText,
+    text: SITE_PAGE_TEXT.elaqe.text,
     order: 3
   }
 };
-
-function normalizeLines(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
-  }
-
-  return String(value || "")
-    .split(/\r?\n/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
 
 function normalizeSiteSections(source = {}) {
   const next = {};
@@ -456,15 +430,13 @@ function normalizeSiteSections(source = {}) {
       next[key].contactLinkUrl = safeUrl(item.contactLinkUrl || "/elaqe");
     }
 
-    if (key === "sertler") {
-      next[key].items = normalizeLines(item.items ?? fallback.items);
-    }
+    if (key === "sertler") next[key].items = [];
 
-    if (key === "elaqe") {
-      next[key].whatsappNumber = String(item.whatsappNumber ?? fallback.whatsappNumber);
-      next[key].whatsappMessage = cleanText(item.whatsappMessage || "", "", 2000);
-      next[key].workHours = cleanText(item.workHours || "", "", 1000);
-    }
+    // The text of these three pages lives in legal-pages.mjs only. Whatever a stored draft,
+    // history entry or restored version carries is replaced here, on read and on publish.
+    delete next[key].whatsappNumber;
+    delete next[key].whatsappMessage;
+    next[key] = customerCopyDeep({ ...next[key], ...SITE_PAGE_TEXT[key], blocks: [] });
   }
 
   return next;
@@ -743,14 +715,6 @@ function normalizeFormFields(product = {}) {
   return source.map(normalizeFormField);
 }
 
-function normalizeWhatsApp(source = {}) {
-  return {
-    extraMessage: String(source.extraMessage || ""),
-    includeSeller: source.includeSeller !== false,
-    includeStock: Boolean(source.includeStock)
-  };
-}
-
 function defaultOrderConfirmation() {
   return {
     enabled: false,
@@ -903,7 +867,6 @@ function normalizeProduct(product = {}, index = 0) {
     formDescription: cleanText(product.formDescription || "", "", 500),
     ...(product.orderGuide?{orderGuide:normalizeOrderGuide(product.orderGuide,{product:true})}:{}),
     confirmationModal,
-    whatsapp: normalizeWhatsApp(product.whatsapp),
     plans: Array.isArray(product.plans) ? product.plans.map(normalizePlan) : [],
     orderConfirmation: confirmationModal
   };
@@ -933,6 +896,10 @@ export function mergeAdminPayload(base = {}, patch = {}) {
 }
 
 export function normalizeAdminPayload(payload = {}) {
+  payload = { ...payload };
+  for (const key of ["products", "categories", "content", "cms", "ui"]) {
+    if (payload[key]) payload[key] = customerCopyDeep(payload[key]);
+  }
   const sourceCategories = Array.isArray(payload.categories)
     ? payload.categories.map((category, index) => ({
         key: String(category.key || "").trim(),
@@ -1043,14 +1010,12 @@ export function normalizeAdminPayload(payload = {}) {
 
   return {
     brand: String(payload.brand || "Mirpanel"),
-    phone_wa: String(payload.phone_wa || "https://wa.me/994515243545"),
     categories,
     products,
     content,
     siteSections,
     cms: normalizeCms({ ...(payload.cms || {}), banners: [] }, {
       brand: payload.brand,
-      phone_wa: payload.phone_wa,
       ui: payload.ui,
       siteSections: payload.siteSections
     }),
@@ -1061,13 +1026,6 @@ export function normalizeAdminPayload(payload = {}) {
       ])
     )
   };
-}
-
-function extractPhone(source) {
-  return (
-    source.match(/const\s+PHONE_WA\s*=\s*["']([^"']+)["']\s*;/)?.[1] ||
-    "https://wa.me/994515243545"
-  );
 }
 
 export function extractAdminState(source) {
@@ -1093,7 +1051,6 @@ export function extractAdminState(source) {
 
   return normalizeAdminPayload({
     brand: data.brand,
-    phone_wa: extractPhone(source),
     categories: data.categories,
     products,
     content,
@@ -1113,13 +1070,6 @@ function patchRuntimeHooks(source) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-}
-
-function whatsappHrefFromSectionNumber(number) {
-  const digits = String(number || "").replace(/\\D/g, "");
-  if (!digits) return PHONE_WA;
-  const normalized = digits.startsWith("0") ? \`994\${digits.slice(1)}\` : digits;
-  return \`https://wa.me/\${normalized}\`;
 }
 
 function renderSiteSectionsFromAdmin() {
@@ -1142,10 +1092,8 @@ function renderSiteSectionsFromAdmin() {
     }
 
     if (key === "elaqe") {
-      const number = escapeSectionHtml(section.whatsappNumber || "");
-      const buttonText = escapeSectionHtml(section.buttonText || "WhatsApp ilə yaz");
-      const href = whatsappHrefFromSectionNumber(section.whatsappNumber);
-      return \`<article class="siteInfoCard siteInfoContact" id="elaqe"><h2>\${title}</h2>\${text ? \`<p>\${text}</p>\` : ""}<p>WhatsApp: <strong>\${number}</strong></p><a class="siteInfoWaBtn" href="\${href}" target="_blank" rel="noopener noreferrer">\${buttonText}</a></article>\`;
+      const buttonText = escapeSectionHtml(section.buttonText || "Canlı dəstəyə yaz");
+      return \`<article class="siteInfoCard siteInfoContact" id="elaqe"><h2>\${title}</h2>\${text ? \`<p>\${text}</p>\` : ""}<a class="siteInfoChatBtn" href="#chat" data-open-chat>\${buttonText}</a></article>\`;
     }
 
     const linkText = escapeSectionHtml(section.linkText || "");
@@ -1190,12 +1138,6 @@ function renderSiteSectionsFromAdmin() {
   setHtml(".sp-title", UI.searchTitle);
   setHtml(".sp-desc", UI.searchDesc);
   setHtml(".footer .tiny", UI.footRights);
-
-  document
-    .querySelectorAll('a[href^="https://wa.me/"]')
-    .forEach((link) => {
-      link.href = PHONE_WA;
-    });
 }
 
 function setupUI() {
@@ -1224,14 +1166,14 @@ function setupUI() {
     next = next.replace(
       `    if (tabName === "tab-about") {
       const info = INFO_TEXTS[p.id];
-      cBox.innerHTML = (info && info.htmlContent) ? info.htmlContent : \`<p>\${p.desc}</p><p>Sifariş etmək üçün WhatsApp-a yönləndiriləcəksiniz.</p>\`;
+      cBox.innerHTML = (info && info.htmlContent) ? info.htmlContent : \`<p>\${p.desc}</p><p>${AFTER_PAYMENT}</p>\`;
     } 
     else if (tabName === "tab-rules") {`,
       `    const adminContent = ADMIN_CONTENT[p.id] || {};
 
     if (tabName === "tab-about") {
       const info = INFO_TEXTS[p.id];
-      cBox.innerHTML = adminContent.aboutHtml || ((info && info.htmlContent) ? info.htmlContent : \`<p>\${p.desc}</p><p>Sifariş etmək üçün WhatsApp-a yönləndiriləcəksiniz.</p>\`);
+      cBox.innerHTML = adminContent.aboutHtml || ((info && info.htmlContent) ? info.htmlContent : \`<p>\${p.desc}</p><p>${AFTER_PAYMENT}</p>\`);
     } 
     else if (tabName === "tab-rules") {`
     );
@@ -1293,15 +1235,10 @@ export function patchAppSource(source, payload) {
     products: admin.products
   };
 
-  let next = source.replace(
-    /const\s+PHONE_WA\s*=\s*["'][^"']+["']\s*;/,
-    `const PHONE_WA = ${JSON.stringify(admin.phone_wa)};`
-  );
-
-  next = replaceObjectDeclaration(next, DATA_MARKER, data);
+  let next = replaceObjectDeclaration(source, DATA_MARKER, data);
 
   next = replaceObjectDeclaration(next, UI_MARKER, {
-    ...evaluateObject(next, UI_MARKER, {}),
+    ...customerCopyDeep(evaluateObject(next, UI_MARKER, {})),
     ...admin.ui
   });
 

@@ -1,18 +1,17 @@
 // Public business identity only. No physical-address or partnership claim.
 export const siteIdentity = Object.freeze({
- name:'MirPanel',url:'https://mirpanel.com/',phone:'+994515243545',
- displayPhone:'+994 51 524 35 45',whatsapp:'https://wa.me/994515243545',
+ name:'MirPanel',url:'https://mirpanel.com/',
  market:'Azərbaycan',hours:'Hər gün 10:00–00:00 · Bakı vaxtı'
 });
 export const contactPageMetadata=Object.freeze({
  title:'Əlaqə | '+siteIdentity.name,h1:'Əlaqə',
- description:'MirPanel sifarişləri və rəqəmsal məhsullar üzrə dəstək: '+siteIdentity.displayPhone+'. '+siteIdentity.hours+'. Sifariş nömrənizi bildirin; şifrə və təsdiq kodunu açıq paylaşmayın.'
+ description:'MirPanel canlı dəstək: hər gün 10:00–00:00.'
 });
 export function organizationSchema(){
  return {'@type':'Organization','@id':siteIdentity.url+'#organization',name:siteIdentity.name,
   url:siteIdentity.url,logo:siteIdentity.url+'assets/logo.png?v=full-original-20261129',
   areaServed:{'@type':'Country',name:siteIdentity.market},
-  contactPoint:{'@type':'ContactPoint',contactType:'customer support',telephone:siteIdentity.phone,
+  contactPoint:{'@type':'ContactPoint',contactType:'customer support',
    url:siteIdentity.url+'elaqe',availableLanguage:'az'}};
 }
 export function withSiteIdentity(html){
@@ -20,11 +19,10 @@ export function withSiteIdentity(html){
  const contact=/rel=["']canonical["'][^>]*href=["']https:\/\/mirpanel\.com\/elaqe["']/i.test(html);
  if(contact){
   // Upgrade only the old generated defaults; preserve the owner's custom copy.
-  html=html.replace(/(<title>|content=["'])Əlaqə \| Mirpanel(?=<\/title>|["'])/g,'$1Əlaqə | MirPanel')
-   .replace(/Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın\./g,contactPageMetadata.description);
+  html=html.replace(/(<title>|content=["'])Əlaqə \| Mirpanel(?=<\/title>|["'])/g,'$1Əlaqə | MirPanel');
  }
  html=html.replace(/<meta\b[^>]*property=["']og:site_name["'][^>]*>/gi,'').replace(/<\/head>/i,'<meta property="og:site_name" content="MirPanel"></head>');
- html=html.replace(/(src=["'])\/?customer-footer\.js(?:\?[^"']*)?(["'])/g,'$1/customer-footer.js?v=geo-identity-1$2');
+ html=html.replace(/(src=["'])\/?customer-footer\.js(?:\?[^"']*)?(["'])/g,'$1/customer-footer.js?v=sr1-1$2');
  let found=false,contactFound=false;
  let next=html.replace(/<script\b([^>]*type=["']application\/ld\+json["'][^>]*)>([\s\S]*?)<\/script>/gi,(tag,attrs,text)=>{
   try{
@@ -78,9 +76,9 @@ export function withSeoEnrichment(html){
   if(!/"SearchAction"/.test(html))head+=ld({'@type':'WebSite','@id':siteIdentity.url+'#website-search',name:siteIdentity.name,url:siteIdentity.url,inLanguage:'az',
    potentialAction:{'@type':'SearchAction',target:{'@type':'EntryPoint',urlTemplate:siteIdentity.url+'mehsul?search={search_term_string}'},'query-input':'required name=search_term_string'}});
   if(!/"LocalBusiness"|"OnlineStore"/.test(html))head+=ld({'@type':'LocalBusiness','@id':siteIdentity.url+'#business',name:siteIdentity.name,url:siteIdentity.url,
-   image:siteIdentity.url+'assets/logo.png',telephone:siteIdentity.phone,priceRange:'₼',currenciesAccepted:'AZN',
+   image:siteIdentity.url+'assets/logo.png',priceRange:'₼',currenciesAccepted:'AZN',
    address:{'@type':'PostalAddress',addressLocality:'Bakı',addressCountry:'AZ'},areaServed:{'@type':'Country',name:siteIdentity.market},
-   contactPoint:{'@type':'ContactPoint',contactType:'customer support',telephone:siteIdentity.phone,url:siteIdentity.whatsapp,availableLanguage:'az'},
+   contactPoint:{'@type':'ContactPoint',contactType:'customer support',url:siteIdentity.url+'elaqe',availableLanguage:'az'},
    openingHoursSpecification:{'@type':'OpeningHoursSpecification',dayOfWeek:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],opens:'10:00',closes:'00:00'},
    parentOrganization:{'@id':siteIdentity.url+'#organization'}});
  }

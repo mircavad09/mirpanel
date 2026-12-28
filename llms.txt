@@ -14,7 +14,7 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 - Products with ready stock are delivered automatically after payment; others are prepared by an operator during working hours. Timing depends on the product; order status is shown under "Sifarişlərim" (My orders).
 
 ## Dəstək / Support
-- WhatsApp: +994 51 524 35 45 (https://wa.me/994515243545)
+- Saytdakı canlı dəstək / Live support on the site: https://mirpanel.com/elaqe
 - İş saatları / Hours: hər gün 10:00–00:00, Bakı vaxtı / daily 10:00–00:00 Baku time
 - Dil / Language: Azərbaycan dili
 
