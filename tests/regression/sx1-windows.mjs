@@ -53,7 +53,7 @@ const pages={
    if(x.action==='open')return {revision:'r',email:'numune@example.com',password:'Test-Pass-123',name:'1',pin:'0000',paidUntil:'2027-01-01'};
    if(x.action==='targets')return {paidUntil:'2027-01-01',targets:[{id:'${other}',email:'numune2@example.com',name:'5',available:true,compatible:true,endsOn:'2027-03-01'}]};window.writes.push(x);return {saved:true};});</script>`,
  seller:()=>sellerPage(),
- orders:()=>head(['/browser-orders.css'])+`<body style="margin:0;background:#080b0d;color:white;font:14px system-ui"><main class="account-panel" style="max-width:920px;margin:20px auto;padding:10px"><h1>Sifarişlərim</h1><section id="browserOrders"></section><p id="browserOrdersError" hidden></p><button id="browserOrdersMore" hidden>More</button><dialog id="browserReceipt"><button id="browserReceiptClose">Close</button><div id="browserReceiptContent"></div></dialog></main><script>window.mirpanelAccountMounting=true;</script><script src="/browser-orders.js"></script>`
+ orders:()=>head(['/account-design.css','/browser-orders.css'])+`<body style="margin:0;background:#080b0d;color:white;font:14px system-ui"><main class="account-panel" style="max-width:920px;margin:20px auto;padding:10px"><h1>Sifarişlərim</h1><section id="browserOrders"></section><p id="browserOrdersError" hidden></p><button id="browserOrdersMore" hidden>More</button><dialog id="browserReceipt"><button id="browserReceiptClose">Close</button><div id="browserReceiptContent"></div></dialog></main><script>window.mirpanelAccountMounting=true;</script><script src="/browser-orders.js"></script>`
 };
 const roots=['mirpanel-admin/public','mirpanel-admin/community/public','.'];
 export async function openWindows(root='.'){
@@ -101,5 +101,5 @@ export const customerOrders=page=>page.evaluate(()=>{
  const orders=[make(1,silent(true,money,'Sifarişiniz ləğv edildi. 5,49 ₼ balansınıza qaytarıldı.')),make(2,{status:'completed',...silent(false,money,'Sifarişinizin bir hissəsi ləğv edildi. 5,49 ₼ balansınıza qaytarıldı.')}),make(3,silent(true,card,'Sifarişiniz ləğv edildi.')),
   make(4,{refund:money,cancellation:{full:true,lines:[{index:0,quantity:1}],refundCents:549,refundStatus:'wallet_refunded',reason:'Sınaq səbəbi'},cancellationInfo:{code:'fulfillment_cancelled',source:'admin',reason:'Sınaq səbəbi',at:'2026-12-20T10:00:00Z'}}),
   make(5,{refund:money,cancellation:{full:true,lines:[{index:0,quantity:1}],refundCents:549,refundStatus:'wallet_refunded',reason:''},cancellationInfo:{code:'reason_not_recorded',reason:'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin',at:'2026-12-20T10:00:00Z'}})];
- window.mountBrowserOrders({profile:true,api:async path=>{if(path==='my-orders')return {accountId:'owner',orders,nextCursor:null};if(path.endsWith('/inputs'))return {accountId:'owner',orderId:path.split('/')[1],lines:[]};throw Error(path);}});
+ window.mountBrowserOrders({profile:true,api:async path=>{if(/^my-orders(\?|$)/.test(path))return {accountId:'owner',orders,nextCursor:null};if(path.endsWith('/inputs'))return {accountId:'owner',orderId:path.split('/')[1],lines:[]};throw Error(path);}});
 });

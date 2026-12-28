@@ -635,7 +635,7 @@ function netflixScreen(animation,create){
    if(accountId&&d.accountId&&accountId!==d.accountId){gate();return;}
    if(d.accountId)accountId=d.accountId;
    if(live&&(dialog.open||guideDialog.open))return;
-   if(!root.closest('.account-panel')){if(window.MirpanelNavigation)void window.MirpanelNavigation.go('/profil?tab=sifarislerim');else location.replace('/profil?tab=sifarislerim');return;}
+   if(!root.closest('.account-panel')){const keep=new URLSearchParams(location.search);keep.delete('tab');const to='/profil?tab=sifarislerim'+(keep.size?'&'+keep:'');if(window.MirpanelNavigation)void window.MirpanelNavigation.go(to);else location.replace(to);return;}
    if(narrowed()&&!append&&!d.filter)d.orders=d.orders.filter(localMatch);
    if(live&&hasAppended&&(!latestOrder(d)||ui.pageData?.orders?.some(order=>order.id===latestOrder(d).id))){
     // Preserve loaded history pages, but never freeze a visible paid order's
@@ -1260,7 +1260,7 @@ function netflixScreen(animation,create){
  on(window,'pageshow',e=>{if(e.persisted){start();void load(false,true);}});
  Promise.all([presentationModule,kitModule]).then(([presentation,parts])=>{
   if(life.signal.aborted)return;
-  ({orderPresentation}=presentation);kit=parts;kit.ensureDesign('/account-design.css?v=pf-1');kit.watchPictures(root,life.signal);
+  ({orderPresentation}=presentation);kit=parts;kit.ensureDesign('/account-design.css?v=pf-1');kit.watchPictures(root,life.signal);root.classList.add('mpa');
   start();if(options.initial)paint(options.initial);load(false,!!options.initial);
  }).catch(()=>{if(!life.signal.aborted){error.textContent='Sifarişlər yüklənmədi. Səhifəni yeniləyin.';error.hidden=false;}});
 // Info requests (Problem bildir) also show on /hesab → Sifarişlərim, not only on /sifarislerim.

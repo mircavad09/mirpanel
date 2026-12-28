@@ -25,7 +25,7 @@ export async function customerPaymentHistory(pool,userId,query,{numbered,finalOn
 async function markCancelledOrders(pool,userId,items){
  const ids=[...new Set(items.filter(item=>item.purpose==='purchase'&&item.orderId).map(item=>item.orderId))];if(!ids.length)return;
  const cancelled=new Set((await pool.query(`select o.id::text from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id
-  where l.user_id=$1 and o.id=any($2::uuid[]) and (o.status in ('cancelled','canceled') or coalesce(o.fulfillment_cancellation->>'full','')='true')`,[userId,ids])).rows.map(row=>row.id));
+  where l.user_id=$1 and o.id=any($2::uuid[]) and (o.status in ('cancelled','canceled') or coalesce(to_jsonb(o)->'fulfillment_cancellation'->>'full','')='true')`,[userId,ids])).rows.map(row=>row.id));
  if(!cancelled.size)return;
  const evidence=await readOrderRefundEvidence(pool,userId,[...cancelled]);
  for(const item of items)if(cancelled.has(item.orderId)){

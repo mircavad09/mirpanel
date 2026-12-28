@@ -314,3 +314,7 @@ dialog.mpa-sheet::backdrop{background:#000a}
  .mpa .mpa-st:not(.mpa-bal) b{font-size:14.5px}.mpa .mpa-path>div{font-size:9.5px}.mpa.mpa .mpa-ddb{gap:4px;font-size:12.5px;padding:0 8px}
 }
 @media(prefers-reduced-motion:reduce){.mpa .mpa-wait{animation:none}.mpa :is(.mpa-sw,.mpa-sw:after,.mpa-arr){transition:none}}
+/* Small-looking controls keep a 40 px touch area. */
+.mpa .mpa-id,.mpa .browser-order-image-choice{position:relative}
+.mpa .mpa-id::after,.mpa .browser-order-image-choice::after{content:"";position:absolute;inset:-4px 0}
+.mpa .browser-order-image-choice::after{inset:-2px}

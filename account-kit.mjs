@@ -156,7 +156,7 @@ export function credentialFrame({title,delivery:d,guide,copyAll}){
   const b=button('',()=>copy(x.value),'mpa-cp');b.append(glyph('copy',17));b.setAttribute('aria-label',x.key==='code'?'Kod '+(x.index+1)+' kopyala':x.label+' kopyala');
   b.dataset[x.key==='code'?'copyDeliveryCode':'copyDeliveryField']=x.key==='code'?String(x.index):x.key;
   const value=node('b',{},x.value);if(d.replacement&&['email','password'].includes(x.key))value.append(node('small',{class:'mpa-yeni browser-replacement-new'},'YENİ'));
-  box.append(node('div',{class:'mpa-k','data-field':x.key},node('span',{},x.label),value,b));
+  box.append(node('div',{class:'mpa-k'+(x.label==='Link'?' browser-delivery-link-field':''),'data-field':x.key},node('span',{},x.label),value,b));
  }
  if(d.replacement)for(const entry of d.replacement.history?.length?d.replacement.history:[d.replacement])
   box.append(node('p',{class:'mpa-old browser-replacement-old'},node('small',{},'Köhnə hesab'),node('s',{},entry.oldEmail||'Məlumat saxlanılmayıb')));

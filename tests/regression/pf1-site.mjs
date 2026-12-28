@@ -127,22 +127,34 @@ export async function startView(site,{staff=false,user=CUSTOMER.id,catalog=async
 }
 export async function openProfile({seed,launch=true}={}){
  process.env.MIRPANEL_RUNTIME_ROLE='web';
- const h=await startTeamShell({port:await freePort(),prepare:pool=>addCustomer(pool,CUSTOMER)});
+ const h=await startTeamShell({port:await freePort(),liveCatalog:true,prepare:pool=>addCustomer(pool,CUSTOMER)});
  let front,browser;
  try{
   front=await startFront(h.base);
   const fixture={pool:h.pool,security:h.security,method:h.f.method},data=seed?await seed(fixture,h):{};
   if(launch)browser=await(await browserEngine()).chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
-  const errors=[];
+  const errors=[],sessions={};
   const site={h,front,browser,errors,data,fixture,pool:h.pool,
    async context(options={},who=CUSTOMER){
     const c=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce',locale:'az-AZ',timezoneId:'Asia/Baku',...options});
+    // The newsletter question appears over any page after a while; it is not part of these checks.
+    await c.addInitScript(id=>{try{sessionStorage.setItem('mirpanel.marketing.dismissed:'+id,'1');}catch{}},who?.id||CUSTOMER.id);
     await c.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===front.origin||!u.protocol.startsWith('http')?route.continue():route.abort();});
+    // The chat opens itself for a fresh order (its own guards cover that); keep it out of the profile checks.
+    await c.route('**/api/community/order-chat*',route=>route.fulfill({json:{accountId:who?.id||CUSTOMER.id,items:[],pending:[],nextPage:null}}));
     c.on('page',page=>{page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/ERR_FAILED/.test(m.text()))errors.push(m.text()+' '+(m.location()?.url||''));});});
-    if(who){const r=await c.request.post(front.origin+'/api/auth/sign-in/email',{headers:{origin:front.origin},data:{email:who.email,password:who.password}});if(r.status()!==200)throw Error('LOGIN '+r.status()+' '+await r.text());}
+    // One sign-in per customer: windows opened together would otherwise meet the real sign-in limit.
+    if(who)await c.addCookies(await(sessions[who.id]??=(async()=>{const r=await c.request.post(front.origin+'/api/auth/sign-in/email',{headers:{origin:front.origin},data:{email:who.email,password:who.password}});if(r.status()!==200)throw Error('LOGIN '+r.status()+' '+await r.text());return c.cookies();})()));
     return c;
    },
    async close(){await browser?.close();await front?.close();await h.close();}};
   return site;
  }catch(error){await browser?.close();await front?.close();await h.close();throw error;}
+}
+// The same requests a browser sends, without a browser.
+export async function signedIn(site,who=CUSTOMER){
+ const origin=site.front.origin,send=(path,data,cookie='')=>fetch(origin+path,{method:data===undefined?'GET':'POST',headers:{origin,...(cookie?{cookie}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ const r=await send('/api/auth/sign-in/email',{email:who.email,password:who.password});if(r.status!==200)throw Error('LOGIN '+r.status+' '+await r.text());
+ const cookie=r.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+ return async(path,data)=>{const a=await send(path,data,cookie);const text=await a.text();let value=null;try{value=JSON.parse(text);}catch{}return {status:a.status,data:value,text};};
 }

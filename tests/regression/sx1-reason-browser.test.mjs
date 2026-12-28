@@ -54,7 +54,7 @@ test('customer: cancelled orders without a reason read like a finished sentence'
   for(const text of [full,part,card])assert.doesNotMatch(text,/Ləğv səbəbi|Səbəb —|Səbəb yazılmayıb|qeydə alınmayıb|növbəti addımlar|null|undefined/);
   assert.match(full,/Sifarişiniz ləğv edildi\./);assert.match(full,/5,49\s*₼ balansınıza qaytarıldı\./);
   assert.match(part,/Sifarişinizin bir hissəsi ləğv edildi\./);assert.match(card,/Sifarişiniz ləğv edildi\./);assert.doesNotMatch(card,/balansınıza/);assert.match(card,/Kart üzrə geri ödəniş gözlənilir/);
-  assert.match(written,/Ləğv səbəbi\s+Sınaq səbəbi/i);assert.match(unknown,/qeydə alınmayıb/);
+  assert.match(written,/Səbəb:\s+Sınaq səbəbi/);assert.match(unknown,/qeydə alınmayıb/);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);await page.close();
  }}finally{await w.close();}
 });

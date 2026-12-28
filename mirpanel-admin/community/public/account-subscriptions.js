@@ -1,7 +1,6 @@
 import {node,glyph,button,linkTo,pictureNode,watchPictures,sectionHead,emptyCard,money,dayName,dayOf,when,openSheet,sheetActions} from './account-kit.js?v=pf-1';
-import {subscriptionEnded as expired,activeSubscriptions} from './subscription-state.js?v=pf-1';
+import {subscriptionEnded as expired,activeSubscriptions,knownPrice,summarize} from './subscription-state.js?v=pf-1';
 import {openSubscriptionPicker} from './subscription-picker.js?v=pf-1';
-const knownPrice=cents=>Number.isSafeInteger(cents)&&cents>=0;
 const validDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'');
 export const urgency=days=>days>7?'g':days>3?'y':'r';
 // An unpaid bank attempt never locks a renewal: opening the packages closes it.
@@ -10,14 +9,6 @@ const busyStates=['reserved','pending','preparing','renewal_waiting','renewed'];
 const pendingRenewal=row=>!unpaidAttempt(row)&&(!!row.openRenewal||row.renewalBlocked||busyStates.includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state));
 const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const leftText=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
-// What renewing everything that ends within 30 days costs. A price that is not known is
-// counted apart and never guessed from an older purchase.
-export function summarize(rows){
- const active=activeSubscriptions(rows);
- const soon=active.filter(row=>Number.isInteger(row.days)&&row.days<=30&&!row.roomDetached&&!row.planStopped&&!row.openRenewal?.paid&&!row.paidRenewal);
- const priced=soon.filter(row=>knownPrice(row.renewalCents));
- return {active:active.length,soon:soon.length,unpriced:soon.length-priced.length,total:priced.reduce((sum,row)=>sum+row.renewalCents,0)};
-}
 export function mountSubscriptions({content,head,balance,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),count=node('span',{class:'mpa-tag g subs-count',hidden:true}),heading=head?.()||sectionHead('cal','Abunəliklərim','Nə vaxt bitir, bir baxışda görün');
  heading.append(count);
@@ -147,8 +138,9 @@ export function mountSubscriptions({content,head,balance,api,validate,initial,in
   if(!hasData){notice.textContent='';body.replaceChildren(loading());}
   try{
    const result=await(started||api('/api/payments/shop/subscriptions'));if(!alive())return;validate?.(result);onData?.(result);
-   if(refreshFailed||background)notice.replaceChildren();hasData=true;refreshFailed=false;
+   if(refreshFailed||background)notice.replaceChildren();refreshFailed=false;
    if(!dialog?.open){const signature=JSON.stringify([result,balance?.()]);if(signature!==lastData){render(result.subscriptions,result.renewals);lastData=signature;}}
+   hasData=true;
   }catch(e){
    if(!alive())return;refreshFailed=true;
    if([401,403].includes(e.status)){onData?.(null);if(dialog?.open)dialog.close(true);count.hidden=true;body.replaceChildren();notice.replaceChildren();onUnauthorized?.();return;}

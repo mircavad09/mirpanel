@@ -1,5 +1,17 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
+ ['--test','tests/regression/pf1-layout.test.mjs'],
+ ['--test','tests/regression/pf1-windows.test.mjs'],
+ ['--test','tests/regression/pf1-profile.test.mjs'],
+ ['--test','tests/regression/pf1-password.test.mjs'],
+ ['--test','tests/regression/pf1-push.test.mjs'],
+ ['--test','tests/regression/pf1-reminders.test.mjs'],
+ ['--test','tests/regression/pf1-order-list.test.mjs'],
+ ['--test','tests/regression/pf1-orders.test.mjs'],
+ ['--test','tests/regression/pf1-money.test.mjs'],
+ ['--test','tests/regression/pf1-renewal.test.mjs'],
+ ['--test','tests/regression/pf1-links.test.mjs'],
+ ['--test','tests/regression/pf1-view.test.mjs'],
  ['--test','tests/regression/sx1-reason-money.test.mjs'],
  ['--test','tests/regression/sx1-reason-stock.test.mjs'],
  ['--test','tests/regression/sx1-reason-browser.test.mjs'],
