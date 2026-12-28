@@ -27,7 +27,8 @@ revoke all on ${D},${J} from public,anon,authenticated;`;
 export const ensureOrderPush=pool=>ensureSchema(pool,'customer-order-push',orderPushSchema);
 export const orderPushText=(kind,code)=>(kind==='delivered'?'Sifarişiniz hazırdır':'Sifarişiniz ləğv edildi')+' · № '+code;
 
-const time=value=>{const at=value==null?NaN:Date.parse(value);return Number.isFinite(at)?at:null;};
+// Milliseconds matter: Date.parse(date object) would round down to the second.
+const time=value=>{const at=value==null?NaN:new Date(value).getTime();return Number.isFinite(at)?at:null;};
 // Only two things are ever announced: everything delivered, or the whole order cancelled.
 export function orderPushEvent(order,records){
  if(!customerOrderConfirmed(order)||order.fulfillment_hold==='renewal_scheduled'||order.checkout_snapshot?.epointPayment?.excessPayment)return null;

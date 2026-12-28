@@ -13,7 +13,7 @@ test('order notices: once per event and device, only after consent, never after 
  const send=async(subscription,json,options)=>{sent.push({to:subscription.endpoint.split('/').at(-1),raw:json,...JSON.parse(json),options});};
  const support=createSupportPush({pool,security:fixture.security,send}),orders=createOrderPush({pool,security:fixture.security,keys:support.keys,send});
  const drain=async()=>{const from=sent.length;await Promise.all([orders.drain(),createOrderPush({pool,security:fixture.security,keys:support.keys,send}).drain()]);await orders.drain();await support.drain();return sent.slice(from);};
- const item=(extra={})=>({items:[{productId:'ordinary',title:'Sınaq məhsulu',planName:'1 ay',unitCents:310}],at:new Date(Date.now()-59000),...extra});
+ const item=(extra={})=>({items:[{productId:'ordinary',title:'Sınaq məhsulu',planName:'1 ay',unitCents:310}],at:new Date(Date.now()-60000),...extra});
  const cancelled=()=>({...item({status:'cancelled',delivered:false}),cancellation:{full:true,mode:'pending',at:new Date().toISOString(),reason:'Sınaq',lines:[{index:0,quantity:1}]}});
  try{
   await addCustomer(pool,{id:'p2',email:'basqa@example.com',password:'Test-Pass-123',name:'Başqa Müştəri'});

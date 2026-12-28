@@ -130,7 +130,7 @@ test('unused days, limits, permissions, one credit and every report on real Post
   assert.match(JSON.stringify(chat),/"refundCents":359/);
   const spent=await expenseReport(pool,'a',async()=>catalog);
   const row=spent.orders.find(x=>x.refundCents===359);assert.equal(row.cents,240,'the expense report counts only the kept money');
-  const today=new Date().toISOString().slice(0,10);
+  const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10); // the report counts Baku days
   const stats=await userStatistics(pool,'a',{from:'2026-01-01',to:today});
   assert.match(JSON.stringify(stats),/"revenue_cents":"?240"?/i);
   const sent=[];
