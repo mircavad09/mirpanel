@@ -105,7 +105,7 @@ try{
   await shop.submitTopup(request,rejected);
   const reason='Qəbzdə məbləğ oxunmur. <Yeni şəkil> göndərin.';
   await pool.query("update wallet_topups set submitted_at='2026-11-09T21:30:00Z' where id=$1",[rejected]);
-  await assert.rejects(shop.admin(pool,{id:'owner'},{action:'reject',id:rejected,reason:'   '}),{status:400});
+  await assert.rejects(shop.admin(pool,{id:'owner'},{action:'reject',id:rejected,reason:'s'.repeat(1001)}),{status:400});
   assert.equal((await pool.query('select status from wallet_topups where id=$1',[rejected])).rows[0].status,'reviewing');
   // A failed receipt-acknowledgement must not hide the final decision.
   await pool.query("update customer_order_mail set state='failed' where event_key=$1",['topup-received:'+rejected]);

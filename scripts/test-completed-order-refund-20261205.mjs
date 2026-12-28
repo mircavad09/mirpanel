@@ -24,7 +24,7 @@ try{
  await pool.query(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));await ensureTopupFinance(pool);await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");
  const ordinary={productId:'ordinary',planIndex:0,quantity:1};
  const full=await buy([ordinary]),before=await balance(),initial=await raw(full.orderId),p=await preview(full.orderId);eq(p.paidCents,500);eq(await balance(),before);
- const q=await quote(full.orderId,[{index:0,quantity:1}]);eq(q.refundCents,500);eq(await balance(),before);await assert.rejects(apply(full.orderId,q,' '),{status:400});checks++;
+ const q=await quote(full.orderId,[{index:0,quantity:1}]);eq(q.refundCents,500);eq(await balance(),before);await assert.rejects(apply(full.orderId,q,'s'.repeat(1001)),{status:400});checks++;
  const results=await Promise.all(Array.from({length:8},()=>apply(full.orderId,q)));eq(results.filter(r=>!r.idempotent).length,1);eq(await balance(),before+500);
  const cancelled=await raw(full.orderId);eq(cancelled.status,'cancelled');eq(cancelled.fulfillment_cancellation.shortReason,'');eq(cancelled.fulfillment_cancellation.reason,'Yanlış məlumat — yalnız sınaq');eq(cancelled.fulfillment_cancellation.full,true);eq((await deliveryRecords(pool,[full.orderId])).length,1);eq(cancelled.cost_price_snapshot,initial.cost_price_snapshot);
  const restarted=new pool.constructor({...pool.options,max:1});try{eq((await refundCompletedOrder(restarted,'test-admin',full.orderId,{previewToken:q.previewToken,lines:q.selected,reason:'Restart'})).idempotent,true);}finally{await restarted.end();}

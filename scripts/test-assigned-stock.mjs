@@ -64,7 +64,8 @@ try{
  const p=catalog.products[0];p.plans[0]={label:'1 ay',months:1,price:5};
  await saveProductMessage(pool,security,catalog,{productId:p.id,message:'Synthetic instructions'});
  await saveReadyStock(pool,security,config.tokenSecret,catalog,'owner',{productId:p.id,index:0,planSignature:signature(p.plans[0]),requestId:id(),accounts:[{email:'generic-one@example.test',password:'Synthetic-one'},{email:'generic-two@example.test',password:'Synthetic-two'}]});
- const units=(await readyAccountList(pool,security,catalog)).filter(r=>r.productId===p.id);
+ // Both accounts are saved in one instant, so their stored order is arbitrary: name them by e-mail.
+ const units=(await readyAccountList(pool,security,catalog)).filter(r=>r.productId===p.id).sort((x,y)=>x.email<y.email?-1:1);
  await manageReadyAccount(pool,security,catalog,'owner',{action:'bind',id:units[0].id,revision:0,userId:'a',paidUntil:day(20),planSignature:units[0].planSignature});
  const g=await call({kind:'account',id:units[0].id,action:'open'});
  const generic={kind:'account',id:units[0].id,action:'swap',targetId:units[1].id,requestId:id(),revision:g.revision,reason:'Synthetic generic swap',disposition:'review'};
