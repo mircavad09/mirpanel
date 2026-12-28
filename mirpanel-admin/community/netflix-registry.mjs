@@ -408,7 +408,7 @@ export const REMINDER_STAGES={
   text:()=>['Salam! Netflix Şəxsi otağınızın vaxtı başa çatdı. Yenidən əldə etmək istəyirsinizsə, saytımıza daxil olun.']}
 };
 export function netflixReminderMail(stage,email,expiresOn){
- const s=REMINDER_STAGES[stage],date=fmt(expiresOn),[a,b,c]=s.text(date),footer='MirPanel · Canlı dəstək: https://mirpanel.com/elaqe';
+ const s=REMINDER_STAGES[stage],date=fmt(expiresOn),[a,b,c]=s.text(date),footer='MirPanel · WhatsApp: 051 524 35 45';
  const textBody=[[a,b,c].filter(x=>x!==undefined).join(''),s.button+': '+NETFLIX_PRODUCT_URL,footer].join('\n\n');
  const body=b===undefined?esc(a):esc(a)+'<strong style="color:#ffd400">'+esc(b)+'</strong>'+esc(c);
  const htmlBody=`<div style="background:#0b0b0b;padding:24px 12px;font-family:Arial,sans-serif"><div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px;color:#eee">

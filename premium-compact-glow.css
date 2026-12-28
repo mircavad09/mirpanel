@@ -392,6 +392,10 @@ body {
   .gameFab {
     bottom: calc(18px + env(safe-area-inset-bottom)) !important;
   }
+
+  .waFab {
+    bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
 }
 
 @media (min-width: 641px) and (max-width: 768px) {
@@ -628,6 +632,11 @@ body {
     left: 10px !important;
     max-width: calc(100vw - 92px);
   }
+
+  .waFab {
+    right: 12px !important;
+    bottom: 14px !important;
+  }
 }
 
 @media (max-width: 600px) {
@@ -827,5 +836,12 @@ body {
     padding: 0 12px !important;
     font-size: 11px !important;
     max-width: calc(100vw - 88px) !important;
+  }
+
+  .waFab {
+    right: 10px !important;
+    bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+    width: 48px !important;
+    height: 48px !important;
   }
 }

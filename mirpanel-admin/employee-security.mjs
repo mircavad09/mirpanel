@@ -6,7 +6,7 @@ export function text(value,max=500){const v=String(value??'').trim();if(v.length
 export function quantity(v=1){const n=Number(v);if(!Number.isSafeInteger(n)||n<1||n>100)throw fail('Miqdar 1–100 arasında olmalıdır.');return n;}
 export function customerDetails(input={}){
  const name=text(input.name,120),phone=String(input.phone||'').replace(/[\s()+-]/g,'');
- if(name.length<2||!/^[1-9]\d{7,14}$/.test(phone))throw fail('Ad və ölkə kodu ilə telefon nömrəsi tələb olunur.');
+ if(name.length<2||!/^[1-9]\d{7,14}$/.test(phone))throw fail('Ad və ölkə kodu ilə WhatsApp nömrəsi tələb olunur.');
  return {name,phone,quantity:quantity(input.quantity)};
 }
 export const stockContract=plan=>JSON.stringify([plan.durationDays??null,plan.duration_months??plan.durationMonths??(Number(plan.months)||1),plan.accountType??null]);
@@ -25,3 +25,5 @@ export function createStockCrypto(base64){const base=Buffer.from(base64||'','bas
 const variables=new Set(['customerName','orderNumber','productName','planName','quantity','email','password','code','inviteLink','instructions','username','duration','extra','login']);
 export function validateTemplate(value){const v=text(value,12000);for(const m of v.matchAll(/{{\s*(\w+)\s*}}/g))if(!variables.has(m[1]))throw fail('Mesaj şablonunda naməlum dəyişən var.');return v;}
 export function renderDelivery(template,order,units){const safe=validateTemplate(template||'Salam {{customerName}}. Sifarişiniz hazırdır ✅\nSifariş №: {{orderNumber}}\nMəhsul: {{productName}}\nPlan: {{planName}}\nE-poçt: {{email}}\nŞifrə: {{password}}\nKod: {{code}}\nDəvət: {{inviteLink}}\n{{instructions}}\nMəlumatları üçüncü şəxslə paylaşmayın. Problem yaranarsa Mirpanel dəstəyə müraciət edin.');return units.map(u=>safe.replace(/{{\s*(\w+)\s*}}/g,(_,k)=>String(({customerName:order.customer_name,orderNumber:order.order_code,productName:order.product_title,planName:order.plan_name,quantity:order.quantity,...u})[k]??''))).join('\n\n────────\n\n');}
+export function whatsAppAdapter(phone,message){if(!/^[1-9]\d{7,14}$/.test(phone))throw fail('WhatsApp nömrəsi düzgün deyil.');return {kind:'manual-wa-me',url:`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,automaticallySent:false};}
+export const cloudWhatsAppAdapter={send:async()=>{throw fail('WhatsApp Business inteqrasiyası aktiv deyil; mesaj göndərilməyib.',503);}};

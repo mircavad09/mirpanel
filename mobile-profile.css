@@ -120,4 +120,5 @@
     align-items:center;
   }
   body.profile-screen .profile-support-slot > #supportWidget .support-fab { position:static!important; }
+  body.profile-screen .profile-support-slot > #supportWidget #waFab { width:46px!important; height:46px!important; }
 }

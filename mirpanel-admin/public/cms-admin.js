@@ -54,7 +54,7 @@
     }
     renderDashboard();
   }
-  const safeIcons = ["home", "products", "search", "info", "contact", "terms", "sparkles", "game", "ai", "link", "image", "shield"];
+  const safeIcons = ["home", "products", "search", "info", "contact", "terms", "whatsapp", "sparkles", "game", "ai", "link", "image", "shield"];
   let baselineData = null;
   let baselineSha = "";
   const bannerUploadJobs = new Map();
@@ -294,8 +294,8 @@ ${teamViews?'':`
      document.querySelectorAll("[data-netflix-tab]").forEach(b=>{const on=b.dataset.netflixTab===name;b.setAttribute("aria-selected",String(on));b.classList.toggle("primary",on);});
      document.querySelectorAll("[data-netflix-pane]").forEach(p=>{p.hidden=p.dataset.netflixPane!==name;});});
     createView("about", pageForm("haqqimizda", "Haqqımızda"));
-    createView("contact", pageForm("elaqe", "Əlaqə"));
-    createView("terms", pageForm("sertler", "Şərtlər"));
+    createView("contact", contactForm());
+    createView("terms", termsForm());
     createView("seo", panel("SEO və sayt xəritəsi", "Canonical, Open Graph və indekslənmə parametrləri", `<div class="warningBox">“Noindex” seçimi səhifənin axtarış nəticələrindən çıxmasına səbəb ola bilər.</div><div class="formGrid">
       ${field("Ana səhifə SEO başlığı", "seo.home.title")}
       ${field("Ana səhifə meta description", "seo.home.description", { type: "textarea", full: true })}
@@ -306,7 +306,10 @@ ${teamViews?'':`
       ${field("Ana səhifə sitemap-a daxil olsun", "seo.home.includeInSitemap", { type: "checkbox" })}
     </div><div class="canonicalPreview">Canonical: https://mirpanel.com/</div><div id="seoProductWarnings"></div>`));
     createView("media", panel("Şəkil kitabxanası", "Buraya yüklədiyiniz şəkilləri məhsullarda, bannerlərdə və saytın digər bölmələrində seçərək istifadə edə bilərsiniz.", `<div class="mediaUpload"><input class="hidden" id="cmsMediaFile" type="file" accept="image/jpeg,image/png,image/webp"><button class="btn" id="cmsMediaPick" type="button">Şəkil seç</button><span id="cmsMediaFileName">Şəkil seçilməyib</span><label>Alternativ mətn<input id="cmsMediaAlt"></label><button class="btn primary" id="cmsMediaUpload" type="button">Kitabxanaya yüklə</button><small>Yalnız JPG, PNG və WEBP. Maksimum fayl ölçüsü: 5 MB.</small></div><div id="mediaList" class="mediaGrid"></div>`));
-    createView("orders", panel("Sifariş parametrləri", "Bütün məhsullar üçün ortaq sifariş mətnləri", `<div class="formGrid">
+    createView("orders", panel("Sifariş parametrləri", "Bütün məhsullar üçün ortaq sifariş və WhatsApp mətnləri", `<div class="formGrid">
+      ${field("WhatsApp düyməsinin mətni", "orderSettings.whatsappButtonText")}
+      ${field("WhatsApp nömrəsi", "site.whatsappNumber")}
+      ${field("Ekranda görünən telefon", "site.phoneDisplay")}
       ${field("Standart əlavə mesaj", "orderSettings.defaultExtraMessage", { type: "textarea", full: true })}
       ${field("Razılıq checkbox mətni", "orderSettings.agreementText", { full: true })}
       ${field("Standart təsdiq tələb olunsun", "orderSettings.requireConfirmation", { type: "checkbox" })}
@@ -317,12 +320,47 @@ ${teamViews?'':`
     previewResult.className = "previewResult hidden";
     document.body.appendChild(previewResult);
   }
-  // The text of the three pages lives in legal-pages.mjs (AGENTS 134); only page settings are edited here.
   function pageForm(key, label) {
-    return panel(label, `${label} səhifəsinin ayarları`, `<p class="formHint">Bu səhifənin mətni saytın kodunda saxlanılır və hər yayımda dəyişmədən qalır. Mətni dəyişmək üçün proqramçıya yazın.</p><div class="formGrid" data-site-page="${key}">
+    if (key === "haqqimizda") {
+      return panel(label, "Haqqımızda səhifəsinin məzmunu, keçidləri və SEO məlumatları", `<div class="formGrid" data-site-page="${key}">
+        ${siteField("Aktivdir", key, "enabled", "checkbox")}${siteField("Slug", key, "slug")}
+        ${siteField("Kiçik üst etiket", key, "kicker")}${siteField("Əsas H1", key, "title")}
+        ${siteField("SEO başlığı", key, "seoTitle")}${siteField("Meta açıqlaması", key, "seoDescription", "textarea", true)}
+        ${siteField("Open Graph title", key, "ogTitle")}${siteField("Open Graph şəkli", key, "ogImage")}
+        ${siteField("Open Graph description", key, "ogDescription", "textarea", true)}
+        ${siteField("İndekslənsin", key, "index", "checkbox")}${siteField("Sitemap-a daxil olsun", key, "includeInSitemap", "checkbox")}
+      </div><div class="sectionHead"><h3>Mətn abzasları</h3><button class="btn" type="button" data-add-block="${key}">Abzas əlavə et</button></div><p class="formHint">Hər element səhifədə sadə abzas kimi göstərilir. **Qalın mətn** və [daxili keçid](/elaqe/) istifadə edilə bilər. Təhlükəli HTML bloklanır.</p><div class="cmsList" data-block-list="${key}"></div>`);
+    }
+    return panel(label, `${label} səhifəsinin məzmunu və SEO məlumatları`, `<div class="formGrid" data-site-page="${key}">
       ${siteField("Aktivdir", key, "enabled", "checkbox")}${siteField("Slug", key, "slug")}
-      ${siteField("Open Graph şəkli", key, "ogImage")}
+      ${siteField("H1", key, "title")}${siteField("Giriş mətni", key, "subtitle")}
+      ${siteField("Əsas mətn", key, "body", "richtext", true)}
+      ${siteField("Düymə mətni", key, "buttonText")}${siteField("Düymə keçidi", key, "buttonUrl")}
+      ${siteField("SEO başlığı", key, "seoTitle")}${siteField("Meta açıqlaması", key, "seoDescription", "textarea", true)}
+      ${siteField("Open Graph title", key, "ogTitle")}${siteField("Open Graph şəkli", key, "ogImage")}
+      ${siteField("Open Graph description", key, "ogDescription", "textarea", true)}
       ${siteField("İndekslənsin", key, "index", "checkbox")}${siteField("Sitemap-a daxil olsun", key, "includeInSitemap", "checkbox")}
+    </div><div class="sectionHead"><h3>Məzmun bölmələri</h3><button class="btn" type="button" data-add-block="${key}">Bölmə əlavə et</button></div><div class="cmsList" data-block-list="${key}"></div>`);
+  }
+  function contactForm() {
+    return panel("Əlaqə", "Telefon bir mənbədən bütün WhatsApp keçidlərinə tətbiq edilir", `<div class="formGrid">
+      ${siteField("Aktivdir", "elaqe", "enabled", "checkbox")}${siteField("Slug", "elaqe", "slug")}
+      ${siteField("H1", "elaqe", "title")}${siteField("Giriş mətni", "elaqe", "subtitle")}
+      ${field("WhatsApp nömrəsi", "site.whatsappNumber")}${field("Ekranda görünən telefon", "site.phoneDisplay")}
+      ${siteField("WhatsApp düyməsi", "elaqe", "buttonText")}${siteField("Hazır WhatsApp mesajı", "elaqe", "whatsappMessage")}
+      ${siteField("Dəstək məlumatı", "elaqe", "body", "textarea", true)}${siteField("İş saatları", "elaqe", "workHours", "textarea", true)}
+      ${siteField("SEO başlığı", "elaqe", "seoTitle")}${siteField("Meta açıqlaması", "elaqe", "seoDescription", "textarea", true)}
+    </div><div class="sectionHead"><h3>Əlavə bölmələr</h3><button class="btn" type="button" data-add-block="elaqe">Bölmə əlavə et</button></div><div class="cmsList" data-block-list="elaqe"></div>`);
+  }
+  function termsForm() {
+    return panel("Şərtlər", "Uzun hüquqi mətn, formatlama və SEO məlumatları", `<div class="formGrid">
+      ${siteField("Aktivdir", "sertler", "enabled", "checkbox")}${siteField("Slug", "sertler", "slug")}
+      ${siteField("H1", "sertler", "title")}
+      <label class="full">Tam hüquqi mətn<textarea class="legalTextEditor" rows="32" data-site="sertler.body"></textarea><small># əsas bölmə, ## alt bölmə, - siyahı, **qalın mətn** və [keçid](URL) formatları dəstəklənir. Script, iframe və təhlükəli HTML bloklanır.</small></label>
+      ${siteField("SEO başlığı", "sertler", "seoTitle")}${siteField("Meta açıqlaması", "sertler", "seoDescription", "textarea", true)}
+      ${siteField("Open Graph title", "sertler", "ogTitle")}${siteField("Open Graph şəkli", "sertler", "ogImage")}
+      ${siteField("Open Graph description", "sertler", "ogDescription", "textarea", true)}
+      ${siteField("İndekslənsin", "sertler", "index", "checkbox")}${siteField("Sitemap-a daxil olsun", "sertler", "includeInSitemap", "checkbox")}
     </div>`);
   }
   function siteField(label, page, key, type = "text", full = false) {
@@ -888,7 +926,7 @@ ${teamViews?'':`
       available: "Mövcuddur", outOfStock: "Stokda yoxdur", selectDuration: "Müddət seçin",
       order: "Sifariş et", productAbout: "Məhsul haqqında", usageRules: "İstifadə qaydaları",
       relatedProducts: "Oxşar məhsullar", moreProducts: "Daha çox məhsul", instantDelivery: "Təqdimat mətni",
-      close: "Bağla", confirm: "Təsdiqləyirəm", cancel: "Ləğv et", sendOrder: "Ödənişə keç",
+      close: "Bağla", confirm: "Təsdiqləyirəm", cancel: "Ləğv et", sendWhatsapp: "WhatsApp-a göndər",
       requiredField: "Məcburi sahə xətası", invalidEmail: "E-poçt xətası", noSearchResults: "Axtarış nəticəsi yoxdur",
       bundleTitle: "Paket başlığı", bundleButton: "Paket düyməsi"
     };
@@ -1240,6 +1278,7 @@ ${teamViews?'':`
     const fields = el("productFieldActions");
     moveSection(fields.id, orders);
     orders.append(el("formFields"), el("spotifyPasswordResetSettings"));
+    moveSection("whatsappExtraMessage", advanced);
 
     const confirmationHeading = moveSection("orderConfirmationEnabled", confirmation);
     confirmationHeading.classList.add("productConfirmationHead");

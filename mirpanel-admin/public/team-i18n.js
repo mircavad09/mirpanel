@@ -455,6 +455,7 @@
   ["Sifariş addımları","Order steps"],
   ["Müştəri forması sahələri","Customer form fields"],
   ["Başlanğıc satış sayları","Initial sales counts"],
+  ["WhatsApp mesaj ayarları","WhatsApp message settings"],
   ["SEO ayarları","SEO settings"],
   ["Məzmun","Content"],
   ["Oyun məhsulları","Game products"],

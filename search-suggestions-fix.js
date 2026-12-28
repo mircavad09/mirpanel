@@ -565,7 +565,8 @@
           min-height: 50px;
           font-size: 15px;
         }
-        body.spotifyLoginFormActive .gameFab {
+        body.spotifyLoginFormActive .gameFab,
+        body.spotifyLoginFormActive .waFab {
           opacity: 0 !important;
           pointer-events: none !important;
           transform: translateY(14px) scale(.96) !important;

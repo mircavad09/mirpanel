@@ -2,33 +2,34 @@
    app.js — Mirpanel (TAM FINAL: YENİ SIRALAMA BANNERİ VƏ YAN MENYU)
    ========================================================= */
 
+let PHONE_WA = "https://wa.me/994515243545";
 
 /* =========================
    UI MƏTNLƏRİ (YALNIZ AZ)
    ========================= */
 const UI = {
   "brandSub": "Premium Hesablar • Etibarlı Aktivləşmə",
-  "bannerText": "Diqqət! Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+  "bannerText": "Diqqət! Saytımızda qeydiyyat tələb olunmur. Məhsulu seçib ödənişi tamamladıqdan sonra WhatsApp avtomatik açılacaq.",
   "heroTitle": "Premium Hesablar — Sürətli və Etibarlı",
-  "heroHint": "Netflix, ChatGPT Plus, Google AI, CapCut Pro və daha çox. Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+  "heroHint": "Netflix, ChatGPT Plus, Google AI, CapCut Pro və daha çox. Plan seç → məlumatları yaz → WhatsApp avtomatik açılır.",
   "footRights": "©️ 2026 Mirpanel • Bütün hüquqlar qorunur",
   "modalClose": "Bağla ✕",
   "modalPlan": "Plan seçin",
-  "modalWait": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+  "modalWait": "Sifariş etdikdə WhatsApp avtomatik açılacaq.",
   "chatTitle": "Mirpanel AI",
   "chatSub": "Məhsullar haqqında sual verin",
   "chatBtn": "Göndər",
   "search": "Məhsul axtar... (məs: Netflix, Zoom)",
   "month": "aylıq",
   "orderBtn": "İndi al",
-  "noPlan": "Plan yoxdur (canlı dəstəkdə dəqiqləşdirilir).",
+  "noPlan": "Plan yoxdur (WhatsApp-da dəqiqləşdirilir).",
   "formTitle": "Məlumatları daxil et",
   "stokOut": "Stokta yoxdur",
   "nameLabel": "Ad",
   "codeLabel": "rəqəmli kod",
   "emailLabel": "Gmail ünvanı",
   "passLabel": "Şifrə",
-  "sendWa": "Ödənişə keç",
+  "sendWa": "WhatsApp-a göndər",
   "ttCoin": "Jeton sayı",
   "ttPrice": "Qiymət",
   "ttUser": "TikTok istifadəçi adı",
@@ -57,7 +58,7 @@ const UI = {
   "bmSpPass": "Spotify Şifrəsi",
   "bmTtUser": "TikTok İstifadəçi adı",
   "bmTtPass": "TikTok Şifrəsi",
-  "bmSend": "Ödənişə keç",
+  "bmSend": "WhatsApp-a göndər",
   "bmClose": "Bağla ✕",
   "available": "Mövcuddur",
   "deliveryFast": "7/24, dərhal təqdim olunur ✅⚡",
@@ -221,12 +222,17 @@ const DATA = {
         "description": "⚠️ Amazon Prime Video platformasında bəzi film və seriallar regional məhdudiyyətlərə görə yalnız müəyyən ölkələrdə izlənilə bilir. Məsələn, Eşref Rüya (Eşref Tek) və digər Türkiyə regionuna məxsus məzmunları izləmək üçün VPN vasitəsilə Türkiyə regionuna qoşulmağınız lazım ola bilər. Bu qaydalar rəsmi olaraq Amazon tərəfindən tənzimlənir",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -294,7 +300,7 @@ const DATA = {
         "description": "⚠️ Amazon Prime Video platformasında bəzi film və seriallar regional məhdudiyyətlərə görə yalnız müəyyən ölkələrdə izlənilə bilir. Məsələn, Eşref Rüya (Eşref Tek) və digər Türkiyə regionuna məxsus məzmunları izləmək üçün VPN vasitəsilə Türkiyə regionuna qoşulmağınız lazım ola bilər. Bu qaydalar rəsmi olaraq Amazon tərəfindən tənzimlənir",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -363,12 +369,17 @@ const DATA = {
         "description": "HBO Max Azərbaycanda rəsmi olaraq dəstəklənmir.\nMirpanel'in hesabları qlobaldır, işləyir.\n\n💡 Məsləhət: Sifarişdən əvvəl HBO Max tətbiqinə və ya veb saytına giriş edə bildiyinizdən əmin olun. Sifarişdən sonra sizə \"HBO MAX\" hesab məlumatlarını təqdim edəcəyik.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -397,7 +408,7 @@ const DATA = {
         "description": "HBO Max Azərbaycanda rəsmi olaraq dəstəklənmir.\nMirpanel'in hesabları qlobaldır, işləyir.\n\n💡 Məsləhət: Sifarişdən əvvəl HBO Max tətbiqinə və ya veb saytına giriş edə bildiyinizdən əmin olun. Sifarişdən sonra sizə \"HBO MAX\" hesab məlumatlarını təqdim edəcəyik.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -485,12 +496,17 @@ const DATA = {
         "description": "Profil tamamilə sizə aid olur. Öz profilinizin adını və PİN kodunu istədiyiniz kimi dəyişə bilərsiniz.\n\nCihaz Limiti: Hesaba maksimum 3 cihazdan daxil olmaq mümkündür (məsələn: Telefon, TV və Noutbuk).\n\nİzləmə Qaydası: Eyni anda yalnız 1 cihazdan film və ya serial izləmək olar.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -527,7 +543,7 @@ const DATA = {
         "description": "Profil tamamilə sizə aid olur. Öz profilinizin adını və PİN kodunu istədiyiniz kimi dəyişə bilərsiniz.\n\nCihaz Limiti: Hesaba maksimum 3 cihazdan daxil olmaq mümkündür (məsələn: Telefon, TV və Noutbuk).\n\nİzləmə Qaydası: Eyni anda yalnız 1 cihazdan film və ya serial izləmək olar.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -596,12 +612,17 @@ const DATA = {
         "description": "Sifarişdən sonra \"Zoom Pro\" paketi aktiv edilmiş yeni və tam şəxsi hesab təqdim olunur.\nCihaz İstifadəsi: Hesaba əlavə cihaz qoşa bilərsiniz — həm telefon, həm də noutbuk/kompüterdən eyni vaxtda daxil olmaq mümkündür.\nMəxfilik və Şifrə: Hesab tam sizə aid olduğu üçün daxil olduqdan sonra şifrəsini dəyişərək hesabın məxfiliyini tam qoruya bilərsiniz.\nPlatforma Qaydaları: \"ZOOM\" platformasının daxili təhlükəsizlik qaydaları, təsdiq mexanizmləri və etdiyi sistem dəyişiklikləri bizim nəzarətimizdə deyil.\nZəmanət və Cavabdehlik: Mirpanel.com sifarişə uyğun aktiv məhsulun düzgün təqdimatına tam cavabdehdir.\n\n💡 Vacib Məsləhət: Hesab təhvil verildikdən sonra ilk 24 saat ərzində daxil olun, sifariş məlumatlarındakı qeydləri nəzərə alın, təhlükəsizlik tədbirlərini görün (şifrəni yeniləyin) və \"Təlimat\" bölməsini mütləq oxuyun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -625,7 +646,7 @@ const DATA = {
         "description": "Sifarişdən sonra \"Zoom Pro\" paketi aktiv edilmiş yeni və tam şəxsi hesab təqdim olunur.\nCihaz İstifadəsi: Hesaba əlavə cihaz qoşa bilərsiniz — həm telefon, həm də noutbuk/kompüterdən eyni vaxtda daxil olmaq mümkündür.\nMəxfilik və Şifrə: Hesab tam sizə aid olduğu üçün daxil olduqdan sonra şifrəsini dəyişərək hesabın məxfiliyini tam qoruya bilərsiniz.\nPlatforma Qaydaları: \"ZOOM\" platformasının daxili təhlükəsizlik qaydaları, təsdiq mexanizmləri və etdiyi sistem dəyişiklikləri bizim nəzarətimizdə deyil.\nZəmanət və Cavabdehlik: Mirpanel.com sifarişə uyğun aktiv məhsulun düzgün təqdimatına tam cavabdehdir.\n\n💡 Vacib Məsləhət: Hesab təhvil verildikdən sonra ilk 24 saat ərzində daxil olun, sifariş məlumatlarındakı qeydləri nəzərə alın, təhlükəsizlik tədbirlərini görün (şifrəni yeniləyin) və \"Təlimat\" bölməsini mütləq oxuyun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -719,12 +740,17 @@ const DATA = {
         "description": "**Spotify Premium – şəxsi hesabınıza aktivləşdirmə**\n\nSpotify Premium abunəliyi təqdim etdiyiniz şəxsi hesabda aktivləşdirilir.\n\n⚠️ **Vacib məlumat**\n\nSpotify öz qaydalarına əsasən abunəliyi istənilən vaxt dayandırmaq və ya ləğv etmək hüququna malikdir. Nadir hallarda rast gəlinən bu vəziyyət xidmət təminatçısının nəzarətindən kənardır. Buna görə platforma tərəfindən həyata keçirilən məhdudiyyət və ya ləğvlərlə bağlı geri ödəniş və zəmanət təqdim edilmir.\n\nSifariş verməklə qeyd olunan şərtləri və mümkün riskləri qəbul etmiş sayılırsınız. **Xahiş edirik, ödəniş etməzdən əvvəl şərtləri diqqətlə nəzərdən keçirin.**\n\n📌 **Diqqət:** Aktivləşdirmənin problemsiz tamamlanması üçün hesab məlumatlarınızı düzgün daxil etdiyinizə əmin olun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": true,
           "label": "👉Şifrənizi unutmusunuzsa sıfırlayın👈Toxunun",
           "url": "https://accounts.spotify.com/az/password-reset"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -761,7 +787,7 @@ const DATA = {
         "description": "**Spotify Premium – şəxsi hesabınıza aktivləşdirmə**\n\nSpotify Premium abunəliyi təqdim etdiyiniz şəxsi hesabda aktivləşdirilir.\n\n⚠️ **Vacib məlumat**\n\nSpotify öz qaydalarına əsasən abunəliyi istənilən vaxt dayandırmaq və ya ləğv etmək hüququna malikdir. Nadir hallarda rast gəlinən bu vəziyyət xidmət təminatçısının nəzarətindən kənardır. Buna görə platforma tərəfindən həyata keçirilən məhdudiyyət və ya ləğvlərlə bağlı geri ödəniş və zəmanət təqdim edilmir.\n\nSifariş verməklə qeyd olunan şərtləri və mümkün riskləri qəbul etmiş sayılırsınız. **Xahiş edirik, ödəniş etməzdən əvvəl şərtləri diqqətlə nəzərdən keçirin.**\n\n📌 **Diqqət:** Aktivləşdirmənin problemsiz tamamlanması üçün hesab məlumatlarınızı düzgün daxil etdiyinizə əmin olun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": true,
           "label": "👉Şifrənizi unutmusunuzsa sıfırlayın👈Toxunun",
@@ -868,12 +894,17 @@ const DATA = {
         "description": "Sifarişinizi tamamlamazdan öncə qaydalarla tanış olun:\n\nTəhvil: CapCut Pro bizim tərəfimizdən hazır hesab kimi 30-60 saniyə ərzində təhvil verilir.\n\nQayda: Hesaba eyni anda yalnız 1 cihaz daxil ola bilər. İkinci cihaz qoşulduqda hesab bloklana bilər.\n\nMəsuliyyət: Qayda pozuntusuna görə hesab bloklanarsa, geri ödəniş edilmir və hesab əvəzlənmir.\nSifarişi təsdiqləməklə bu şərtləri tam qəbul etmiş sayılırsınız",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "Gmail yaradı",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -885,11 +916,11 @@ const DATA = {
           "active": true,
           "bestValue": false,
           "stockIdentityId": null,
-          "pricingId": "bac66609-6819-4069-8590-494c14140236",
           "label": "1 Ay (0-500 AI kredit)",
           "months": 1,
           "price": 4.99,
-          "regularPrice": 20
+          "regularPrice": 20,
+          "pricingId": "bac66609-6819-4069-8590-494c14140236"
         }
       ],
       "orderConfirmation": {
@@ -898,7 +929,7 @@ const DATA = {
         "description": "Sifarişinizi tamamlamazdan öncə qaydalarla tanış olun:\n\nTəhvil: CapCut Pro bizim tərəfimizdən hazır hesab kimi 30-60 saniyə ərzində təhvil verilir.\n\nQayda: Hesaba eyni anda yalnız 1 cihaz daxil ola bilər. İkinci cihaz qoşulduqda hesab bloklana bilər.\n\nMəsuliyyət: Qayda pozuntusuna görə hesab bloklanarsa, geri ödəniş edilmir və hesab əvəzlənmir.\nSifarişi təsdiqləməklə bu şərtləri tam qəbul etmiş sayılırsınız",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "Gmail yaradı",
@@ -963,12 +994,17 @@ const DATA = {
         "description": "ChatGPT Ortaq Hesab İstifadə Qaydaları və Məlumatlar\n\nHesabın İdarə Edilməsi: Bu hesab ortaq şəkildə istifadə olunur və hesab 5-7 nəfər arasında bölünür. Plus paketi aktivdir. Paket limitləri istifadəçilər arasında paylaşıldığı üçün bəzən müvəqqəti tükənə bilər.\n\nCihaz Limitləri: Hesab yalnız 1 cihaz üçün nəzərdə tutulub. Eyni anda fərqli cihazlardan giriş cəhdi spam xətasına səbəb ola bilər və bu da hesabın bağlanmasına gətirib çıxarır.\n\nAbunəlik və Aktivlik: Hər hansı gözlənilməz dayanma olarsa, bizə dərhal bildirə bilərsiniz, biz təkrar bərpa edəcəyik.\n\nTəhlükəsizlik və Digər İstifadəçilər: Digər istifadəçilərin yazışmalarına, əməliyyatlarına müdaxilə etmək və onları silmək qəti qadağandır.\n\nCodex və Məxvilik: Əgər kod (və ya vacib işlər) üçün istifadə edəcəksinizsə və istəyirsiniz ki, hesabınız tam sizə aid olsun, sizdən başqası mesajlarınızı görməsin — şəxsi hesab almağınızı məsləhət görürük.\n\n💡 Vacib Qeyd: Zəhmət olmasa, istifadə etməzdən əvvəl yuxarıdakı qaydaları diqqətlə oxuyun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": true,
           "label": "🔗 Şəxsi hesab əldə etmək üçün buraya klikləyin 👑",
           "url": "https://mirpanel.com/mehsul/chatgpt-plus"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
       },
       "plans": [
         {
@@ -987,7 +1023,7 @@ const DATA = {
         "description": "ChatGPT Ortaq Hesab İstifadə Qaydaları və Məlumatlar\n\nHesabın İdarə Edilməsi: Bu hesab ortaq şəkildə istifadə olunur və hesab 5-7 nəfər arasında bölünür. Plus paketi aktivdir. Paket limitləri istifadəçilər arasında paylaşıldığı üçün bəzən müvəqqəti tükənə bilər.\n\nCihaz Limitləri: Hesab yalnız 1 cihaz üçün nəzərdə tutulub. Eyni anda fərqli cihazlardan giriş cəhdi spam xətasına səbəb ola bilər və bu da hesabın bağlanmasına gətirib çıxarır.\n\nAbunəlik və Aktivlik: Hər hansı gözlənilməz dayanma olarsa, bizə dərhal bildirə bilərsiniz, biz təkrar bərpa edəcəyik.\n\nTəhlükəsizlik və Digər İstifadəçilər: Digər istifadəçilərin yazışmalarına, əməliyyatlarına müdaxilə etmək və onları silmək qəti qadağandır.\n\nCodex və Məxvilik: Əgər kod (və ya vacib işlər) üçün istifadə edəcəksinizsə və istəyirsiniz ki, hesabınız tam sizə aid olsun, sizdən başqası mesajlarınızı görməsin — şəxsi hesab almağınızı məsləhət görürük.\n\n💡 Vacib Qeyd: Zəhmət olmasa, istifadə etməzdən əvvəl yuxarıdakı qaydaları diqqətlə oxuyun.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": true,
           "label": "🔗 Şəxsi hesab əldə etmək üçün buraya klikləyin 👑",
@@ -1056,12 +1092,17 @@ const DATA = {
         "description": "ChatGPT Plus abunəliyi üçün hazır hesab birbaşa bizim tərəfimizdən sizə təqdim olunur.\n\nHesab Şərtləri və Üstünlükləri:\n\nTam Şəxsi Hesab: Hesab tamamilə sizə məxsusdur, daxildə sizdən başqa heç bir kənar şəxs olmur.\n\nÇoxlu Cihaz Dəstəyi: Hesabınıza əlavə cihazlar qoşaraq rahatlıqla istifadə edə bilərsiniz.\n\nİstifadə Müddəti: Hesabın aktivlik müddəti 30 gündür.\n\nZəmanət: 25 gün müddətinə tam əvəzləmə (qarantiya) dəstəyi verilir.",
         "confirmText": "Davam et",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1086,7 +1127,7 @@ const DATA = {
         "description": "ChatGPT Plus abunəliyi üçün hazır hesab birbaşa bizim tərəfimizdən sizə təqdim olunur.\n\nHesab Şərtləri və Üstünlükləri:\n\nTam Şəxsi Hesab: Hesab tamamilə sizə məxsusdur, daxildə sizdən başqa heç bir kənar şəxs olmur.\n\nÇoxlu Cihaz Dəstəyi: Hesabınıza əlavə cihazlar qoşaraq rahatlıqla istifadə edə bilərsiniz.\n\nİstifadə Müddəti: Hesabın aktivlik müddəti 30 gündür.\n\nZəmanət: 25 gün müddətinə tam əvəzləmə (qarantiya) dəstəyi verilir.",
         "confirmText": "Davam et",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1151,12 +1192,17 @@ const DATA = {
         "description": "Sizə istifadəyə tam hazır, fərdi YouTube Premium Individual hesabı təqdim edilir.\n- Abunəliyə YouTube Music xidməti də tam şəkildə daxildir.\n- Təhvil-təslim hazır Gmail ünvanı və şifrə formatında həyata keçirilir.\n- Hesabın daxili qorunması və təhlükəsizlik yoxlamaları birbaşa Google sistemi tərəfindən tənzimlənir və bu prosesə MirPanel tərəfindən müdaxilə edilmir.\n💡 Tövsiyə: Abunəlikdən fasiləsiz və təhlükəsiz yararlanmaq üçün hesabı təhvil aldıqdan sonra bərpa emaili və ya telefon nömrəsi kimi təhlükəsizlik ayarlarını özünüzə uyğun yeniləyin.",
         "confirmText": "Təsdiq edirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1197,7 +1243,7 @@ const DATA = {
         "description": "Sizə istifadəyə tam hazır, fərdi YouTube Premium Individual hesabı təqdim edilir.\n- Abunəliyə YouTube Music xidməti də tam şəkildə daxildir.\n- Təhvil-təslim hazır Gmail ünvanı və şifrə formatında həyata keçirilir.\n- Hesabın daxili qorunması və təhlükəsizlik yoxlamaları birbaşa Google sistemi tərəfindən tənzimlənir və bu prosesə MirPanel tərəfindən müdaxilə edilmir.\n💡 Tövsiyə: Abunəlikdən fasiləsiz və təhlükəsiz yararlanmaq üçün hesabı təhvil aldıqdan sonra bərpa emaili və ya telefon nömrəsi kimi təhlükəsizlik ayarlarını özünüzə uyğun yeniləyin.",
         "confirmText": "Təsdiq edirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1262,12 +1308,17 @@ const DATA = {
         "description": "\n\nHesab Şərtləri və Qaydaları:\n\nPaylaşımlı Otaq: Bu otaq paylaşımlı statusdadır, otaq daxilində sizinlə birlikdə digər müştərilər də mövcuddur.\n\nYüksək Keyfiyyət: Filmləri və serialları rahat şəkildə 4K HD keyfiyyətində izləyə bilərsiniz.\n\nGiriş Limiti: Hesaba yalnız 1 cihazla giriş etmək mümkündür. Əlavə cihaz qoşmaq qətiyyən mümkün deyil.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1285,7 +1336,7 @@ const DATA = {
         "description": "\n\nHesab Şərtləri və Qaydaları:\n\nPaylaşımlı Otaq: Bu otaq paylaşımlı statusdadır, otaq daxilində sizinlə birlikdə digər müştərilər də mövcuddur.\n\nYüksək Keyfiyyət: Filmləri və serialları rahat şəkildə 4K HD keyfiyyətində izləyə bilərsiniz.\n\nGiriş Limiti: Hesaba yalnız 1 cihazla giriş etmək mümkündür. Əlavə cihaz qoşmaq qətiyyən mümkün deyil.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1366,7 +1417,7 @@ const DATA = {
         {
           "key": "custom_482ad6fcad284c15892dbf091a32d7c7",
           "type": "tel",
-          "label": "Telefon nömrəniz",
+          "label": "Whatsapp nömrəniz",
           "placeholder": "+994 12 345 67 89",
           "description": "",
           "digits": 0,
@@ -1380,15 +1431,20 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "Claude AI Pro sizin şəxsi hesabınızda rəsmi olaraq aktivləşdirilir.   30 gün tam işlək vəziyyətdə zəmanətlidir. Həm kod yazma (Claude Code), həm də bütün AI özəllikləri aktivdir.   💡 Məsləhət: Sifariş zamanı bütün məlumatları düzgün doldurun və sonda telefon nömrənizi mütləq qeyd edin ki, dərhal sizinlə əlaqə saxlayıb aktivasiyanı tamamlayaq",
+        "description": "Claude AI Pro sizin şəxsi hesabınızda rəsmi olaraq aktivləşdirilir.   30 gün tam işlək vəziyyətdə zəmanətlidir. Həm kod yazma (Claude Code), həm də bütün AI özəllikləri aktivdir.   💡 Məsləhət: Sifariş zamanı bütün məlumatları düzgün doldurun və sonda WhatsApp nömrənizi mütləq qeyd edin ki, dərhal sizinlə əlaqə saxlayıb aktivasiyanı tamamlayaq",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1409,10 +1465,10 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "Claude AI Pro sizin şəxsi hesabınızda rəsmi olaraq aktivləşdirilir.   30 gün tam işlək vəziyyətdə zəmanətlidir. Həm kod yazma (Claude Code), həm də bütün AI özəllikləri aktivdir.   💡 Məsləhət: Sifariş zamanı bütün məlumatları düzgün doldurun və sonda telefon nömrənizi mütləq qeyd edin ki, dərhal sizinlə əlaqə saxlayıb aktivasiyanı tamamlayaq",
+        "description": "Claude AI Pro sizin şəxsi hesabınızda rəsmi olaraq aktivləşdirilir.   30 gün tam işlək vəziyyətdə zəmanətlidir. Həm kod yazma (Claude Code), həm də bütün AI özəllikləri aktivdir.   💡 Məsləhət: Sifariş zamanı bütün məlumatları düzgün doldurun və sonda WhatsApp nömrənizi mütləq qeyd edin ki, dərhal sizinlə əlaqə saxlayıb aktivasiyanı tamamlayaq",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1496,12 +1552,17 @@ const DATA = {
         "description": " Təqdim etdiyiniz hesab yeni açılmış Gmail olmalı və heç bir ailə qrupuna qoşulmamalıdır. Hesab tamamilə sıfırdan yaradılmalıdır. Hesabınızda Premium aktivləşdirildikdən sonra, hər ay ödəniş edərək eyni hesab üzərindən istifadəyə davam edə bilərsiniz.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1520,7 +1581,7 @@ const DATA = {
         "description": " Təqdim etdiyiniz hesab yeni açılmış Gmail olmalı və heç bir ailə qrupuna qoşulmamalıdır. Hesab tamamilə sıfırdan yaradılmalıdır. Hesabınızda Premium aktivləşdirildikdən sonra, hər ay ödəniş edərək eyni hesab üzərindən istifadəyə davam edə bilərsiniz.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1582,15 +1643,20 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "📌 Sifariş təsdiqləndikdən sonra müştəriyə **4 aylıq Adobe Creative Cloud abunəliyi aktiv olan hazır hesab** təqdim edilir. Hesab e-poçt ünvanı və giriş məlumatları ilə birlikdə verilir və istifadəyə hazır olur.\n\n✅ Abunəlik müddəti: **4 ay**  \n🛡️ MirPanel zəmanəti: **1 ay**\n\n**Zəmanət haqqında:** Hesabda təqdim edildiyi tarixdən etibarən ilk 1 ay ərzində MirPanel-dən asılı olmayan deaktivasiya və ya giriş problemi yaranarsa, vəziyyət yoxlanılır və uyğun olduğu halda hesabın bərpası və ya əvəzlənməsi təmin edilir.\n\n1 aylıq zəmanət hesabın abunəlik müddəti deyil. Hesab normal şəraitdə **4 aylıq istifadə üçün** təqdim olunur, zəmanət isə yalnız ilk ay ərzində yarana biləcək problemlərə qarşı əlavə xidmət təminatıdır.\n\n### Sifarişdən əvvəl nəzərə alın ⚠️\n\nAdobe tərəfindən aparılan təhlükəsizlik yoxlamaları, sistem yenilikləri və daxili qayda dəyişiklikləri səbəbindən hesabın məhdudlaşdırılması və ya deaktiv edilməsi ehtimalı mövcuddur. Belə vəziyyət yaranarsa, zəmanət müddəti ərzində MirPanel-in canlı dəstəyinə müraciət edin.\n\nHesab məlumatlarının başqa şəxslərlə paylaşılması, icazəsiz dəyişdirilməsi və istifadə təlimatlarına əməl edilməməsi nəticəsində yaranan problemlər zəmanətə daxil olmaya bilər.",
+        "description": "📌 Sifariş təsdiqləndikdən sonra müştəriyə **4 aylıq Adobe Creative Cloud abunəliyi aktiv olan hazır hesab** təqdim edilir. Hesab e-poçt ünvanı və giriş məlumatları ilə birlikdə verilir və istifadəyə hazır olur.\n\n✅ Abunəlik müddəti: **4 ay**  \n🛡️ MirPanel zəmanəti: **1 ay**\n\n**Zəmanət haqqında:** Hesabda təqdim edildiyi tarixdən etibarən ilk 1 ay ərzində MirPanel-dən asılı olmayan deaktivasiya və ya giriş problemi yaranarsa, vəziyyət yoxlanılır və uyğun olduğu halda hesabın bərpası və ya əvəzlənməsi təmin edilir.\n\n1 aylıq zəmanət hesabın abunəlik müddəti deyil. Hesab normal şəraitdə **4 aylıq istifadə üçün** təqdim olunur, zəmanət isə yalnız ilk ay ərzində yarana biləcək problemlərə qarşı əlavə xidmət təminatıdır.\n\n### Sifarişdən əvvəl nəzərə alın ⚠️\n\nAdobe tərəfindən aparılan təhlükəsizlik yoxlamaları, sistem yenilikləri və daxili qayda dəyişiklikləri səbəbindən hesabın məhdudlaşdırılması və ya deaktiv edilməsi ehtimalı mövcuddur. Belə vəziyyət yaranarsa, zəmanət müddəti ərzində MirPanel-in rəsmi WhatsApp dəstəyinə müraciət edin.\n\nHesab məlumatlarının başqa şəxslərlə paylaşılması, icazəsiz dəyişdirilməsi və istifadə təlimatlarına əməl edilməməsi nəticəsində yaranan problemlər zəmanətə daxil olmaya bilər.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1605,10 +1671,10 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "📌 Sifariş təsdiqləndikdən sonra müştəriyə **4 aylıq Adobe Creative Cloud abunəliyi aktiv olan hazır hesab** təqdim edilir. Hesab e-poçt ünvanı və giriş məlumatları ilə birlikdə verilir və istifadəyə hazır olur.\n\n✅ Abunəlik müddəti: **4 ay**  \n🛡️ MirPanel zəmanəti: **1 ay**\n\n**Zəmanət haqqında:** Hesabda təqdim edildiyi tarixdən etibarən ilk 1 ay ərzində MirPanel-dən asılı olmayan deaktivasiya və ya giriş problemi yaranarsa, vəziyyət yoxlanılır və uyğun olduğu halda hesabın bərpası və ya əvəzlənməsi təmin edilir.\n\n1 aylıq zəmanət hesabın abunəlik müddəti deyil. Hesab normal şəraitdə **4 aylıq istifadə üçün** təqdim olunur, zəmanət isə yalnız ilk ay ərzində yarana biləcək problemlərə qarşı əlavə xidmət təminatıdır.\n\n### Sifarişdən əvvəl nəzərə alın ⚠️\n\nAdobe tərəfindən aparılan təhlükəsizlik yoxlamaları, sistem yenilikləri və daxili qayda dəyişiklikləri səbəbindən hesabın məhdudlaşdırılması və ya deaktiv edilməsi ehtimalı mövcuddur. Belə vəziyyət yaranarsa, zəmanət müddəti ərzində MirPanel-in canlı dəstəyinə müraciət edin.\n\nHesab məlumatlarının başqa şəxslərlə paylaşılması, icazəsiz dəyişdirilməsi və istifadə təlimatlarına əməl edilməməsi nəticəsində yaranan problemlər zəmanətə daxil olmaya bilər.",
+        "description": "📌 Sifariş təsdiqləndikdən sonra müştəriyə **4 aylıq Adobe Creative Cloud abunəliyi aktiv olan hazır hesab** təqdim edilir. Hesab e-poçt ünvanı və giriş məlumatları ilə birlikdə verilir və istifadəyə hazır olur.\n\n✅ Abunəlik müddəti: **4 ay**  \n🛡️ MirPanel zəmanəti: **1 ay**\n\n**Zəmanət haqqında:** Hesabda təqdim edildiyi tarixdən etibarən ilk 1 ay ərzində MirPanel-dən asılı olmayan deaktivasiya və ya giriş problemi yaranarsa, vəziyyət yoxlanılır və uyğun olduğu halda hesabın bərpası və ya əvəzlənməsi təmin edilir.\n\n1 aylıq zəmanət hesabın abunəlik müddəti deyil. Hesab normal şəraitdə **4 aylıq istifadə üçün** təqdim olunur, zəmanət isə yalnız ilk ay ərzində yarana biləcək problemlərə qarşı əlavə xidmət təminatıdır.\n\n### Sifarişdən əvvəl nəzərə alın ⚠️\n\nAdobe tərəfindən aparılan təhlükəsizlik yoxlamaları, sistem yenilikləri və daxili qayda dəyişiklikləri səbəbindən hesabın məhdudlaşdırılması və ya deaktiv edilməsi ehtimalı mövcuddur. Belə vəziyyət yaranarsa, zəmanət müddəti ərzində MirPanel-in rəsmi WhatsApp dəstəyinə müraciət edin.\n\nHesab məlumatlarının başqa şəxslərlə paylaşılması, icazəsiz dəyişdirilməsi və istifadə təlimatlarına əməl edilməməsi nəticəsində yaranan problemlər zəmanətə daxil olmaya bilər.",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1697,12 +1763,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1730,7 +1801,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1795,12 +1866,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1824,7 +1900,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1889,12 +1965,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -1913,7 +1994,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -1978,12 +2059,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2013,7 +2099,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2078,12 +2164,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2102,7 +2193,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2167,12 +2258,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2200,7 +2296,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2275,12 +2371,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2307,7 +2408,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2378,6 +2479,11 @@ const DATA = {
           "label": "👉Yeni netflix şəxsi otaq almaq 👈",
           "url": "https://mirpanel.com/mehsul/netflix-sexsi"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2484,12 +2590,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2507,7 +2618,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2572,12 +2683,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2595,7 +2711,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2660,12 +2776,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2683,7 +2804,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2748,12 +2869,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2771,7 +2897,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2836,12 +2962,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2859,7 +2990,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -2924,12 +3055,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -2947,7 +3083,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -3012,12 +3148,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -3035,7 +3176,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -3100,12 +3241,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -3123,7 +3269,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -3188,12 +3334,17 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -3219,7 +3370,7 @@ const DATA = {
         "description": "",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -3294,12 +3445,17 @@ const DATA = {
         "description": "⚠️ SİFARİŞ ETMƏZDƏN ƏVVƏL DİQQƏTLƏ OXUYUN! ⚠️\n\nGemini AI Pro + 5 TB Yaddaş (18 Aylıq) paketi ilə bağlı şərtlər aşağıdakı kimidir:\n\n🔗 Aktivasiya Qaydası:\n• Ödənişdən sonra sizə xüsusi aktivasiya linki təqdim olunur.\n• Həmin linkə daxil olaraq cəmi tək bir kliklə xidməti öz şəxsi Gmail hesabınızda aktivləşdirirsiniz.\n\n📌 Vacib Şərtlər və Qaydalar:\n• Xidmət Növü: Bu, birbaşa Google tərəfindən təqdim olunan xüsusi kampaniya təklifidir. Təklif yalnız 27 Oktyabr tarixinə qədər qüvvədədir.\n• Zəmanət (Qarantiya): Bu paket üçün Mirpanel tərəfindən heç bir zəmanət verilmir və geri ödəniş edilmir.\n• İstifadə Müddəti: Kampaniya 18 aylıq nəzərdə tutulsa da, fəaliyyət tamamilə Google-un daxili siyasətindən asılıdır (hesab 1 ay da işləyə bilər, 18 ay da).\n• Texniki Dəstək: Aktivasiyadan sonra yarana biləcək texniki problemlərə və Google tərəfindən tətbiq edilə biləcək məhdudiyyətlərə görə Mirpanel heç bir məsuliyyət daşımır.\n\nQeyd olunan bütün şərtlərlə razısınızsa, təsdiq edin, sifarişinizi tamamlayaq. 🤝⚡",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -3318,7 +3474,7 @@ const DATA = {
         "description": "⚠️ SİFARİŞ ETMƏZDƏN ƏVVƏL DİQQƏTLƏ OXUYUN! ⚠️\n\nGemini AI Pro + 5 TB Yaddaş (18 Aylıq) paketi ilə bağlı şərtlər aşağıdakı kimidir:\n\n🔗 Aktivasiya Qaydası:\n• Ödənişdən sonra sizə xüsusi aktivasiya linki təqdim olunur.\n• Həmin linkə daxil olaraq cəmi tək bir kliklə xidməti öz şəxsi Gmail hesabınızda aktivləşdirirsiniz.\n\n📌 Vacib Şərtlər və Qaydalar:\n• Xidmət Növü: Bu, birbaşa Google tərəfindən təqdim olunan xüsusi kampaniya təklifidir. Təklif yalnız 27 Oktyabr tarixinə qədər qüvvədədir.\n• Zəmanət (Qarantiya): Bu paket üçün Mirpanel tərəfindən heç bir zəmanət verilmir və geri ödəniş edilmir.\n• İstifadə Müddəti: Kampaniya 18 aylıq nəzərdə tutulsa da, fəaliyyət tamamilə Google-un daxili siyasətindən asılıdır (hesab 1 ay da işləyə bilər, 18 ay da).\n• Texniki Dəstək: Aktivasiyadan sonra yarana biləcək texniki problemlərə və Google tərəfindən tətbiq edilə biləcək məhdudiyyətlərə görə Mirpanel heç bir məsuliyyət daşımır.\n\nQeyd olunan bütün şərtlərlə razısınızsa, təsdiq edin, sifarişinizi tamamlayaq. 🤝⚡",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
-        "footerText": "Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.",
+        "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
         "helpLink": {
           "enabled": false,
           "label": "",
@@ -3419,6 +3575,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "72b909893116fb6b7f65d0cfb6b87ee2c6a172146923fd870cb3274113e8e007",
@@ -3500,7 +3661,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Diqqət!",
-        "description": "⚡ Rəqəmsal UC voucher kodu ödənişdən dərhal sonra (1 saniyəyə) avtomatik təhvil verilir.\n\n- Sifariş tamamlandıqda sizə rəqəm və hərflərdən ibarət 18 simvollu rəsmi Midasbuy UC kodu təqdim olunur.\n- Kodu aktivləşdirmək üçün Midasbuy saytına daxil olub öz PUBG Mobile Player ID-nizi və təqdim olunan kodu yazmağınız kifayətdir.\n- UC saniyələr ərzində birbaşa hesabınıza yüklənir.\n- Kod aktivləşdirilərkən Player ID-nin və hesab regionunun düzgün seçildiyindən əmin olun.\n- Hər hansı texniki sual yaranarsa, dərhal canlı dəstəyə yaza bilərsiniz.\n\n✅ Sürətli, rəsmi və tam avtomatik təhvil!",
+        "description": "⚡ Rəqəmsal UC voucher kodu ödənişdən dərhal sonra (1 saniyəyə) avtomatik təhvil verilir.\n\n- Sifariş tamamlandıqda sizə rəqəm və hərflərdən ibarət 18 simvollu rəsmi Midasbuy UC kodu təqdim olunur.\n- Kodu aktivləşdirmək üçün Midasbuy saytına daxil olub öz PUBG Mobile Player ID-nizi və təqdim olunan kodu yazmağınız kifayətdir.\n- UC saniyələr ərzində birbaşa hesabınıza yüklənir.\n- Kod aktivləşdirilərkən Player ID-nin və hesab regionunun düzgün seçildiyindən əmin olun.\n- Hər hansı texniki sual yaranarsa, dərhal WhatsApp dəstək xəttimizə yaza bilərsiniz.\n\n✅ Sürətli, rəsmi və tam avtomatik təhvil!",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Ləğv et",
         "footerText": "",
@@ -3509,6 +3670,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -4232,7 +4398,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Diqqət!",
-        "description": "⚡ Rəqəmsal UC voucher kodu ödənişdən dərhal sonra (1 saniyəyə) avtomatik təhvil verilir.\n\n- Sifariş tamamlandıqda sizə rəqəm və hərflərdən ibarət 18 simvollu rəsmi Midasbuy UC kodu təqdim olunur.\n- Kodu aktivləşdirmək üçün Midasbuy saytına daxil olub öz PUBG Mobile Player ID-nizi və təqdim olunan kodu yazmağınız kifayətdir.\n- UC saniyələr ərzində birbaşa hesabınıza yüklənir.\n- Kod aktivləşdirilərkən Player ID-nin və hesab regionunun düzgün seçildiyindən əmin olun.\n- Hər hansı texniki sual yaranarsa, dərhal canlı dəstəyə yaza bilərsiniz.\n\n✅ Sürətli, rəsmi və tam avtomatik təhvil!",
+        "description": "⚡ Rəqəmsal UC voucher kodu ödənişdən dərhal sonra (1 saniyəyə) avtomatik təhvil verilir.\n\n- Sifariş tamamlandıqda sizə rəqəm və hərflərdən ibarət 18 simvollu rəsmi Midasbuy UC kodu təqdim olunur.\n- Kodu aktivləşdirmək üçün Midasbuy saytına daxil olub öz PUBG Mobile Player ID-nizi və təqdim olunan kodu yazmağınız kifayətdir.\n- UC saniyələr ərzində birbaşa hesabınıza yüklənir.\n- Kod aktivləşdirilərkən Player ID-nin və hesab regionunun düzgün seçildiyindən əmin olun.\n- Hər hansı texniki sual yaranarsa, dərhal WhatsApp dəstək xəttimizə yaza bilərsiniz.\n\n✅ Sürətli, rəsmi və tam avtomatik təhvil!",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Ləğv et",
         "footerText": "",
@@ -4307,6 +4473,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
       },
       "plans": [
         {
@@ -5107,6 +5278,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "91958ebf8b63f3fe384f35e5bd9a57049de7430b56f6cb6e4d38fc6604b69e33",
@@ -5479,6 +5655,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -5991,6 +6172,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -7723,6 +7909,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "1ef2acc3a573641f512299796b492bd8934b929ae64380c795892bfcd4d14f20",
@@ -7895,6 +8086,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "a899816b520b8fbaf2eaa085933af0fae6d0bc9df381541e0f398d50f0b2a33d",
@@ -8008,6 +8204,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -10896,6 +11097,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "b7dd0fcc6bf8178d9460d4e388fe5adc7409e7ac71cb08552dc3e0ea22148251",
@@ -11665,6 +11871,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -12936,6 +13147,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "31b1e3f0bd240060edcc65df588fe668b7b7e0c4c9aa36c07853166cd0edf08a",
@@ -13595,6 +13811,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "b276fa4e07b5dc40da5845c96cc2f2a0da3d65ad85082a4d7a7ee3a636a20882",
@@ -13953,7 +14174,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə Whatsapp xəttinə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -13962,6 +14183,11 @@ const DATA = {
           "label": "PlayStation kodunun istifadəsi",
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -14218,7 +14444,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə Whatsapp xəttinə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -14288,7 +14514,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız ABŞ regionlu (USD) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız ABŞ regionlu (USD) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə WhatsApp xəttinə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -14297,6 +14523,11 @@ const DATA = {
           "label": "PlayStation kodunun istifadəsi",
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -14621,7 +14852,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız ABŞ regionlu (USD) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız ABŞ regionlu (USD) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə WhatsApp xəttinə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -14691,7 +14922,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız Böyük Britaniya regionlu (GBP / UK) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız Böyük Britaniya regionlu (GBP / UK) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə WhatsApp xəttinə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -14700,6 +14931,11 @@ const DATA = {
           "label": "PlayStation kodunun istifadəsi",
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -14931,7 +15167,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız Böyük Britaniya regionlu (GBP / UK) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə canlı dəstəyə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n- Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n- Kod yalnız Böyük Britaniya regionlu (GBP / UK) hesablarda işləyir (region sonradan dəyişdirilmir).\n- Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n- 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə WhatsApp xəttinə yazın.\n- Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -15010,6 +15246,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [],
       "orderConfirmation": {
@@ -15094,6 +15335,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -18564,6 +18810,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "4c05ddce2156f32be3f8c7f6fb38c55c2d59148de56de9752fb42ff9915532fc",
@@ -19213,6 +19464,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "9e45fa8712d9fcdf3f5b3e2c35b83b9b5e2d29a2e9c85d95070d8f3b1e288317",
@@ -19768,6 +20024,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "0b99899bc45ef84fbd49104dbf7ce54ce5f5c799ff2ed3e9714b76087c3fa668",
@@ -20088,6 +20349,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "95163c8c4f28c2aee09afed1000707c252c0c30c6378f166cffbd0b05cff1446",
@@ -20388,6 +20654,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -20690,6 +20961,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "0d58e365d5c68ffddd304987de6cde9b6c54d9b142fa920ea9ffa9872a21ae9a",
@@ -20988,6 +21264,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -21676,6 +21957,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -22575,6 +22861,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "69e5f6e4d9d98e73988e5c73a24067e7cbc47e500fd056440eafee6eb083035c",
@@ -22711,6 +23002,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -23004,6 +23300,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -23324,6 +23625,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "b9600589977990cc0a653bff1fc2e64165428b0970be99c14f17b15ee1fbd5fc",
@@ -23564,6 +23870,11 @@ const DATA = {
           "label": "",
           "url": ""
         }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
       "plans": [
         {
@@ -23962,6 +24273,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "57fbdec671ed22f65e4f29d17b361f2cfef3bf95c6e6c87608c4dd39f1b3e34b",
@@ -24359,6 +24675,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "7e2e3ba0bf988cbd0e81fd22459b70099e51807866e7b83bdb23b2e3a1bd07d1",
@@ -24678,6 +24999,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "39777e135d4f64bf25e60e237f4b3d2c54202e524030d9a3509757b19bc25bed",
@@ -24840,6 +25166,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "992f310f2a9b86588abed63341ed0a0aca0f39f4523fe4e30febe8b70b47a38d",
@@ -24947,6 +25278,11 @@ const DATA = {
           "url": ""
         }
       },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
       "plans": [
         {
           "stockSignature": "bc261e784c4eb731142ba1aebbf89c0b85949bbdbfc238e8528f92b093f8f43f",
@@ -24997,16 +25333,18 @@ const CMS_CONTENT = {
   "site": {
     "brandName": "MirPanel",
     "logo": "assets/logo.png",
-    "brandSubtitle": "Premium Hesablar • Etibarlı Aktivləşmə"
+    "brandSubtitle": "Premium Hesablar • Etibarlı Aktivləşmə",
+    "whatsappNumber": "994515243545",
+    "phoneDisplay": "051 524 35 45"
   },
   "homepage": {
     "announcement": {
       "enabled": true,
-      "text": "Diqqət! Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək."
+      "text": "Diqqət! Saytımızda qeydiyyat tələb olunmur. Məhsulu seçib ödənişi tamamladıqdan sonra WhatsApp avtomatik açılacaq."
     },
     "hero": {
       "title": "Premium Hesablar — Sürətli və Etibarlı",
-      "description": "Netflix, ChatGPT Plus, Google AI, CapCut Pro və daha çox. Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək."
+      "description": "Netflix, ChatGPT Plus, Google AI, CapCut Pro və daha çox. Plan seç → məlumatları yaz → WhatsApp avtomatik açılır."
     },
     "seoIntro": {
       "enabled": false,
@@ -25047,13 +25385,13 @@ const CMS_CONTENT = {
     "infoCards": {
       "about": {
         "title": "Haqqımızda",
-        "text": "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik Sifarişlərim bölməsində görünür. Sualınız olsa, canlı dəstək komandası hər gün 10:00–00:00 kömək edir.",
+        "text": "Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir.",
         "linkText": "Ətraflı"
       },
       "contact": {
         "title": "Əlaqə",
-        "text": "Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir. Sifarişlə bağlı yazırsınızsa, sifariş nömrəsini də göndərin.",
-        "linkText": "Canlı dəstəyə yaz"
+        "text": "WhatsApp üzərindən dəstək",
+        "linkText": "WhatsApp ilə yaz"
       },
       "terms": {
         "title": "Şərtlər",
@@ -25126,13 +25464,15 @@ const CMS_CONTENT = {
     "title": "",
     "workHours": "",
     "alt": "Canlı Dəstək",
-    "url": "https://mirpanel.com/elaqe",
+    "url": "https://wa.me/994515243545",
     "enabled": true
   },
   "footer": {
     "copyrightText": "Bütün hüquqlar qorunur",
     "year": 2026,
     "brandName": "MirPanel",
+    "phone": "051 524 35 45",
+    "whatsapp": "994515243545",
     "shortText": "",
     "links": [
       {
@@ -25177,7 +25517,7 @@ const CMS_CONTENT = {
     "close": "Bağla",
     "confirm": "Təsdiqləyirəm",
     "cancel": "Ləğv et",
-    "sendOrder": "Ödənişə keç",
+    "sendWhatsapp": "WhatsApp-a göndər",
     "requiredField": "Bu sahə məcburidir.",
     "invalidEmail": "Düzgün e-poçt ünvanı daxil edin.",
     "noSearchResults": "Axtarışa uyğun məhsul tapılmadı.",
@@ -25198,6 +25538,7 @@ const CMS_CONTENT = {
     "robotsIndexing": true
   },
   "orderSettings": {
+    "whatsappButtonText": "WhatsApp",
     "defaultExtraMessage": "",
     "requireConfirmation": false,
     "agreementText": "İstifadə qaydalarını və şərtləri oxudum, qəbul edirəm."
@@ -25301,15 +25642,46 @@ const SITE_SECTIONS = {
     "enabled": true,
     "kicker": "Haqqımızda",
     "title": "Haqqımızda",
-    "text": "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik Sifarişlərim bölməsində görünür. Sualınız olsa, canlı dəstək komandası hər gün 10:00–00:00 kömək edir.",
+    "text": "Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir. Məhsullar WhatsApp üzərindən rahat sifariş olunur və dəstək komandası müştərilərə kömək edir.",
     "linkText": "",
     "order": 1,
     "slug": "haqqimizda",
     "subtitle": "",
-    "body": "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik [Sifarişlərim](/sifarislerim) bölməsində görünür. Sualınız olsa, [canlı dəstək](#chat) komandası hər gün 10:00–00:00 kömək edir.",
-    "blocks": [],
+    "body": "",
+    "blocks": [
+      {
+        "title": "",
+        "text": "",
+        "image": "",
+        "order": 1
+      },
+      {
+        "title": "",
+        "text": "",
+        "image": "",
+        "order": 2
+      },
+      {
+        "title": "",
+        "text": "",
+        "image": "",
+        "order": 3
+      },
+      {
+        "title": "",
+        "text": "",
+        "image": "",
+        "order": 4
+      },
+      {
+        "title": "",
+        "text": "",
+        "image": "",
+        "order": 5
+      }
+    ],
     "seoTitle": "Haqqımızda | MirPanel",
-    "seoDescription": "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik Sifarişlərim bölməsində görünür. Sualınız olsa, canlı dəstək komandası hər gün 10:00–00:00 kömək edir.",
+    "seoDescription": "MirPanel-in rəqəmsal məhsulları, sifariş prosesi, təqdimat qaydaları, təhlükəsizlik prinsipləri və müştəri dəstəyi haqqında məlumat.",
     "homeButtonText": "Ana səhifə",
     "homeButtonUrl": "",
     "productsButtonText": "Məhsullara bax",
@@ -25317,7 +25689,7 @@ const SITE_SECTIONS = {
     "contactLinkText": "Əlaqə səhifəsinə keçin",
     "contactLinkUrl": "/elaqe",
     "ogTitle": "MirPanel haqqında",
-    "ogDescription": "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik Sifarişlərim bölməsində görünür. Sualınız olsa, canlı dəstək komandası hər gün 10:00–00:00 kömək edir.",
+    "ogDescription": "MirPanel-in rəqəmsal məhsulları, sifariş prosesi və xidmət prinsipləri ilə tanış olun.",
     "ogImage": "",
     "index": true,
     "includeInSitemap": true,
@@ -25332,7 +25704,7 @@ const SITE_SECTIONS = {
     "order": 2,
     "slug": "sertler",
     "subtitle": "",
-    "body": "Bu qaydalar mirpanel.com saytından istifadə edən və saytda sifariş verən bütün müştərilərə aiddir.\nSifariş vermək üçün müştəri saytda qeydiyyatdan keçir və şəxsi hesabına daxil olur. Seçim, ödəniş və təhvil saytda aparılır.\nBu sənəd Azərbaycan Respublikasının qanunvericiliyi ilə istehlakçıya verilən məcburi hüquqları aradan qaldırmır.\n\n[QUTU] Ən vacib məlumatlar\n- Ödəniş yalnız mirpanel.com saytında edilir. **Komissiya yoxdur.**\n- MirPanel kart nömrənizi və CVV kodunuzu görmür, SMS kodunu heç vaxt istəmir.\n- Aldığınız hesab, kod və ya abunəlik [Sifarişlərim](/sifarislerim) bölməsində görünür.\n- Adətən qısa müddətdə təhvil verilir. Sıxlıq olduqda müddət **maksimum 24–48 saatdır**.\n- İşlək vəziyyətdə təqdim edilmiş rəqəmsal məhsul geri qaytarılmır. İstisnalar [6-cı bölmədə](#sertler-6) yazılıb.\n- Təsdiqlənmiş geri ödəniş MirPanel balansına haqq tutulmadan qaytarılır.\n- Netflix, Spotify, YouTube, OpenAI, Adobe və digər platformaların öz qərarları MirPanel-in nəzarətində deyil və avtomatik geri ödəniş hüququ yaratmır.\n- Sualınız varsa, [canlı dəstəyə](#chat) yazın. Operator hər gün 10:00–00:00 cavab verir.\n[QUTU SONU]\n\n## 1. Platformanın fəaliyyət istiqaməti\n1.1. MirPanel rəqəmsal məhsul və xidmətlər təqdim edən və sifarişlərin icrasında vasitəçilik edən onlayn platformadır.\n1.2. Platformadan və xidmətlərdən yalnız qanuni məqsədlər üçün istifadə edilə bilər.\n1.3. Saytda açıq şəkildə başqa məlumat göstərilmədiyi müddətdə, MirPanel Netflix, Spotify, YouTube, OpenAI, Adobe və digər platformaların rəsmi nümayəndəsi, distribütoru və ya tərəfdaşı deyil.\n1.4. Bu platformalar MirPanel-dən müstəqildir və öz istifadə, texniki və təhlükəsizlik qaydalarını tətbiq edirlər.\n\n## 2. Azyaşlılarla bağlı qaydalar\n2.1. **18 yaşdan aşağı şəxslər** yalnız valideyninin və ya qanuni nümayəndəsinin razılığı ilə sifariş verə bilərlər.\n2.2. Başqasının kartından icazəsiz istifadəyə görə məsuliyyət sifarişi verən şəxsə aiddir.\n2.3. Azyaşlının razılıq olmadan verdiyi sifarişlə bağlı müraciət ödəniş sənədləri və digər məlumatlar əsasında ayrıca araşdırılır.\n\n## 3. Sifariş prosesi\n3.1. Müştəri saytda şəxsi hesabına daxil olur, məhsulu və paketi seçir, tələb olunan məlumatı yazır və ödənişi saytda edir.\n3.2. Sifariş yalnız ödəniş təsdiqləndikdən sonra qəbul edilmiş sayılır.\n3.3. Sifarişin vəziyyətini [Sifarişlərim](/sifarislerim) bölməsində izləmək olar.\n3.4. Məhsullar adətən qısa müddətdə təqdim edilir. Texniki səbəb və ya sıxlıq olduqda icra müddəti **maksimum 24–48 saat** ola bilər.\n3.5. Sifariş yalnız məhsulun alınmasına, hazırlanmasına və ya aktivləşdirilməsinə başlanılmadığı halda ləğv edilə bilər.\n3.6. Hesab məlumatı, kod, link və ya abunəlik müştərinin Sifarişlərim bölməsində təqdim edildikdə və ya onun yazdığı hesaba yükləndikdə məhsul təqdim edilmiş sayılır.\n3.7. Müştəri yazdığı e-poçt, telefon nömrəsi, istifadəçi adı və oyunçu ID-sinin düzgünlüyünə görə məsuliyyət daşıyır.\n\n## 4. Ödəniş qaydaları\n4.1. Ödəniş yalnız mirpanel.com saytında, sifarişin ödəniş səhifəsində edilir. Ödəniş üsulları: MirPanel balansı, bank kartı (Visa, Mastercard), Apple Pay, Google Pay və Birbank. Hazırda mümkün olan üsullar ödəniş səhifəsində göstərilir.\n4.2. Kart, Apple Pay, Google Pay və Birbank ödənişləri Epoint ödəniş sistemi vasitəsilə aparılır. **MirPanel kart nömrəsini, bitmə tarixini və CVV kodunu görmür və saxlamır.**\n4.3. Müştəri ödəniş səhifəsində gördüyü məbləği ödəyir. **Komissiya yoxdur**, ödəniş sisteminin haqqını MirPanel qarşılayır.\n4.4. Balans [Balansım](/balans) bölməsində artırılır. Kartdan karta köçürmə yalnız balans artırmaq üçündür: köçürmə saytda göstərilən karta edilir, qəbz saytda yüklənir və yoxlandıqdan sonra məbləğ balansa yazılır.\n4.5. Ödəniş uğurlu olub, sifariş yaranmayıbsa, məbləğ MirPanel balansına yazılır və ya [canlı dəstək](#chat) vasitəsilə yoxlanılır.\n4.6. MirPanel çatda, telefonda və sosial şəbəkədə kart məlumatı, CVV və SMS kodu istəmir. Saytda göstərilməyən karta və ya hesaba köçürülən məbləğə görə MirPanel məsuliyyət daşımır.\n4.7. Eyni sifariş üçün iki dəfə ödəniş olubsa, müştəri canlı dəstəyə yazır. Yoxlamadan sonra artıq məbləğ qaytarılır.\n\n## 5. Abunəlik və istifadə qaydaları\n5.1. Abunəliyin bitmə tarixi Sifarişlərim bölməsində göstərilir. Texniki olaraq mümkün olduqda bitmədən əvvəl saytda və ya e-poçtla xatırlatma göndərilir.\n5.2. Xatırlatma əlavə məlumatdır. Bitmə tarixini izləmək və vaxtında yeniləmək müştərinin də məsuliyyətidir.\n5.3. Müştərinin cihazı, interneti, proqramı, DNS-i, VPN-i və ya region uyğunsuzluğu səbəbindən yaranan problem geri ödəniş üçün əsas deyil.\n5.4. Müştəri məhsul səhifəsində və sifarişdə göstərilən təlimatlara əməl etməlidir. Məhsulun zəmanət müddəti varsa, o, məhsul səhifəsində və ya səbətdə yazılır.\n5.5. Şəxsi və ya tək cihaz üçün verilən hesabı **başqaları ilə paylaşmaq qadağandır**.\n5.6. Hesabın şifrəsi, regionu və təhlükəsizlik məlumatları icazəsiz dəyişdirilərsə, yaranan problemə görə MirPanel məsuliyyət daşımır.\n5.7. Bəzi xidmətlərin aktivləşdirilməsi üçün müştərinin razılığı ilə hesaba müvəqqəti giriş və ya regionun yoxlanılması lazım ola bilər. Məlumatlardan yalnız sifarişin icrası üçün, zəruri həcmdə və müddətdə istifadə edilir.\n\n## 6. Geri qaytarılma və əvəzləmə\n6.1. Qanunla nəzərdə tutulan hallar istisna olmaqla, müştəri üçün alınmış, hazırlanmış, aktivləşdirilmiş və ya təqdim edilmiş rəqəmsal məhsul geri qaytarılmır.\n6.2. Geri ödəniş və ya əvəzləmə bu hallarda mümkündür:\n- məhsul ödəniş təsdiqləndikdən sonra 24–48 saat ərzində təqdim edilməyibsə;\n- məhsul ilk təqdimat və ilk giriş zamanı işləmirsə;\n- problem video, ekran görüntüsü və ya digər sübutla təsdiqlənibsə;\n- yoxlama problemin müştəri səhvindən yaranmadığını göstəribsə;\n- MirPanel problemi 24 saat ərzində həll edə bilməyibsə.\n6.3. Qüsurlu məhsul ilk təqdimat və ilk istifadə zamanı işləməyən hesab və ya xidmətdir.\n6.4. MirPanel əvvəlcə problemi həll etməyə və ya məhsulu işlək məhsulla əvəz etməyə çalışır. Bu mümkün olmadıqda geri ödənişə baxılır.\n6.5. Qanun başqa hal tələb etmədikdə, bunlar geri ödəniş üçün əsas deyil:\n- məhsul işlək vəziyyətdə təqdim edilib;\n- hesab, abunəlik, kod, lisenziya, promokod və ya dəvət artıq müştəriyə verilib;\n- məhsul xüsusi olaraq müştəri üçün alınıb və xərci təchizatçı qaytarmır;\n- müştəri yanlış məhsul və ya platforma seçib;\n- müştəri səhv telefon, e-poçt, oyunçu ID-si və ya hesab məlumatı yazıb;\n- problem müştərinin cihazı, interneti, DNS-i, VPN-i və ya regionu ilə bağlıdır;\n- hesab başqası ilə paylaşılıb, icazəsiz dəyişdirilib və ya çoxsaylı riskli giriş edilib;\n- istifadə təlimatlarına əməl edilməyib;\n- platforma hesabı yoxlamaya göndərib, məhdudlaşdırıb və ya deaktiv edib.\n6.6. Hazır hesabdakı e-poçt, profil, istifadəçi, qrup və ya \"family\" adı əvvəlcədən yaradılmış ola bilər. Xidmətin işinə təsir etmirsə, bu, qüsur və geri ödəniş üçün əsas sayılmır.\n6.7. Geri ödənişin forması və müddəti:\n6.7.1. Təsdiqlənmiş geri ödəniş MirPanel balansına, haqq tutulmadan qaytarılır. Məbləğ [Balansım](/balans) bölməsində görünür.\n6.7.2. Müştəri istəsə, məbləğ ödəniş etdiyi karta qaytarılır. Müddət təsdiqdən sonra **3–5 iş günüdür**, faktiki bank xərci üçün 5%-dək tutula bilər. Bankın öz emalı əlavə vaxt apara bilər.\n6.7.3. Müddətli məhsulda yalnız istifadə olunmamış müddət hesablanır.\n6.7.4. Müddətin 90%-i və ya daha çoxu keçibsə, qanun başqa hal tələb etmədikdə geri ödəniş hesablanmır.\n6.7.5. Məhsulun alınmasına və ya aktivləşdirilməsinə çəkilən, geri qaytarılması mümkün olmayan faktiki xərc məbləğdən çıxıla bilər.\n6.7.6. Müraciət üçün müştəri canlı dəstəyə sifariş nömrəsini və problemi göstərən sübutu göndərir.\n\n## 7. Təhlükəsizlik və fırıldaqçılığın qarşısının alınması\n7.1. MirPanel-in rəsmi əlaqə vasitəsi mirpanel.com saytındakı [canlı dəstəkdir](#chat). Saytda göstərilməyən hesab, nömrə və ya səhifə ilə aparılan yazışma və ödənişə görə MirPanel məsuliyyət daşımır.\n7.2. Ödənişdən əvvəl brauzerdə **mirpanel.com** ünvanının yazıldığını yoxlayın.\n7.3. Saxta qəbz, kart fırıldaqçılığı, hesab oğurluğu, icazəsiz giriş və ya başqasının məlumatından istifadə aşkarlandıqda sifariş dərhal dayandırılır.\n7.4. Qaydanı pozan şəxsin MirPanel hesabı bloklana, sifarişləri ləğv oluna və ona xidmət göstərilməsindən imtina edilə bilər.\n7.5. Qanun pozuntusu şübhəsi olduqda sübutlar saxlanılır və qanuna uyğun olaraq hüquq-mühafizə orqanlarına təqdim edilə bilər.\n\n## 8. MirPanel-in öhdəlikləri və məsuliyyət hədləri\n8.1. MirPanel sifariş edilən məhsulun hazırlanmasına, aktivləşdirilməsinə və müştəriyə təqdim edilməsinə görə məsuliyyət daşıyır.\n8.2. MirPanel digər platformaların qaydalarını, nasazlıqlarını, təhlükəsizlik yoxlamalarını və region məhdudiyyətlərini idarə etmir.\n8.3. Bu platformalar öz qaydalarına əsasən hesabı və ya abunəliyi dəyişdirə, yoxlaya, məhdudlaşdıra və ya dayandıra bilərlər.\n8.4. MirPanel platformanın qərarına müdaxilə etməyə və bağlanmış hesabı bərpa etməyə təminat vermir.\n8.5. Sifarişin xərci təchizatçıya və ya platformaya ödənilib və geri qaytarılmırsa, qanun başqa hal tələb etmədikdə avtomatik geri ödəniş və ya əvəzləmə öhdəliyi yaranmır.\n8.6. Təqdimatdan sonra xidmətin davamlılığı platformanın işindən və müştərinin qaydalara əməl etməsindən asılıdır.\n8.7. MirPanel imkan daxilində texniki dəstək, bərpa, əvəzləmə və ya alternativ həll təklif edə bilər.\n8.8. Könüllü yardım, güzəşt və ya kompensasiya digər sifarişlər üçün daimi öhdəlik yaratmır.\n8.9. Qanunun yol verdiyi həddə MirPanel bunlara görə məsuliyyət daşımır:\n- platformanın xidməti dəyişdirməsi, məhdudlaşdırması və ya dayandırması;\n- müştərinin yanlış və ya natamam məlumat verməsi;\n- müştərinin cihazı, interneti, DNS-i, VPN-i və ya regionu;\n- hesabın paylaşılması və istifadə qaydalarının pozulması;\n- MirPanel-dən asılı olmayan nasazlıq və fasilələr;\n- məlumat, gəlir, mənfəət, reputasiya və ya müştəri itkisi kimi dolayı zərərlər.\n8.10. Bu məhdudiyyətlər MirPanel-in qəsdinə, kobud səhlənkarlığına və qanunla məhdudlaşdırıla bilməyən məsuliyyətə aid deyil.\n\n## 9. Müştərinin öhdəlikləri\n9.1. Müştəri hesab məlumatlarını, şifrələri, kodları və linkləri təhlükəsiz saxlamalıdır.\n9.2. Şəxsi və ya tək cihaz üçün verilən hesabı başqasına vermək olmaz. Paylaşma nəticəsində yaranan giriş itkisi və digər problemlərə görə məsuliyyət müştəriyə aiddir.\n9.3. Müştəri sifariş zamanı düzgün məlumat yazmalı və verilən təlimatlara əməl etməlidir.\n9.4. MirPanel hesabının şifrəsini heç kimə verməyin. Hesabınıza icazəsiz giriş şübhəsi varsa, şifrəni dəyişin və canlı dəstəyə yazın.\n\n## 10. Şəxsi məlumatların qorunması\n10.1. MirPanel müştərinin məlumatlarından yalnız zəruri həcmdə istifadə edir. Bunlar ad, e-poçt, telefon nömrəsi, sifariş və ödəniş qeydləri, canlı dəstək yazışmaları və sifariş üçün yazılan məlumatlardır.\n10.2. Məlumatlar bu məqsədlərlə işlənilir:\n- hesabın yaradılması və sifarişin icrası;\n- məhsulun aktivləşdirilməsi;\n- müştəri dəstəyi;\n- ödənişin yoxlanılması;\n- fırıldaqçılığın qarşısının alınması;\n- qanunla nəzərdə tutulan öhdəliklərin yerinə yetirilməsi.\n10.3. **Müştəri məlumatları satılmır.**\n10.4. Sifarişin və ya ödənişin icrası üçün lazım olduqda minimum məlumat səlahiyyətli əməkdaşa, ödəniş sisteminə və ya xidmət təminatçısına verilə bilər.\n10.5. Məlumatlar sifariş, təhlükəsizlik və dəstək üçün lazım olan müddətdə saxlanılır. Hüquqi və ya texniki zərurət qalmadıqda silinir və ya anonimləşdirilir.\n10.6. MirPanel məlumatların icazəsiz istifadəsinin qarşısını almaq üçün müvafiq təhlükəsizlik tədbirləri görür.\n\n## 11. Xidmətin hüquqi xarakteri\n11.1. Hesablar, abunəliklər, kodlar, dəvətlər, promokodlar və lisenziyalar rəqəmsal formada təqdim olunur və fiziki məhsul deyil.\n11.2. Məhsulun nə vaxt təqdim edilmiş sayıldığı 3.6-cı bənddə göstərilib.\n11.3. Geri ödəniş və əvəzləmə bu qaydalara və Azərbaycan Respublikasının qanunvericiliyinə uyğun aparılır.\n11.4. Bu sənədin hər hansı bəndi qanuna zidd olarsa, qanunun tələbi tətbiq edilir.\n\n## 12. Müraciətlər və mübahisələrin həlli\n12.1. Müraciət və şikayətlər saytdakı [canlı dəstəyə](#chat) yazılır. Operator hər gün **10:00–00:00** cavab verir.\n12.2. Müraciətdə sifariş nömrəsi və problemi göstərən sübut olmalıdır.\n12.3. Mübahisə əvvəlcə danışıq və sübutların araşdırılması ilə həll edilir.\n12.4. Razılıq olmadıqda mübahisə Azərbaycan Respublikasının qanunvericiliyinə uyğun olaraq məhkəmə və ya digər səlahiyyətli orqan tərəfindən həll edilir.\n12.5. Bu sənəddə yazılmayan məsələlərə Azərbaycan Respublikasının qanunvericiliyi tətbiq olunur.\n\n## 13. Qaydaların qəbul edilməsi və qüvvəyə minməsi\n13.1. Müştəri ödənişdən əvvəl razılıq qutusunu işarələməklə bu qaydaları qəbul edir və sifarişin icrasına dərhal başlanmasına razılıq verir.\n13.2. MirPanel qaydaları dəyişə bilər. Dəyişiklik saytda dərc edildikdən sonra verilən sifarişlərə aiddir.\n13.3. Əvvəlki sifarişə həmin sifariş tarixində qüvvədə olan qaydalar tətbiq edilir.\n\n## 14. Müştərinin yekun təsdiqi\n14.1. Sifariş verməklə müştəri təsdiqləyir ki:\n- bu qaydaları oxuyub və qəbul edir;\n- məhsulun rəqəmsal olduğunu və platformaların MirPanel-dən müstəqil işlədiyini bilir;\n- məhsuldan təlimata uyğun istifadə edəcək və hesab məlumatını təhlükəsiz saxlayacaq;\n- geri ödəniş və əvəzləmə müraciətinin hər hal üzrə ayrıca araşdırıldığını bilir;\n- qanunla verilən hüquqları saxlanılmaqla, platformanın qərarına görə avtomatik geri ödəniş, əvəzləmə və ya bərpa təminatı verilmədiyini bilir.",
+    "body": "# MIRPANEL.COM – İSTİFADƏÇİ QAYDALARI VƏ ŞƏRTLƏRİ\r\n\r\nBu Qaydalar və Şərtlər **[https://mirpanel.com/](https://mirpanel.com/)** saytından istifadə edən və MirPanel-in rəsmi WhatsApp hesabı vasitəsilə sifariş verən bütün müştərilərə şamil olunur.\r\n\r\nMirPanel-də istifadəçi qeydiyyatı mövcud deyil. Müştəri saytda məhsul və ya xidmət seçdikdən sonra sifarişi tamamlamaq üçün avtomatik olaraq MirPanel-in rəsmi WhatsApp hesabına yönləndirilir.\r\n\r\n**WhatsApp vasitəsilə sifariş verməklə və ödənişi həyata keçirməklə müştəri bu sənəddə qeyd olunan bütün qayda və şərtləri oxuduğunu, başa düşdüyünü və qəbul etdiyini təsdiqləmiş sayılır.**\r\n\r\nBu sənəd Azərbaycan Respublikasının qanunvericiliyi ilə istehlakçıya verilən məcburi hüquqları aradan qaldırmır.\r\n\r\n## ⚠️ ƏN VACİB MƏLUMATLAR ⚠️\r\n\r\n- Geri ödəniş yalnız bu sənəddə göstərilən və qanunvericiliklə nəzərdə tutulan hallarda mümkündür.\r\n- MirPanel-də istifadəçi hesabı və sayt balansı olmadığı üçün təsdiqlənmiş geri ödəniş müştərinin ödəniş etdiyi karta, bank hesabına və ya razılaşdırılmış digər ödəniş vasitəsinə qaytarılır.\r\n- Geri ödəniş üçün müştəri MirPanel-in rəsmi WhatsApp hesabına müraciət etməli, sifariş məlumatlarını, ödəniş qəbzini və problemlə bağlı sübutları təqdim etməlidir.\r\n- Geri ödəniş zamanı faktiki bank komissiyaları və əməliyyat xərcləri nəzərə alınaraq məbləğdən **5%-dək xidmət haqqı** tutula bilər.\r\n- Netflix, Spotify, YouTube, OpenAI, Adobe və digər üçüncü tərəf platformaların tətbiq etdiyi deaktivasiya, məhdudiyyət və qayda dəyişiklikləri MirPanel-in nəzarətində deyil.\r\n- Üçüncü tərəf platformanın qərarı nəticəsində xidmətin dayandırılması və ya məhdudlaşdırılması avtomatik geri ödəniş və ya əvəzləmə hüququ yaratmır.\r\n- MirPanel uyğun hallarda müştəri məmnuniyyətini nəzərə alaraq könüllü texniki dəstək, əvəzləmə və ya alternativ həll təqdim edə bilər.\r\n\r\n# 1. Platformanın fəaliyyət istiqaməti\r\n\r\n**1.1.** MirPanel rəqəmsal məhsul və xidmətlərin təqdim edilməsi və sifarişlərin icrasında vasitəçilik edən onlayn platformadır.\r\n\r\n**1.2.** Platformadan və təqdim edilən xidmətlərdən yalnız qanuni məqsədlər üçün istifadə edilməsinə icazə verilir.\r\n\r\n**1.3.** MirPanel, saytda açıq şəkildə başqa məlumat göstərilmədiyi müddətdə, Netflix, Spotify, YouTube, OpenAI, Adobe və digər üçüncü tərəf platformanın rəsmi nümayəndəsi, distribütoru və ya tərəfdaşı deyil.\r\n\r\n**1.4.** Üçüncü tərəf platformalar MirPanel-dən müstəqil fəaliyyət göstərir və öz istifadə qaydalarını, texniki tələblərini və təhlükəsizlik siyasətlərini tətbiq edirlər.\r\n\r\n# 2. Azyaşlılarla bağlı qaydalar\r\n\r\n**2.1.** 18 yaşdan aşağı şəxslər MirPanel-dən yalnız valideyninin və ya qanuni nümayəndəsinin məlumatı və razılığı ilə istifadə edə və sifariş verə bilərlər.\r\n\r\n**2.2.** Valideynin, ailə üzvünün və ya başqa şəxsin kartından və ödəniş vasitəsindən icazəsiz istifadə nəticəsində yaranan məsuliyyət sifarişi verən şəxsə aiddir. MirPanel belə hallara görə məsuliyyət daşımır.\r\n\r\n**2.3.** Azyaşlı tərəfindən valideynin və ya qanuni nümayəndənin razılığı olmadan verilmiş sifarişlə bağlı müraciətlər ödəniş sənədləri və digər mövcud məlumatlar əsasında ayrıca araşdırılır.\r\n\r\n# 3. Sifariş prosesi\r\n\r\n**3.1.** Müştəri MirPanel saytında məhsul və ya xidmət seçdikdən sonra sifarişi tamamlamaq üçün avtomatik olaraq MirPanel-in rəsmi WhatsApp hesabına yönləndirilir.\r\n\r\n**3.2.** Müştəri sifariş üçün tələb olunan məlumatları WhatsApp vasitəsilə təqdim edir. Sifariş yalnız ödəniş həyata keçirildikdən və MirPanel tərəfindən təsdiqləndikdən sonra qəbul edilmiş sayılır.\r\n\r\n**3.3.** Ödənişin təsdiqlənməsi üçün müştəridən ödəniş qəbzi və ya əməliyyatı təsdiq edən digər məlumat tələb oluna bilər.\r\n\r\n**3.4.** Rəqəmsal məhsul və xidmətlər adətən qısa müddətdə təqdim edilir. Texniki səbəb və ya sifariş sıxlığı yarandıqda icra müddəti maksimum **24–48 saat** ola bilər.\r\n\r\n**3.5.** Sifarişlər növbə əsasında icra olunur. Sifariş yalnız məhsulun alınmasına, hazırlanmasına və ya aktivləşdirilməsinə başlanılmadığı halda ləğv edilə bilər.\r\n\r\n**3.6.** Hesab məlumatı, giriş imkanı, aktivləşdirmə linki, promokod, dəvət, lisenziya açarı və ya abunəlik müştəriyə WhatsApp və ya razılaşdırılmış digər elektron əlaqə vasitəsilə göndərildikdə rəqəmsal məhsul təqdim edilmiş sayılır.\r\n\r\n**3.7.** Müştəri sifariş zamanı təqdim etdiyi telefon nömrəsi, e-poçt ünvanı, istifadəçi adı və digər məlumatların düzgünlüyünə görə məsuliyyət daşıyır.\r\n\r\n# 4. Ödəniş qaydaları\r\n\r\n**4.1.** Ödəniş yalnız MirPanel-in rəsmi WhatsApp hesabı vasitəsilə müştəriyə təqdim edilən bank kartına qəbul olunur.\r\n\r\n**4.2.** Müştəri ödəniş etməzdən əvvəl yazışdığı WhatsApp nömrəsinin və təqdim edilən kart məlumatlarının MirPanel tərəfindən göndərildiyini yoxlamalıdır.\r\n\r\n**4.3.** Başqa şəxslərin təqdim etdiyi karta, hesaba və ya ödəniş vasitəsinə köçürülən məbləğlərə görə MirPanel məsuliyyət daşımır.\r\n\r\n**4.4.** Ödənişdən sonra müştəri əməliyyat qəbzini MirPanel-in rəsmi WhatsApp hesabına göndərməlidir.\r\n\r\n**4.5.** Ödəniş qəbz, bank bildirişi və ya hesab əməliyyatı əsasında yoxlanılır. Zəruri hallarda müştəridən ödənişi təsdiqləyən əlavə məlumat tələb oluna bilər.\r\n\r\n**4.6.** Ödəniş MirPanel tərəfindən təsdiqlənmədən sifarişin icrasına başlanılmır.\r\n\r\n# 5. Abunəlik və istifadə qaydaları\r\n\r\n**5.1.** Texniki olaraq mümkün olduğu hallarda abunəliyin bitmə tarixi barədə müştəriyə **1–2 gün əvvəl WhatsApp vasitəsilə bildiriş göndərilir**.\r\n\r\n**5.2.** Bildiriş əlavə məlumat xarakteri daşıyır. Abunəliyin bitmə tarixini izləmək və vaxtında yeniləmə sifarişi vermək müştərinin də məsuliyyətidir.\r\n\r\n**5.3.** Müştərinin cihazı, internet bağlantısı, proqram təminatı, DNS, VPN, region uyğunsuzluğu və ya digər şəxsi texniki səbəblərə görə xidmətdən istifadə edə bilməməsi geri ödəniş üçün əsas hesab edilmir.\r\n\r\n**5.4.** Məhsulun istifadə qaydaları saytda və ya sifariş zamanı WhatsApp vasitəsilə təqdim edilibsə, müştəri həmin məlumatlarla tanış olmalı və göstərilən təlimatlara əməl etməlidir.\r\n\r\n**5.5.** Tək cihaz və ya şəxsi istifadə üçün təqdim edilən hesabın başqa şəxslərlə paylaşılması və icazəsiz olaraq bir neçə cihazda istifadə edilməsi qadağandır.\r\n\r\n**5.6.** MirPanel-in icazəsi olmadan hesabın şifrəsinin, regionunun, təhlükəsizlik məlumatlarının və digər vacib parametrlərinin dəyişdirilməsi nəticəsində yaranan problemlərə görə MirPanel məsuliyyət daşımır.\r\n\r\n## 5.7. Texniki aktivləşdirmə\r\n\r\n**5.7.1.** Bəzi rəqəmsal xidmətlərin aktivləşdirilməsi üçün MirPanel və ya onun səlahiyyətli texniki əməkdaşı müştərinin təqdim etdiyi məlumatlardan yalnız sifarişin icrası üçün lazım olan minimum həcmdə istifadə edə bilər.\r\n\r\n**5.7.2.** Bəzi xidmətlərdə region uyğunluğunun yoxlanılması, müştərinin razılığı ilə hesaba müvəqqəti giriş və ya digər texniki aktivləşdirmə addımları tələb oluna bilər.\r\n\r\n**5.7.3.** Texniki giriş yalnız sifarişin icrası məqsədilə, zəruri müddətdə və məhdud şəkildə həyata keçirilir.\r\n\r\n**5.7.4.** Aktivləşdirmə üsulları qüvvədə olan qanunvericiliyə və müvafiq platformanın tətbiq olunan qaydalarına uyğun olmalıdır.\r\n\r\n# 6. Geri qaytarılma və əvəzləmə\r\n\r\n**6.1.** Qanunvericiliklə nəzərdə tutulan hallar istisna olmaqla, müştəri üçün xüsusi olaraq alınmış, hazırlanmış, aktivləşdirilmiş və ya artıq təqdim edilmiş rəqəmsal məhsul və xidmətlər geri qaytarılmır.\r\n\r\n## 6.2. Geri ödənişin mümkün olduğu hallar\r\n\r\nGeri ödəniş və ya əvəzləmə aşağıdakı hallarda mümkündür:\r\n\r\n- Məhsul ödəniş təsdiqləndikdən sonra **24–48 saat ərzində təqdim edilməyibsə**;\r\n- Məhsul ilkin təqdimat və ilk giriş zamanı texniki olaraq işləmirsə;\r\n- Problem video, ekran görüntüsü və ya digər yoxlanıla bilən sübutla təsdiqlənibsə;\r\n- MirPanel-in yoxlaması nəticəsində problemin müştəri səhvindən yaranmadığı müəyyən edilibsə;\r\n- Problem MirPanel tərəfindən **24 saat ərzində aradan qaldırıla bilməyibsə**.\r\n\r\n**6.3.** Qüsurlu məhsul dedikdə hesabın və ya xidmətin ilkin təqdimat və ilk istifadə zamanı funksional şəkildə işləməməsi nəzərdə tutulur.\r\n\r\n**6.4.** MirPanel ilk növbədə problemi aradan qaldırmağa və ya məhsulu işlək məhsulla əvəzləməyə çalışır. Bu mümkün olmadıqda geri ödəniş məsələsinə baxılır.\r\n\r\n## 6.5. Geri ödənişin nəzərdə tutulmadığı hallar\r\n\r\nQanunvericiliklə başqa hal tələb edilmədiyi müddətdə aşağıdakılar geri ödəniş üçün əsas hesab edilmir:\r\n\r\n- Məhsul işlək vəziyyətdə təqdim edilibsə;\r\n- Hesab, abunəlik, kod, lisenziya, promokod və ya dəvət artıq müştəriyə göndərilibsə;\r\n- Məhsul müştəri üçün xüsusi olaraq alınıb və çəkilmiş xərc təchizatçı tərəfindən geri qaytarılmırsa;\r\n- Müştəri yanlış məhsul və ya platforma seçibsə;\r\n- Müştəri səhv telefon nömrəsi, e-poçt ünvanı və ya hesab məlumatı təqdim edibsə;\r\n- Problem müştərinin cihazı, interneti, DNS-i, VPN-i və ya region uyğunsuzluğu səbəbindən yaranıbsa;\r\n- Hesab üçüncü şəxslə paylaşılıbsa;\r\n- Hesabda icazəsiz dəyişiklik və ya çoxsaylı riskli giriş həyata keçirilibsə;\r\n- MirPanel tərəfindən verilən istifadə təlimatlarına əməl edilməyibsə;\r\n- Üçüncü tərəf platforma hesabı yoxlamaya göndərib, məhdudlaşdırıb və ya deaktiv edibsə.\r\n\r\n## 6.6. Subyektiv narazılıq\r\n\r\nHazır hesabda görünən e-poçt adı, profil adı, istifadəçi adı, hesab adı, qrup və ya “family” adı əvvəlcədən yaradılmış ola bilər.\r\n\r\nBu məlumatlar xidmətin işləməsinə təsir etmədikdə məhsul qüsurlu hesab olunmur. Müştərinin həmin məlumatları subyektiv və ya estetik səbəblərlə bəyənməməsi geri ödəniş, əvəzləmə və ya sifarişin ləğvi üçün əsas yaratmır.\r\n\r\n## 6.7. Geri ödənişin forması və müddəti\r\n\r\n**6.7.1.** MirPanel-də istifadəçi hesabı və sayt balansı olmadığı üçün təsdiqlənmiş geri ödəniş müştərinin ödəniş etdiyi karta, bank hesabına və ya tərəflərin razılaşdırdığı digər ödəniş vasitəsinə qaytarılır.\r\n\r\n**6.7.2.** Geri ödəniş müraciətinin icra müddəti təsdiq tarixindən etibarən maksimum **3–5 iş günüdür**. Bank əməliyyatına görə məbləğin hesaba çatması əlavə vaxt tələb edə bilər.\r\n\r\n**6.7.3.** Geri ödəniş zamanı faktiki bank komissiyaları, köçürmə və əməliyyat xərcləri nəzərə alınaraq məbləğdən **5%-dək xidmət haqqı** tutula bilər.\r\n\r\n**6.7.4.** Müddətli rəqəmsal məhsul üzrə geri ödəniş təsdiqlənərsə, hesablamada yalnız istifadə olunmamış müddət nəzərə alınır.\r\n\r\n**6.7.5.** Xidmət müddətinin **90%-i və ya daha çoxu keçdikdə**, qanunvericiliklə başqa hal tələb edilmədiyi müddətdə geri ödəniş hesablanmır.\r\n\r\n**6.7.6.** Məhsulun alınması, təmin edilməsi və ya texniki aktivləşdirilməsi üçün çəkilmiş və geri qaytarılması mümkün olmayan faktiki xərc geri ödəniş məbləğindən çıxıla bilər.\r\n\r\n**6.7.7.** Geri ödəniş üçün müştəri MirPanel-in rəsmi WhatsApp hesabına sifariş məlumatlarını, ödəniş qəbzini və problemlə bağlı sübutları göndərməlidir.\r\n\r\n# 7. Təhlükəsizlik və fırıldaqçılığın qarşısının alınması\r\n\r\n**7.1.** MirPanel tərəfindən saytda göstərilməyən və ya rəsmi WhatsApp hesabı vasitəsilə təsdiqlənməyən əlaqə vasitələri ilə aparılan yazışma, ödəniş və alış-verişlərə görə MirPanel məsuliyyət daşımır.\r\n\r\n**7.2.** Müştəri ödəniş etməzdən əvvəl yazışdığı WhatsApp nömrəsinin və təqdim edilən kart məlumatlarının MirPanel-ə aid olduğunu yoxlamalıdır.\r\n\r\n**7.3.** Saxta və ya dəyişdirilmiş ödəniş qəbzi, kart fırıldaqçılığı, hesab oğurluğu, icazəsiz giriş, üçüncü şəxslərin məlumatlarından istifadə və digər sui-istifadə halları aşkarlandıqda sifariş dərhal dayandırılır.\r\n\r\n**7.4.** Qayda pozuntusuna yol verən şəxsin telefon nömrəsi bloklana, həmin şəxsə gələcəkdə xidmət göstərilməsindən imtina edilə və sifarişləri ləğv oluna bilər.\r\n\r\n**7.5.** Fırıldaqçılıq və ya digər qanun pozuntusu şübhəsi yarandıqda müvafiq sübutlar saxlanıla və qanunvericiliyin tələblərinə uyğun olaraq hüquq-mühafizə orqanlarına təqdim edilə bilər.\r\n\r\n# 8. MirPanel-in öhdəlikləri və məsuliyyət hədləri\r\n\r\n**8.1.** MirPanel sifariş edilən rəqəmsal məhsul və ya xidmətin hazırlanması, aktivləşdirilməsi və müştəriyə təqdim edilməsi mərhələsinə görə məsuliyyət daşıyır.\r\n\r\n**8.2.** MirPanel üçüncü tərəf platformaların daxili qaydalarını, texniki nasazlıqlarını, təhlükəsizlik yoxlamalarını, region məhdudiyyətlərini və siyasət dəyişikliklərini idarə etmir.\r\n\r\n**8.3.** Üçüncü tərəf platformalar öz istifadə qaydalarına əsasən hesabı və ya abunəliyi dəyişdirə, yoxlamaya göndərə, məhdudlaşdıra, deaktiv edə və ya xidməti dayandıra bilərlər.\r\n\r\n**8.4.** MirPanel üçüncü tərəf platformanın texniki və inzibati qərarlarına müdaxilə etməyə, hesabı bərpa etməyə və ya məhdudiyyəti aradan qaldırmağa təminat vermir.\r\n\r\n**8.5.** Sifariş üçün çəkilən xərc artıq təchizatçıya və ya üçüncü tərəf platformaya ödənilib və həmin məbləğ geri qaytarılmırsa, MirPanel qanunvericiliklə başqa hal tələb edilmədiyi müddətdə avtomatik geri ödəniş və ya əvəzləmə öhdəliyi daşımır.\r\n\r\n**8.6.** Xidmət təqdim edildikdən sonra onun davamlılığı üçüncü tərəf platformanın fəaliyyətindən və müştərinin istifadə qaydalarına əməl etməsindən asılıdır.\r\n\r\n**8.7.** MirPanel imkan daxilində texniki dəstək, izah, yönləndirmə, məhsulun bərpası, əvəzlənməsi və ya alternativ həll təqdim edə bilər.\r\n\r\n**8.8.** MirPanel tərəfindən göstərilən könüllü yardım, güzəşt, əvəzləmə və ya kompensasiya digər sifarişlər üçün avtomatik təminat və ya daimi öhdəlik yaratmır.\r\n\r\n## 8.9. Məsuliyyətin məhdudlaşdırılması\r\n\r\nMirPanel qanunvericiliyin yol verdiyi həddə aşağıdakılara görə məsuliyyət daşımır:\r\n\r\n- Üçüncü tərəf platformanın xidməti dəyişdirməsi, məhdudlaşdırması və ya dayandırması;\r\n- Müştərinin yanlış və ya natamam məlumat təqdim etməsi;\r\n- Müştərinin cihazı, interneti, DNS-i, VPN-i və ya region uyğunsuzluğu;\r\n- Hesabın paylaşılması və istifadə qaydalarının pozulması;\r\n- MirPanel-dən asılı olmayan texniki nasazlıqlar və xidmət fasilələri;\r\n- Məlumat, gəlir, mənfəət, reputasiya və ya müştəri itkisi kimi dolayı zərərlər.\r\n\r\nBu məhdudiyyətlər MirPanel-in qəsdi, kobud səhlənkarlığı və ya qanunvericiliklə məhdudlaşdırılmasına icazə verilməyən məsuliyyət hallarına tətbiq edilmir.\r\n\r\n# 9. Müştərinin öhdəlikləri\r\n\r\n**9.1.** Müştəri ona təqdim edilən hesab məlumatlarını, şifrələri, giriş kodlarını, aktivləşdirmə linklərini və digər məxfi məlumatları təhlükəsiz saxlamalıdır.\r\n\r\n**9.2.** Şəxsi və ya tək cihaz üçün təqdim edilən hesabın üçüncü şəxslərlə paylaşılması qadağandır.\r\n\r\n**9.3.** Hesabın paylaşılması nəticəsində yaranan deaktivasiya, giriş itkisi və digər problemlərə görə məsuliyyət müştəriyə aiddir.\r\n\r\n**9.4.** Müştəri sifariş zamanı düzgün telefon nömrəsi, e-poçt ünvanı, istifadəçi adı və digər zəruri məlumatları təqdim etməlidir.\r\n\r\n**9.5.** Müştəri məhsulun istifadə qaydalarına və MirPanel tərəfindən WhatsApp vasitəsilə verilən təlimatlara əməl etməlidir.\r\n\r\n**9.6.** MirPanel-in icazəsi olmadan hesab məlumatlarının, şifrənin, regionun və ya təhlükəsizlik parametrlərinin dəyişdirilməsi nəticəsində yaranan problemlərə görə MirPanel məsuliyyət daşımır.\r\n\r\n**9.7.** Saxta qəbz, fırıldaqçılıq, icazəsiz giriş və ya digər ciddi qayda pozuntusu aşkarlandıqda sifariş dayandırıla, müştərinin WhatsApp nömrəsi bloklana və gələcək sifarişlərin qəbulundan imtina edilə bilər.\r\n\r\n# 10. Şəxsi məlumatların qorunması\r\n\r\n**10.1.** MirPanel sifarişin icrası üçün müştərinin təqdim etdiyi məlumatlardan yalnız zəruri olan minimum həcmdə istifadə edir.\r\n\r\n**10.2.** Məlumatlar aşağıdakı məqsədlərlə işlənilə bilər:\r\n\r\n- Sifarişin qəbul və icra edilməsi;\r\n- Məhsul və xidmətin aktivləşdirilməsi;\r\n- Müştəri dəstəyinin göstərilməsi;\r\n- Ödənişin yoxlanılması;\r\n- Fırıldaqçılığın və sui-istifadənin qarşısının alınması;\r\n- Qanunvericiliklə nəzərdə tutulan öhdəliklərin yerinə yetirilməsi.\r\n\r\n**10.3.** Müştəri məlumatları kommersiya məqsədilə satılmır.\r\n\r\n**10.4.** Sifarişin texniki icrası üçün zəruri olduqda minimum məlumat səlahiyyətli texniki əməkdaş və ya xidmət təminatçısı ilə paylaşıla bilər.\r\n\r\n**10.5.** Məlumatlar yalnız sifarişin icrası, təhlükəsizlik və zəruri dəstək üçün lazım olan müddətdə saxlanılır. Hüquqi və ya texniki saxlanma zərurəti olmadıqda məlumatlar silinir və ya anonimləşdirilir.\r\n\r\n**10.6.** MirPanel şəxsi məlumatların icazəsiz istifadəsinin və paylaşılmasının qarşısını almaq üçün müvafiq təhlükəsizlik tədbirləri görür.\r\n\r\n# 11. Xidmətin hüquqi xarakteri\r\n\r\n**11.1.** MirPanel tərəfindən təqdim edilən hesablar, abunəliklər, aktivləşdirmə kodları, dəvətlər, promokodlar, lisenziyalar və digər xidmətlər rəqəmsal formada təqdim olunur və fiziki məhsul hesab edilmir.\r\n\r\n**11.2.** Rəqəmsal məhsulun məlumatları, giriş imkanı, aktivləşdirmə linki, kodu və ya abunəliyi müştəriyə WhatsApp və ya razılaşdırılmış digər elektron əlaqə vasitəsilə göndərildikdə məhsul təqdim edilmiş sayılır.\r\n\r\n**11.3.** Rəqəmsal məhsullar üzrə geri ödəniş və əvəzləmə bu sənəddə göstərilən qaydalara və Azərbaycan Respublikasının qüvvədə olan qanunvericiliyinə uyğun həyata keçirilir.\r\n\r\n**11.4.** Bu sənədin hər hansı müddəası qanunvericiliklə ziddiyyət təşkil edərsə, həmin məsələyə qüvvədə olan qanunvericiliyin tələbləri tətbiq olunur.\r\n\r\n# 12. Müraciətlər və mübahisələrin həlli\r\n\r\n**12.1.** Xidmətlə bağlı müraciət və şikayətlər MirPanel-in rəsmi WhatsApp hesabına yazılı şəkildə təqdim edilməlidir.\r\n\r\n**12.2.** Müştəri müraciət zamanı sifariş məlumatlarını, ödəniş qəbzini və problemin mövcudluğunu göstərən sübutları təqdim etməlidir.\r\n\r\n**12.3.** Tərəflər mübahisəni ilk növbədə qarşılıqlı danışıqlar və təqdim edilən sübutların araşdırılması yolu ilə həll etməyə çalışırlar.\r\n\r\n**12.4.** Razılıq əldə edilmədikdə mübahisə Azərbaycan Respublikasının qüvvədə olan qanunvericiliyinə uyğun olaraq aidiyyəti məhkəmə və ya digər səlahiyyətli orqan tərəfindən həll edilir.\r\n\r\n**12.5.** Bu sənəddə nəzərdə tutulmayan məsələlərə Azərbaycan Respublikasının qüvvədə olan qanunvericiliyi tətbiq olunur.\r\n\r\n# 13. Qaydaların qəbul edilməsi və qüvvəyə minməsi\r\n\r\n**13.1.** Bu qaydalar müştərinin MirPanel-in rəsmi WhatsApp hesabı vasitəsilə sifariş verməsi və ödənişi həyata keçirməsi anından etibarən qüvvəyə minir.\r\n\r\n**13.2.** Sifariş verən və ödəniş edən müştəri bu Qaydalar və Şərtləri oxuduğunu, başa düşdüyünü və qəbul etdiyini təsdiqləmiş sayılır.\r\n\r\n**13.3.** Müştəri sifariş verməzdən və ödəniş etməzdən əvvəl qaydalarla tanış olmalıdır.\r\n\r\n**13.4.** MirPanel zəruri olduqda bu qaydalara dəyişiklik edə bilər. Dəyişikliklər saytda dərc edildiyi andan sonra verilən sifarişlərə tətbiq olunur.\r\n\r\n**13.5.** Müştərinin əvvəlki sifarişinə həmin sifariş və ödəniş tarixində saytda qüvvədə olan qaydalar tətbiq edilir.\r\n\r\n# 14. Müştərinin yekun təsdiqi\r\n\r\nSifariş vermək və ödəniş etmək vasitəsilə müştəri aşağıdakıları təsdiqləyir:\r\n\r\n- Bu sənədi oxuduğunu və şərtləri qəbul etdiyini;\r\n- Təqdim edilən məhsul və xidmətlərin rəqəmsal xarakter daşıdığını;\r\n- Üçüncü tərəf platformaların MirPanel-dən müstəqil fəaliyyət göstərdiyini;\r\n- Məhsul və xidmətlərdən təqdim edilən təlimatlara uyğun istifadə edəcəyini;\r\n- Hesab məlumatlarının təhlükəsiz saxlanılmasına görə məsuliyyət daşıdığını;\r\n- Geri ödəniş və əvəzləmə müraciətlərinin hər bir hal üzrə ayrıca araşdırılacağını;\r\n- Qanunvericiliklə nəzərdə tutulan hüquqları saxlanılmaqla, üçüncü tərəfin qərarlarına görə MirPanel-in avtomatik geri ödəniş, əvəzləmə və ya bərpa təminatı vermədiyini.",
     "seoTitle": "İstifadəçi qaydaları və şərtləri | MirPanel",
     "seoDescription": "MirPanel sifariş, ödəniş, rəqəmsal məhsulların istifadəsi, geri ödəniş və müştəri öhdəlikləri barədə qaydalar.",
     "blocks": [],
@@ -25347,22 +25719,24 @@ const SITE_SECTIONS = {
   "elaqe": {
     "enabled": true,
     "title": "Əlaqə",
-    "buttonText": "Canlı dəstəyə yaz",
-    "text": "Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir. Sifarişlə bağlı yazırsınızsa, sifariş nömrəsini də göndərin.",
+    "whatsappNumber": "051 524 35 45",
+    "buttonText": "WhatsApp ilЙ™ yaz",
+    "text": "",
     "order": 3,
     "slug": "elaqe",
-    "subtitle": "",
-    "body": "Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir. Sifarişlə bağlı yazırsınızsa, sifariş nömrəsini də göndərin.",
-    "workHours": "",
-    "seoTitle": "Əlaqə | MirPanel",
-    "seoDescription": "MirPanel canlı dəstək: hər gün 10:00–00:00.",
+    "subtitle": "Mirpanel dəstək komandası ilə əlaqə",
+    "body": "",
+    "workHours": "Dəstək WhatsApp üzərindən göstərilir.",
+    "seoTitle": "Əlaqə | Mirpanel",
+    "seoDescription": "Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın.",
     "blocks": [],
-    "ogTitle": "Əlaqə | MirPanel",
-    "ogDescription": "MirPanel canlı dəstək: hər gün 10:00–00:00.",
+    "ogTitle": "",
+    "ogDescription": "",
     "ogImage": "",
     "index": true,
     "includeInSitemap": true,
-    "buttonUrl": ""
+    "buttonUrl": "",
+    "whatsappMessage": ""
   }
 };
 
@@ -25782,7 +26156,7 @@ function renderProductTabs(p) {
 
     if (tabName === "tab-about") {
       const info = INFO_TEXTS[p.id];
-      cBox.innerHTML = (info && info.htmlContent) ? info.htmlContent : `<p>${p.desc}</p><p>Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.</p>`;
+      cBox.innerHTML = (info && info.htmlContent) ? info.htmlContent : `<p>${p.desc}</p><p>Sifariş etmək üçün WhatsApp-a yönləndiriləcəksiniz.</p>`;
     } 
     else if (tabName === "tab-rules") {
       if (adminContent.rulesHtml) {
@@ -25802,7 +26176,7 @@ function renderProductTabs(p) {
         cBox.innerHTML = `
           <h3 style="color:#ffd400;margin-top:0;">İstifadə Qaydaları və Şərtlər</h3>
           <p>1. Bütün hesablar rəsmi və qanuni yollarla aktivləşdirilir.</p>
-          <p>2. Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.</p>
+          <p>2. Sifariş verdikdən sonra məlumatlar WhatsApp vasitəsilə sizə təqdim olunacaq.</p>
         `;
       }
     }
@@ -25973,9 +26347,23 @@ function showTikTokJetonForm(p, plan) {
   return undefined;
 }
 
-function sendWA() {
-  // order-confirmation.js replaces this with the site's own payment flow.
-  alert("Ödəniş sistemi hazırda əlçatan deyil. Bir qədər sonra yenidən cəhd edin.");
+function sendWA(p, plan, extra) {
+  const tPlan = plan.label ? plan.label : `${plan.months} aylıq`;
+  const orderProductTitle = publicProductTitle(p.title);
+  const orderId = Math.floor(10000 + Math.random() * 90000);
+  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw8eRhDxBhq5Kf68eVQBAnqf9llgo1bQWKgdwpBa0utRgVwn6rKd9YUCP6e70iPbHTMOg/exec";
+
+  const formData = new FormData();
+  formData.append('orderId', orderId); 
+  formData.append('product', orderProductTitle);
+  formData.append('plan', tPlan);
+  formData.append('price', plan.price + ' ' + p.currency);
+  formData.append('extra', extra); 
+
+  fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: formData }).catch(err => { console.error("Sheet Error:", err); });
+
+  const waMessage = `Salam, sifariş etmək istəyirəm.\n\nSifariş №: ${orderId}\nMəhsul: ${orderProductTitle}\nMüddət: ${tPlan}\nQiymət: ${plan.price} ${p.currency}\n\n${extra}`;
+  window.open(PHONE_WA + "?text=" + encodeURIComponent(waMessage), "_blank");
 }
 
 function closeModal() {
@@ -26142,6 +26530,13 @@ function escapeSectionHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+function whatsappHrefFromSectionNumber(number) {
+  const digits = String(number || "").replace(/\D/g, "");
+  if (!digits) return PHONE_WA;
+  const normalized = digits.startsWith("0") ? `994${digits.slice(1)}` : digits;
+  return `https://wa.me/${normalized}`;
+}
+
 function renderSiteSectionsFromAdmin() {
   const container = document.getElementById("siteInfoSections") || document.querySelector(".infoSections");
   if (!container) return;
@@ -26162,8 +26557,10 @@ function renderSiteSectionsFromAdmin() {
     }
 
     if (key === "elaqe") {
-      const buttonText = escapeSectionHtml(section.buttonText || "Canlı dəstəyə yaz");
-      return `<article class="siteInfoCard siteInfoContact" id="elaqe"><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}<a class="siteInfoChatBtn" href="#chat" data-open-chat>${buttonText}</a></article>`;
+      const number = escapeSectionHtml(section.whatsappNumber || "");
+      const buttonText = escapeSectionHtml(section.buttonText || "WhatsApp ilЙ™ yaz");
+      const href = whatsappHrefFromSectionNumber(section.whatsappNumber);
+      return `<article class="siteInfoCard siteInfoContact" id="elaqe"><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}<p>WhatsApp: <strong>${number}</strong></p><a class="siteInfoWaBtn" href="${href}" target="_blank" rel="noopener noreferrer">${buttonText}</a></article>`;
     }
 
     const linkText = escapeSectionHtml(section.linkText || "");
@@ -26190,6 +26587,11 @@ function applyAdminHomepageSettings() {
   setHtml(".sp-desc", UI.searchDesc);
   setHtml(".footer .tiny", UI.footRights);
 
+  document
+    .querySelectorAll('a[href^="https://wa.me/"]')
+    .forEach((link) => {
+      link.href = PHONE_WA;
+    });
 }
 
 function setupUI() {

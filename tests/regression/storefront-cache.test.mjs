@@ -23,7 +23,7 @@ test('storefront references match the protected asset contents, including final 
  const check=(html,path)=>{
   for(const [,file,query] of html.matchAll(refs)){
    const actual=new URLSearchParams(query?.replaceAll('&amp;','&')).get('v');
-   if(designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(actual))continue;
+   if(designAssets.has(file)&&['as-1','as-2'].includes(actual))continue;
    assert.equal(actual,profileVersion(file),path+': '+file);
   }
  };
@@ -32,7 +32,7 @@ test('storefront references match the protected asset contents, including final 
  }
  assert.match(read('site-header.js'),new RegExp("const version='"+version+"'"));
  assert.match(read('desktop-header.js'),/const version='as-2'/);
- for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(found)?found:profileVersion(file),asset+': '+file);
+ for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,designAssets.has(file)&&['as-1','as-2'].includes(found)?found:profileVersion(file),asset+': '+file);
  const html=read('mehsul/pubg-mobile.page');
  check(stableProductActionsHTML(html),'final generated/edge product');
  assert.equal(stableProductActionsHTML(stableProductActionsHTML(html)),stableProductActionsHTML(html));

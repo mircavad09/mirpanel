@@ -17,6 +17,9 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-notification-options small{white-space:normal;overflow-wrap:break-word;font:11px/1.45 system-ui;color:#b6b6bf}
 #supportWidget #aiSupportPanel .support-notification-options [role=switch]::after{content:'';box-sizing:border-box;flex:none;width:30px;height:18px;border:2px solid #626268;border-radius:12px;background:radial-gradient(circle at 7px 50%,#d1d1d5 0 5px,transparent 6px) #414145}
 #supportWidget #aiSupportPanel .support-notification-options [role=switch][aria-checked=true]::after{background:radial-gradient(circle at 19px 50%,#fff 0 5px,transparent 6px) #3c7852;border-color:#3c7852}
+#supportWidget #aiSupportPanel .support-settings-whatsapp{justify-content:flex-start!important;color:#a4d5b2!important}
+#supportWidget #aiSupportPanel .support-settings-whatsapp svg{width:18px;height:18px}
+#supportWidget #aiSupportPanel .support-settings-whatsapp svg:last-child{margin-left:auto}
 #supportWidget #aiSupportPanel .support-messages{min-height:0;flex:1 1 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:12px 12px 8px;scrollbar-width:thin}
 #supportWidget #aiSupportPanel .support-private-log{gap:12px;min-width:0}
 #supportWidget #aiSupportPanel .support-private-message:not(.sc-system){box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 26px;grid-template-rows:auto auto auto;column-gap:5px;row-gap:4px;max-width:calc(100% - 36px);width:fit-content;margin:0 0 0 30px!important;align-self:flex-start}

@@ -1552,6 +1552,7 @@ th {
   .productFormGroups .productGroupBody input:not([type="checkbox"]), .productFormGroups .productGroupBody select,
   .productFormGroups .productGroupBody textarea { font-size: 16px; }
 }
+.productFormGroups #legacyConfirmationHint[hidden] { display: none; }
 
 /* Epinby stage-one catalog. Kept inside its admin workspace. */
 #gameProductsView { min-width: 0; }

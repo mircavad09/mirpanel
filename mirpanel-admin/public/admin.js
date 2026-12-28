@@ -46,7 +46,7 @@ function payloadWithoutTransientPreviews(value) {
 }
 
 const legacyFlows = [
-  ["whatsapp", "Birbaşa ödəniş"],
+  ["whatsapp", "Birbaşa WhatsApp"],
   ["name_code_4", "Ad + 4 rəqəm kod"],
   ["name_code_5", "Ad + 5 rəqəm kod"],
   ["email", "Gmail form"],
@@ -55,10 +55,10 @@ const legacyFlows = [
 ];
 
 const orderFlows = [
-  ["direct_whatsapp", "Birbaşa ödəniş"],
-  ["form_then_whatsapp", "Əvvəl məlumat forması, sonra ödəniş"],
-  ["confirm_then_whatsapp", "Əvvəl təsdiqləmə modalı, sonra ödəniş"],
-  ["form_confirm_whatsapp", "Əvvəl təsdiqləmə modalı, sonra məlumat forması, sonra ödəniş"]
+  ["direct_whatsapp", "Birbaşa WhatsApp"],
+  ["form_then_whatsapp", "Əvvəl məlumat forması, sonra WhatsApp"],
+  ["confirm_then_whatsapp", "Əvvəl təsdiqləmə modalı, sonra WhatsApp"],
+  ["form_confirm_whatsapp", "Əvvəl təsdiqləmə modalı, sonra məlumat forması, sonra WhatsApp"]
 ];
 
 const legacyFlowDefaults = {
@@ -120,6 +120,10 @@ function defaultConfirmation() {
     footerText: "",
     helpLink: { enabled: false, label: "", url: "" }
   };
+}
+
+function defaultWhatsApp() {
+  return { extraMessage: "", includeSeller: false, includeStock: false };
 }
 
 function defaultFormField() {
@@ -323,6 +327,7 @@ function ensureProduct(product) {
   }
   product.formFields = Array.isArray(product.formFields) ? product.formFields : cloneLegacyFields(product.flow);
   product.formTitle = product.formTitle || "";
+  product.whatsapp = { ...defaultWhatsApp(), ...(product.whatsapp || {}) };
   product.plans = Array.isArray(product.plans) ? product.plans : [];
   ensureConfirmation(product);
   syncOrderFlow(product);
@@ -945,7 +950,7 @@ function renderProductForm() {
   setValue("orderConfirmationDescription", confirmation.description);
   setValue("orderConfirmationConfirmText", confirmation.confirmText);
   setValue("orderConfirmationCancelText", confirmation.cancelText);
-  setValue("orderConfirmationFooterText", confirmation.footerText);
+  setValue("orderConfirmationFooterText", /WhatsApp avtomatik açılacaq/i.test(confirmation.footerText || "") ? "Təsdiqdən sonra səbətə və ödənişə keçə bilərsiniz." : confirmation.footerText);
   updateLegacyConfirmationHint(confirmation.footerText);
   setValue("orderConfirmationHelpEnabled", confirmation.helpLink.enabled, "checked");
   setValue("orderConfirmationHelpLabel", confirmation.helpLink.label);
@@ -956,6 +961,9 @@ function renderProductForm() {
   $("spotifyPasswordResetUrl").disabled = !isSpotify;
   setValue("spotifyPasswordResetUrl", isSpotify ? (product.spotifyPasswordResetUrl || DEFAULT_SPOTIFY_RESET_URL) : "");
 
+  setValue("whatsappIncludeSeller", product.whatsapp.includeSeller, "checked");
+  setValue("whatsappIncludeStock", product.whatsapp.includeStock, "checked");
+  setValue("whatsappExtraMessage", product.whatsapp.extraMessage);
 
   updateHelpFields();
   renderPlans(product);
@@ -1163,6 +1171,7 @@ bindProductField("orderConfirmationDescription", (p, e) => ensureConfirmation(p)
 bindProductField("orderConfirmationConfirmText", (p, e) => ensureConfirmation(p).confirmText = e.value);
 bindProductField("orderConfirmationCancelText", (p, e) => ensureConfirmation(p).cancelText = e.value);
 function updateLegacyConfirmationHint(value) {
+  $("legacyConfirmationHint").hidden = true;
 }
 bindProductField("orderConfirmationFooterText", (p, e) => {
   ensureConfirmation(p).footerText = e.value;
@@ -1176,6 +1185,9 @@ bindProductField("spotifyPasswordResetUrl", (p, e) => {
   p.spotifyPasswordResetUrl = e.value.trim();
   e.setCustomValidity(validHttpsUrl(e.value) ? "" : "Yalnız etibarlı https:// URL daxil edin.");
 });
+bindProductField("whatsappIncludeSeller", (p, e) => p.whatsapp.includeSeller = e.checked);
+bindProductField("whatsappIncludeStock", (p, e) => p.whatsapp.includeStock = e.checked);
+bindProductField("whatsappExtraMessage", (p, e) => p.whatsapp.extraMessage = e.value);
 
 function updateHelpFields() {
   const enabled = $("orderConfirmationHelpEnabled").checked;
@@ -1507,6 +1519,7 @@ function renderCategories() {
 function renderSettings() {
   const ui = state.data.ui || {};
   setValue("settingBrand", state.data.brand || "Mirpanel");
+  setValue("settingPhone", state.data.phone_wa || "https://wa.me/994515243545");
   setValue("settingBrandSub", ui.brandSub || "");
   setValue("settingBannerText", ui.bannerText || "");
   setValue("settingSearchTitle", ui.searchTitle || "");
@@ -1528,6 +1541,7 @@ function bindSetting(id, key, target = "ui") {
 }
 
 bindSetting("settingBrand", "brand", "root");
+bindSetting("settingPhone", "phone_wa", "root");
 bindSetting("settingBrandSub", "brandSub");
 bindSetting("settingBannerText", "bannerText");
 bindSetting("settingSearchTitle", "searchTitle");

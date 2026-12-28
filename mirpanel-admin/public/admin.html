@@ -398,6 +398,7 @@
                 <label class="full">
                   Alt məlumat mətni
                   <textarea id="orderConfirmationFooterText"></textarea>
+                  <small id="legacyConfirmationHint" hidden>Köhnə WhatsApp izahıdır. Cari axın təsdiqdən sonra səbətə keçir.</small>
                 </label>
               </div>
 
@@ -421,6 +422,35 @@
                     id="orderConfirmationHelpUrl"
                     placeholder="https://..."
                   >
+                </label>
+              </div>
+            </div>
+
+            <div class="sectionHead">
+              <div>
+                <h3>WhatsApp mesaj ayarları</h3>
+                <p>Məhsula görə sifariş mesajına əlavə edilən hissələr</p>
+              </div>
+            </div>
+
+            <div class="confirmationSettings">
+              <div class="formGrid">
+                <label class="switchLine">
+                  <input id="whatsappIncludeSeller" type="checkbox">
+                  <span>Satıcı mesajda görünsün</span>
+                </label>
+
+                <label class="switchLine">
+                  <input id="whatsappIncludeStock" type="checkbox">
+                  <span>Stok mesajda görünsün</span>
+                </label>
+
+                <label class="full">
+                  Əlavə WhatsApp mesaj hissəsi
+                  <textarea
+                    id="whatsappExtraMessage"
+                    placeholder="Məs: Aktivləşmə üçün hesab məlumatlarınızı düzgün göndərin."
+                  ></textarea>
                 </label>
               </div>
             </div>
@@ -575,6 +605,11 @@
           <label>
             Brand
             <input id="settingBrand">
+          </label>
+
+          <label>
+            WhatsApp link
+            <input id="settingPhone">
           </label>
 
           <label>
@@ -770,13 +805,13 @@
   <script src="package-profit-preview.js?v=cost-types-20261202"></script>
   <script src="package-cost-admin.js?v=cost-types-20261202"></script>
   <script src="package-sort.js?v=pointer-20261130-1"></script>
-  <script src="admin.js?v=sr1-1"></script>
+  <script src="admin.js?v=products-design-2"></script>
   <script src="product-sales-admin.js?v=paid-sales-20261124"></script>
-  <script src="admin-stock-save-fix.js?v=sr1-1"></script>
+  <script src="admin-stock-save-fix.js?v=egress-1"></script>
   <script src="/admin-confirmation-editor.js?v=readable-20261129-1"></script>
   <script src="homepage-banners-admin.js?v=admin-release-status-20261107"></script>
   <script src="/admin-topup-notification.js?v=dp-1-2"></script>
-  <script src="cms-admin.js?v=sr1-1"></script>
+  <script src="cms-admin.js?v=vq-1"></script>
   <script src="unified-delivery-admin.js?v=tv-1"></script>
   <script src="order-cost-editor.js?v=compact-cost-20261130-2"></script>
   <script src="payment-admin.js?v=is-1"></script>
