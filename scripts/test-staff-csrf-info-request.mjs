@@ -25,7 +25,7 @@ const server=http.createServer(async(req,res)=>{try{
  return json(res,200,{ok:true,path});
 }catch(e){json(res,e.status||500,{error:e.message});}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
-const call=async(path,{method='GET',body,cookie='',csrf}={})=>{const r=await fetch(base+path,{method,redirect:'manual',headers:{...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{}),...(csrf?{'x-csrf-token':csrf}:{})},body:body===undefined?undefined:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}return {status:r.status,data:d,setCookie:r.headers.get('set-cookie')||''};};
+const call=async(path,{method='GET',body,cookie='',csrf}={})=>{/* The owner panel's own address; /api/team/ is for staff and sellers. */if(cookie.startsWith('mirpanel_session='))path=path.replace(/^\/api\/team\//,'/api/admin/team/');const r=await fetch(base+path,{method,redirect:'manual',headers:{...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{}),...(csrf?{'x-csrf-token':csrf}:{})},body:body===undefined?undefined:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}return {status:r.status,data:d,setCookie:r.headers.get('set-cookie')||''};};
 const owner={cookie:'mirpanel_session='+ownerCookie};
 const login=async(name,password)=>{const r=await call('/api/team/login',{method:'POST',body:{login:name,password}});const cookie=r.setCookie.split(';')[0];const me=await call('/api/team/me',{cookie});return {cookie,csrf:me.data.csrfToken};};
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ try{
  ok((await post(staff,'/api/admin/payment-orders/'+o+'/delivery',{},'')).status===403,'1 empty token -> 403 (the old client bug)');
  ok((await post(sellerB,'/api/admin/payment-orders/'+o+'/delivery',{})).status===403&&(await post(sellerB,'/api/admin/payment-ready-stock',{productId,accounts:[]})).status===403,'1 seller on an unassigned product -> 403 stays');
  const root=path.resolve('mirpanel-admin/public');const seen=[];
- pageServer=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://x');for await(const _ of req);
+ pageServer=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://x');/* The staff panel asks for shared sections under its own address. */u.pathname=u.pathname.replace(/^\/api\/team\/panel\//,'/api/');for await(const _ of req);
   if(u.pathname==='/p.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><body><script>window.MirpanelTeam={login:"qa",role:"staff",routes:[["POST","^/api/admin/payment-orders/.+/delivery$"],["POST","^/api/payments/checkout$"]],views:[],csrfToken:"old-token"};</script><script src="/team-shell.js"></script></body>');}
   if(u.pathname==='/api/team/me')return json(res,200,{csrfToken:'new-token'});
   if(u.pathname.startsWith('/api/admin/payment-orders/')){seen.push(req.headers['x-csrf-token']);return req.headers['x-csrf-token']==='new-token'?json(res,200,{ok:true}):json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'});}
@@ -67,15 +67,18 @@ try{
  ok(lay.prodLeft&&lay.badgeUnder,'2 layout: product left, money + buttons right, yellow block under the product '+JSON.stringify(lay));
  // ---- 3) customer info request
  await pool.query("update payment_orders set product_title='Spotify Premium' where id=$1",[o]);
- const r=await post(staff,'/api/team/orders/'+o+'/problem',{reason:'password'});ok(r.status===200&&r.data.status==='waiting_customer','3 problem reported');
- await post(staff,'/api/team/orders/'+o+'/problem',{reason:'password'});
+ const r=await post(staff,'/api/team/orders/'+o+'/problem',{reason:'password',note:'Sintetik qeyd'});ok(r.status===200&&r.data.status==='waiting_customer','3 problem reported '+JSON.stringify([r.status,r.data]));
+ await post(staff,'/api/team/orders/'+o+'/problem',{reason:'password',note:'Sintetik qeyd'});
  const req=(await v2.customerRequests('a')).find(x=>x.orderId===o);
- ok(req&&req.customerStatus==='needs_info'&&req.statusLabel==='Şifrənizi yeniləyin'&&req.message.startsWith('Daxil etdiyiniz şifrə yanlışdır. Zəhmət olmasa aşağıdakı linkə keçid edərək şifrənizi sıfırlayın.')&&req.message.includes('https://accounts.spotify.com/password-reset')&&req.message.includes('4. Yeni şifrəni aşağıdakı xanaya yazıb "Davam et"ə basın.'),'3 customer API: needs_info, "Şifrənizi yeniləyin", steps + Spotify link '+JSON.stringify(req&&{s:req.customerStatus,l:req.statusLabel}));
- ok(mails.length===1&&mails[0].notice===req.message&&fs.readFileSync('mirpanel-admin/server.mjs','utf8').includes("idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId"),'3 mail queued once with the same text; key order-info-request:<order>:<report>');
- const other=await v2.customerUpdate('b',o,{password:'synthetic-value-x'}).then(()=>0,e=>e.status);ok(other===403,'3 another user "Davam et" -> 403');
+ // Since the order-problem rule (order-problem-presentation test) the customer reads the staff note itself, with the reason and the field to fill in.
+ ok(req&&req.customerStatus==='needs_info'&&req.statusLabel==='Sizdən cavab gözlənilir'&&req.reasonLabel==='Şifrəniz yanlışdır'&&req.message==='Sintetik qeyd'&&req.fields.join()==='password','3 customer API: needs_info, label, reason, note and password field '+JSON.stringify(req&&{s:req.customerStatus,l:req.statusLabel,m:req.message,f:req.fields}));
+ // Each report (two were sent, see order-problem-o2 test) is one durable row in the order mail queue.
+ const queued=(await pool.query("select event_key from mirpanel_community.customer_order_mail where order_id=$1 and event_key like 'password-correction:%'",[o])).rows.map(x=>x.event_key);
+ ok(mails.length===0&&queued.length===2&&new Set(queued).size===2&&queued.filter(k=>k.split(':')[1]===req.id).length===1,'3 each report queues exactly one mail '+JSON.stringify([mails.length,queued,req.id]));
+ const other=await v2.customerUpdate('b',o,{password:'synthetic-value-x'}).then(()=>0,e=>e.status);ok(other===404,'3 another user "Davam et" -> 404, the order is not revealed '+other);
  const done=await v2.customerUpdate('a',o,{password:'synthetic-value-y'});
  const st=(await call('/api/team/info-requests?ids='+o,staff)).data.requests[o];
- ok(done.customerStatus==='delivery_waiting'&&done.statusLabel==='Təhvil gözlənilir'&&st.status==='customer_updated'&&st.statusLabel.az==='Müştəri yeni şifrə göndərdi','3 owner -> "Təhvil gözlənilir"; team card "Müştəri yeni şifrə göndərdi"');
+ ok(done.customerStatus==='delivery_waiting'&&done.statusLabel==='Hazırlanır'&&st.status==='customer_updated'&&st.statusLabel.az.endsWith('Müştəri şifrəni yenilədi'),'3 owner -> "Hazırlanır"; team card shows the answer '+JSON.stringify([done,st]));
  ok((await v2.customerUpdate('a',o,{password:'synthetic-value-z'}).then(()=>0,e=>e.status))===409,'3 only while "Məlumat gözlənilir"');
  let last=0;for(let i=0;i<6;i++)last=await v2.customerUpdate('c',o,{password:'v'}).then(()=>200,e=>e.status);ok(last===429,'3 rate limit 5/hour');
  console.log(JSON.stringify({ok:true,checks}));

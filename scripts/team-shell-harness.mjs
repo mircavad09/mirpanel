@@ -10,7 +10,7 @@ async function stopped(child){
  const gone=new Promise(resolve=>child.once('exit',resolve)),force=setTimeout(()=>child.kill('SIGKILL'),5000);
  child.kill();await gone;clearTimeout(force);
 }
-export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepare=null}={}){
+export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepare=null,clockFile=null}={}){
  const f=await shopFixture(),{pool,shop,id,method,rpc,db}=f;
  await pool.query(db.read('mirpanel-admin/community/order-delivery-migration.sql'));
  for(const m of ['supabase/migrations/202611090911_fulfillment_cancellation.sql'])await pool.query(db.read(m));
@@ -62,7 +62,8 @@ export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepar
  const password=crypto.randomBytes(18).toString('base64url'),authSecret=crypto.randomBytes(48).toString('base64url');
  const encryptionKey=crypto.randomBytes(32).toString('base64'),tokenSecret=crypto.randomBytes(32).toString('base64');
  const serverUrl=new URL('../mirpanel-admin/server.mjs',import.meta.url).href;
- const code=`import fs from 'node:fs';const native=globalThis.fetch;globalThis.fetch=(u,o)=>String(u?.url||u).startsWith(${JSON.stringify(authBase)})?native(u,o):String(u?.url||u).includes('/contents/app.js')?Promise.resolve(Response.json({sha:'synthetic',content:fs.readFileSync('app.js').toString('base64')})):Promise.resolve(Response.json({message:'isolated'},{status:401}));if(${JSON.stringify(syntheticOwnerEmail)}){const {registerHooks}=await import('node:module');registerHooks({load(url,ctx,next){const entry=next(url,ctx);return url.endsWith('/community/owner-auth.mjs')?{...entry,source:String(entry.source).replace(/export const OWNER_EMAIL='[^']+';/,\"export const OWNER_EMAIL='\"+${JSON.stringify(syntheticOwnerEmail)}+\"';\")}:entry;}});}await import(${JSON.stringify(serverUrl)});`;
+ // clockFile: milliseconds added to the server's Date.now(), re-read while it runs.
+ const code=`import fs from 'node:fs';if(${JSON.stringify(clockFile)}){const real=Date.now;let shift=0;setInterval(()=>{try{shift=Number(fs.readFileSync(${JSON.stringify(clockFile)},'utf8'))||0;}catch{}},25).unref();Date.now=()=>real()+shift;}const native=globalThis.fetch;globalThis.fetch=(u,o)=>String(u?.url||u).startsWith(${JSON.stringify(authBase)})?native(u,o):String(u?.url||u).includes('/contents/app.js')?Promise.resolve(Response.json({sha:'synthetic',content:fs.readFileSync('app.js').toString('base64')})):Promise.resolve(Response.json({message:'isolated'},{status:401}));if(${JSON.stringify(syntheticOwnerEmail)}){const {registerHooks}=await import('node:module');registerHooks({load(url,ctx,next){const entry=next(url,ctx);return url.endsWith('/community/owner-auth.mjs')?{...entry,source:String(entry.source).replace(/export const OWNER_EMAIL='[^']+';/,\"export const OWNER_EMAIL='\"+${JSON.stringify(syntheticOwnerEmail)}+\"';\")}:entry;}});}await import(${JSON.stringify(serverUrl)});`;
  const logs=[];
  const env={...process.env,PORT:String(port),ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:password,MIRPANEL_GITHUB_TOKEN:'synthetic',SUPABASE_URL:authBase,SUPABASE_SECRET_KEY:'synthetic',PAYMENT_ENCRYPTION_KEY_B64:encryptionKey,PAYMENT_TOKEN_SECRET_B64:tokenSecret,TEAM_SESSION_SECRET:crypto.randomBytes(32).toString('hex'),COOKIE_SECURE:'false',RENDER_EXTERNAL_URL:base,COMMUNITY_OWNER_ENABLED:'true',COMMUNITY_PUBLIC_ENABLED:'true',COMMUNITY_TEST:'true',COMMUNITY_ORIGIN:'http://127.0.0.1:55464',COMMUNITY_DATABASE_URL:url.href,COMMUNITY_AUTH_SECRET:authSecret,COMMUNITY_GOOGLE_CLIENT_ID:'synthetic',COMMUNITY_GOOGLE_CLIENT_SECRET:'synthetic'};
  const child=spawn(process.execPath,['--input-type=module','-e',code],{windowsHide:true,env,stdio:['ignore','pipe','pipe']});

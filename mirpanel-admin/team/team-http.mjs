@@ -9,16 +9,25 @@ import {spotifyOwnOrder} from './spotify-two-sellers.mjs';
 import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
 export const TEAM_COOKIE='mirpanel_team';
 const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
-const TTL_S=12*3600;
+// A sign-in ends 12 hours after the last real action and never lives longer than 30 days.
+const TTL_S=12*3600,MAX_S=30*24*3600,EXTEND_STEP_S=240,OLD_COOKIE_WINDOW_S=2*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
 export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,identity=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
+ const sessionHash=root=>crypto.createHash('sha256').update('team-session:'+root).digest('hex');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
  const cookies=req=>Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(Boolean).map(v=>{const i=v.indexOf('=');return [v.slice(0,i),v.slice(i+1)];}));
  const cookie=(value,age)=>[`${TEAM_COOKIE}=${value}`,'HttpOnly','SameSite=Lax','Path=/',age===null?'':`Max-Age=${age}`,secure?'Secure':''].filter(Boolean).join('; ');
- const issue=a=>{const payload=b64(JSON.stringify({id:a.id,r:a.role,v:a.version,exp:Math.floor(now()/1000)+TTL_S}));return payload+'.'+sign(payload);};
+ const seconds=()=>Math.floor(now()/1000),remembered=b=>b?.remember!==false;
+ // t = when the sign-in began, m = "remember me", n = random. The first cookie is the identity of the sign-in and
+ // an extended one carries it in s, so the CSRF token, the phone's notification binding and other tabs do not change.
+ function issue(a,{root=null,started=seconds(),remember=false}={}){
+  const exp=Math.min(seconds()+TTL_S,started+MAX_S),own=root?{s:root}:{n:crypto.randomBytes(9).toString('base64url')};
+  const payload=b64(JSON.stringify({id:a.id,r:a.role,v:a.version,exp,t:started,m:remember?1:0,...own})),token=payload+'.'+sign(payload);
+  return {root:root||token,setCookie:cookie(token,remember?Math.max(0,exp-seconds()):null)};
+ }
  function parse(token){
   if(typeof token!=='string'||token.length>600)return null;const [payload,mac]=token.split('.');if(!payload||!mac)return null;
   const good=sign(payload);if(good.length!==mac.length||!crypto.timingSafeEqual(Buffer.from(good),Buffer.from(mac)))return null;
@@ -27,8 +36,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
  // Fresh DB read each request: block / password change / product change bump the version.
  async function session(req){
   const token=cookies(req)[TEAM_COOKIE];if(!token)return null;const p=parse(token);if(!p)return {invalid:true};
-  const a=await store.resolve(p.id,p.v);if(!a||a.role!==p.r)return {invalid:true};
-  return {...a,token,csrfToken:csrfOf(token)};
+  // A cookie issued before extensions existed does not tell when it began or whether it was "remembered".
+  const old=!Number.isSafeInteger(p.t),root=typeof p.s==='string'?p.s:token;
+  const a=await store.resolve(p.id,p.v,sessionHash(root));if(!a||a.role!==p.r)return {invalid:true};
+  return {...a,token:root,csrfToken:csrfOf(root),signIn:{old,exp:p.exp,started:old?p.exp-TTL_S:p.t,remember:!old&&p.m===1}};
  }
  const body=async req=>{const raw=await readRawBody(req,700000);let parsed={};try{parsed=JSON.parse(raw.toString('utf8')||'{}');}catch{throw Object.assign(Error('Sorğu düzgün deyil.'),{status:400});}
   // Downstream handlers read the stream again: replay the buffered bytes.
@@ -131,7 +142,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=is-1"></script><script src="/team-shell.js?v=tb-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=is-1"></script><script src="/team-shell.js?v=hm-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null,identityReminder=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);if(s&&!s.invalid&&identity)identityReminder=await identity.reminder(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,identityReminder,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -164,7 +175,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     try{const a=await store.authenticate(b.login,b.password,ipKey);
      try{await store.recordLogin?.(a.id);}catch{log('TEAM_ACTIVITY_LOGIN_FAILED');}
      // The sign-in form's language belongs to the device; the panel preference belongs to the account.
-     return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),b.remember===false?null:TTL_S)}),true;}
+     return json(res,200,{ok:true,role:a.role},{'Set-Cookie':issue(a,{remember:remembered(b)}).setCookie}),true;}
     catch(e){
      // Keep the existing per-IP abuse guard for failed guesses, not successful logins.
      if(e.code==='INVALID_CREDENTIALS')try{await rate(req);}catch(limit){if(limit.status===429)return json(res,429,{code:'TEAM_LOCKED',retryMinutes:15,error:'Çox sayda səhv cəhd. 15 dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.'}),true;throw limit;}
@@ -192,7 +203,23 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      return json(res,200,{ok:true}),true;
     }catch(e){return json(res,e.status||503,{code:/^TEAM_ACTIVITY_/.test(e.code||'')?e.code:'TEAM_ACTIVITY_UNAVAILABLE',...(e.rejected?{rejected:e.rejected}:{})}),true;}
    }
-   if(pathname==='/api/team/logout'&&req.method==='POST'){return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
+   // Asked for by the panel after a real action only. Writes nothing to the database; a signed-out, blocked or
+   // re-keyed sign-in fails session() here, and a late answer carries the same identity, so it stays refused.
+   if(pathname==='/api/team/session/extend'){
+    res.setHeader('Cache-Control','private, no-store');
+    if(req.method!=='POST')return json(res,405,{code:'TEAM_METHOD'}),true;
+    const s=await session(req);
+    if(!s||s.invalid)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
+    if(!mutationOk(req,s))return json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır.'}),true;
+    const {old,exp,started,remember}=s.signIn,gain=Math.min(seconds()+TTL_S,started+MAX_S)-exp;
+    // An old cookie becomes a browser-session one, so it is replaced only when it is about to end.
+    if(gain<EXTEND_STEP_S||old&&exp-seconds()>OLD_COOKIE_WINDOW_S)return json(res,200,{ok:true,extended:false}),true;
+    return json(res,200,{ok:true,extended:true},{'Set-Cookie':issue(s,{root:s.token,started,remember}).setCookie}),true;
+   }
+   if(pathname==='/api/team/logout'&&req.method==='POST'){
+    // The cookie is always removed; the sign-in is also closed on the server so no copy of it can return.
+    try{const s=await session(req);if(s&&!s.invalid)await store.revoke(sessionHash(s.token));}catch{log('TEAM_LOGOUT_REVOKE_FAILED');}
+    return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
    if(settings&&pathname==='/api/team/work-status'&&req.method==='GET'){
     const s=ownerSurface?null:await session(req);res.setHeader('Cache-Control','private, no-store');
     if(!ownerSurface&&(!s||s.invalid))return json(res,401,{code:'TEAM_SESSION_REQUIRED'}),true;
@@ -221,8 +248,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       case '/api/team/settings/test-email':return json(res,200,await settings.sendTest(s,input.accountId)),true;
       case '/api/team/settings/password':
       case '/api/team/settings/signout-others':{
-       const updated=await settings.security(s,pathname.endsWith('/password')?'password':'signout',input),token=issue(updated);
-       return json(res,200,{ok:true,csrfToken:csrfOf(token)},{'Set-Cookie':cookie(token,TTL_S)}),true;
+       const updated=await settings.security(s,pathname.endsWith('/password')?'password':'signout',input),next=issue(updated,{started:s.signIn.started,remember:s.signIn.remember});
+       return json(res,200,{ok:true,csrfToken:csrfOf(next.root)},{'Set-Cookie':next.setCookie}),true;
       }
       default:return json(res,404,{code:'TEAM_SETTINGS_METHOD'}),true;
      }

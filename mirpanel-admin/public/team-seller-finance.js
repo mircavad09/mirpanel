@@ -42,7 +42,7 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
  filters.append(label('Məhsul axtarışı',q),label('Vəziyyət',state),label('Kateqoriya',category),label('Yalnız maya dəyəri qeyd edilməyənlər',missing));
  let data,drafts=new Map(),saving=false,turn=0;
  const field=owner?'sellUsd':'costUsd',key=(p,x)=>JSON.stringify([p.id,x.signature]);
- const endpoint=(m)=>'/api/team/seller-finance?'+new URLSearchParams({...(accountId?{accountId}:{}),...(m?{month:m}:{})});
+ const endpoint=(m)=>(owner?'/api/admin/team':'/api/team')+'/seller-finance?'+new URLSearchParams({...(accountId?{accountId}:{}),...(m?{month:m}:{})});
  const value=(p,x)=>drafts.get(key(p,x))??(x[field]==null?'':String(x[field]));
  const parsed=v=>!v.trim()?null:/^\d+(?:[.,]\d{1,2})?$/.test(v.trim())?Number(v.replace(',','.')):NaN;
  const all=b('Hamısını yadda saxla',()=>void save());all.disabled=true;toolbar.append(filters,all);

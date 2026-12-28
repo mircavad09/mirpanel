@@ -1,1 +1,1 @@
-export const SUPPORT_CHAT_VERSION='pl-1';
+export const SUPPORT_CHAT_VERSION='hm-1';

@@ -55,6 +55,9 @@ create table if not exists mirpanel_community.team_account_login_limits(
  failed_at timestamptz[] not null,
  locked_until timestamptz);
 revoke all on mirpanel_community.team_account_login_limits from public;`;
+// Sign-ins ended with "Çıxış": only a hash of the sign-in's identity, one row per sign-out.
+const signOuts=`create table if not exists mirpanel_community.team_signed_out_sessions(session_hash text primary key,ended_at timestamptz not null default clock_timestamp());
+revoke all on mirpanel_community.team_signed_out_sessions from public;`;
 const archiveTable='mirpanel_community.team_account_archive';
 const archiveSchema=`create table if not exists ${archiveTable}(account_id uuid primary key references mirpanel_community.team_accounts(id),archived_at timestamptz not null default clock_timestamp()); revoke all on ${archiveTable} from public,anon,authenticated;`;
 const loginLocked=minutes=>Object.assign(fail(429,'Çox sayda səhv cəhd. '+minutes+' dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.','TEAM_LOCKED'),{retryMinutes:minutes});
@@ -80,7 +83,7 @@ const publicAccount=(a,access=[])=>({id:a.id,login:a.login,gmail:a.gmail,role:a.
 export function createTeamStore(getPool,{now=Date.now}={}){
  let initializing;
  const ready=()=>initializing??=(async()=>{
-  const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);await ensureTeamActivity(pool);await ensureSchema(pool,'team-account-archive',archiveSchema);return pool;
+  const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);await ensureTeamActivity(pool);await ensureSchema(pool,'team-account-archive',archiveSchema);await ensureSchema(pool,'team-signed-out-sessions-v1',signOuts);return pool;
  })().catch(error=>{initializing=null;throw error;});
  async function tx(fn){return withDatabaseTransaction(await ready(),fn,{settings:"set local lock_timeout='3s'"});}
  async function accessOf(q,ids){if(!ids.length)return new Map();const {rows}=await q.query('select account_id,product_id from mirpanel_community.team_product_access where account_id=any($1::uuid[]) order by product_id',[ids]);const m=new Map();for(const r of rows){if(!m.has(r.account_id))m.set(r.account_id,[]);m.get(r.account_id).push(r.product_id);}return m;}
@@ -170,12 +173,13 @@ export function createTeamStore(getPool,{now=Date.now}={}){
    }).then(r=>{if(r.lockedMinutes)throw loginLocked(r.lockedMinutes);if(r.invalid)throw fail(401,'Ad və ya şifrə yanlışdır.','INVALID_CREDENTIALS');return r.account;});
   },
   // Every request re-reads the account: blocked / password change / version bump kills old cookies.
-  async resolve(id,version){
-   const pool=await ready();const a=(await pool.query('select * from mirpanel_community.team_accounts where id=$1',[id])).rows[0];
-   if(!a||a.blocked||a.session_version!==version)return null;
+  async resolve(id,version,sessionHash=null){
+   const pool=await ready();const a=(await pool.query('select a.*,exists(select 1 from mirpanel_community.team_signed_out_sessions x where x.session_hash=$2) signed_out from mirpanel_community.team_accounts a where a.id=$1',[id,sessionHash])).rows[0];
+   if(!a||a.blocked||a.signed_out||a.session_version!==version)return null;
    const access=a.role==='seller'?(await accessOf(pool,[a.id])).get(a.id)||[]:[];
    return {id:a.id,login:a.login,role:a.role,version:a.session_version,products:access};
   },
+  async revoke(sessionHash){await (await ready()).query('insert into mirpanel_community.team_signed_out_sessions(session_hash) values($1) on conflict do nothing',[sessionHash]);},
   async audit(actor,action,target,detail,key){const pool=await ready();const r=await audit(pool,actor,action,target,detail,key);return r.rowCount>0;},
   async auditList({actor,from,to,category,before,limit=50}={}){
    const pool=await ready();
