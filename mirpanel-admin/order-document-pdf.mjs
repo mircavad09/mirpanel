@@ -16,7 +16,7 @@ export async function orderDocumentPDF(data){
   if(doc.y>doc.page.height-155)doc.addPage();body((i+1)+'. '+x.title,{bold:true,size:11});body('Paket: '+x.plan+'\nSay: '+x.quantity+' · Vahid qiymət: '+documentMoney(x.unitCents,data.currency)+'\nSətir cəmi: '+documentMoney(x.totalCents,data.currency));
   if(x.duration)body('Müddət: '+x.duration);if(x.warranty)body('Zəmanət: '+x.warranty);
  }
- body('Faktiki ödənilmiş məbləğ: '+documentMoney(data.totalCents,data.currency),{bold:true,size:12});body('Ödəniş üsulu: '+data.paymentMethod);if(data.feeNote)body(data.feeNote);
+ body('Faktiki ödənilmiş məbləğ: '+documentMoney(data.totalCents,data.currency),{bold:true,size:12});if(data.refundCents)body('MirPanel balansına qaytarılıb: '+documentMoney(data.refundCents,data.currency),{bold:true,size:12});body('Ödəniş üsulu: '+data.paymentMethod);if(data.feeNote)body(data.feeNote);
  for(const section of data.sections){heading(section.title);for(const p of section.paragraphs)body(p);for(const a of section.links){doc.font('regular').fontSize(10).fillColor('#1463b8').text(a.label,{link:a.url,underline:true,paragraphGap:7});}}
  doc.moveDown();body(data.disclaimer,{size:9,color:'#59656b'});
  const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.font('regular').fontSize(8).fillColor('#778087').text('MirPanel · '+data.number+'     '+(i+1)+' / '+pages.count,48,doc.page.height-34,{lineBreak:false});}

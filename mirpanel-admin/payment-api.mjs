@@ -1102,7 +1102,9 @@ export function createPaymentSystem(options) {
         if(input&&!input.repair&&!input.quote&&!/^[a-f0-9]{64}$/.test(input.previewToken||''))throw Object.assign(Error('Son qaytarma təsdiqi tələb olunur.'),{status:400});
         const pool=await options.supplierPool();
         const repairPreview=input===null?await partialNetflixRepairPreview(pool,id):null;
-        const result=repairPreview||await refundCompletedOrder(pool,actorName,id,input);
+        const search=new URL(request.url,'http://localhost').searchParams,delivery=search.get('delivery'),unit=search.get('unit');
+        if(!input&&(delivery!==null&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(delivery)||unit!==null&&!/^\d{1,4}$/.test(unit)))throw Object.assign(Error('Sifariş hissəsi düzgün deyil.'),{status:400});
+        const result=repairPreview||await refundCompletedOrder(pool,actorName,id,input,{owner:!request.adminSession?.team,...(!input&&delivery?{delivery,unit:unit===null?null:Number(unit)}:{})});
         if(result.stockReturn?.returned&&!result.idempotent){readInventory.invalidate();storefront=undefined;stockSummary=null;}
         json(response,200,result);return true;
       }

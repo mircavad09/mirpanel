@@ -20,7 +20,10 @@ const fullReason='Məhsul tükənib <sınaq>.\nİkinci sətir.';
 const partialReason='Yalnız qalan vahidlər mövcud deyil.';
 const cancel=(order,p,reason='Sınaq səbəbi')=>cancelFulfillment(pool,actor,order,{previewToken:p.previewToken,reason});
 const deliver=(order,line=0)=>adminDelivery(pool,security,actor,order,{requestId:id(),line,quantity:1,message:'Synthetic only'});
+// The shop answers an identical wallet basket within 10 seconds with the first order;
+// these purchases are separate visits, so the earlier ones are moved back in time.
 async function purchase(mode,lines){
+ await sql("update mirpanel_community.shop_checkouts set submitted_at=submitted_at-interval '1 minute' where submitted_at is not null");
  const quoted=await shop.quote(buyer,lines,hash);
  const group=await shop.checkout(buyer,hash,{mode,methodId:method,items:lines.map((l,i)=>({...l,termsVersion:quoted.items[i].termsVersion})),requestId:id(),consentAccepted:true});
  if(mode==='wallet')return group.orderId;

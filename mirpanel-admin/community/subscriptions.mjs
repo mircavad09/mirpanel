@@ -233,6 +233,19 @@ export async function supportSubscriptionTerms(pool,user){
  }
  return entries;
 }
+// The remaining days of one order's delivered units, from the same entries the
+// customer sees in Abunəliklərim. A period that is not exactly known (extended,
+// stopped, converted, expired or without an end date) is never guessed.
+export async function orderSubscriptionTerms(pool,user,orderId){
+ return (await supportSubscriptionTerms(pool,user)).flatMap(entry=>{
+  const exact=entry.expiryTimeSource!=='renewed-date-only'&&entry.renewalStatus!=='renewed'&&entry.expired===undefined&&
+   !entry.planStopped&&!entry.convertedMonthly&&entry.startsOn&&entry.expiresOn&&entry.days!==null;
+  if(entry.orderId!==orderId||!entry.sourceLine||!entry.sourceUnit||!exact||
+   subscriptionExpired({expiresOn:entry.expiresOn,expiresAt:entry.netflixDueAt||entry.expiresAt}))return [];
+  const totalDays=dayDiff(entry.startsOn,entry.expiresOn),remainingDays=Math.max(0,entry.days);
+  return totalDays>0&&remainingDays<=totalDays?[{index:entry.sourceLine-1,ordinal:entry.sourceUnit-1,remainingDays,totalDays}]:[];
+ });
+}
 export async function verifyRenewal(pool,user,id,productId,expected,{existing=false,lock=false}={}){
  if(!user||!draftUuid(id))throw fail(404,'Abunəlik tapılmadı.');
  if(lock&&productId==='netflix')await pool.query('select pg_advisory_xact_lock(714025001)');

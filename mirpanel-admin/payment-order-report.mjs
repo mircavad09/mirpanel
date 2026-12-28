@@ -159,6 +159,8 @@ function productFinance(order, refundCents = 0, supplierLines,currentCosts) {
   const refunded = BigInt(refundCents);
   const revenue = sale > refunded ? sale - refunded : 0n;
   const cancelled = new Map((order.fulfillment_cancellation?.lines || []).map(line => [line.index, line.quantity]));
+  // Money kept from a cancelled unit is still income of that product line.
+  const kept=index=>BigInt(order.fulfillment_cancellation?.lines?.find(line=>line.index===index)?.retainedCents||0);
   let cost = order.cost_price_snapshot == null ? null : decimalToCents(order.cost_price_snapshot);
   let knownCost = cost ?? 0n;
   let estimated = order.cost_source === "backfilled_current_cost";
@@ -201,13 +203,13 @@ function productFinance(order, refundCents = 0, supplierLines,currentCosts) {
       lineResults.push({line:detailsLine,retained,cost:lineCost,missing:unknown,estimated:lineEstimated});
     }
     const profit=exactMoney(centsToMoney(revenue))-knownExact;
-    const lineRevenue=lineResults.reduce((sum,{line,retained})=>sum+BigInt(line?.unitCents||0)*BigInt(retained),0n);
+    const lineRevenue=lineResults.reduce((sum,{line,retained},index)=>sum+BigInt(line?.unitCents||0)*BigInt(retained)+kept(index),0n);
     // Use checkout line totals only when they reconcile to the actual order revenue.
-    const financeLines=details.length&&lineResults.every(x=>x.line)&&lineRevenue===revenue?lineResults.map(({line,retained,cost,missing,estimated})=>({
+    const financeLines=details.length&&lineResults.every(x=>x.line)&&lineRevenue===revenue?lineResults.map(({line,retained,cost,missing,estimated},index)=>({
       ...order, product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
-      sale_price_snapshot:centsToMoney(BigInt(line.unitCents)*BigInt(retained)),
+      sale_price_snapshot:centsToMoney(BigInt(line.unitCents)*BigInt(retained)+kept(index)),
       cost_price_snapshot:missing?null:displayMoney(cost),known_cost_snapshot:displayMoney(cost),
-      profit_snapshot:missing?null:displayMoney(exactMoney(centsToMoney(BigInt(line.unitCents)*BigInt(retained)))-cost),
+      profit_snapshot:missing?null:displayMoney(exactMoney(centsToMoney(BigInt(line.unitCents)*BigInt(retained)+kept(index)))-cost),
       exactKnownCost:cost,estimated_cost:estimated
     })):null;
     return {...order,sale_price_snapshot:centsToMoney(revenue),cost_price_snapshot:missing?null:displayMoney(knownExact),
@@ -256,7 +258,7 @@ function productFinance(order, refundCents = 0, supplierLines,currentCosts) {
   const lines=details.map((line,index)=>{
     const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=effectiveLines?.[index];
     const lineCost=retained<=0?0n:saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
-    const lineSale=BigInt(line.unitCents||0)*BigInt(Math.max(0,retained));
+    const lineSale=BigInt(line.unitCents||0)*BigInt(Math.max(0,retained))+kept(index);
     return {...order,product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
       sale_price_snapshot:centsToMoney(lineSale),cost_price_snapshot:lineCost===null?null:centsToMoney(lineCost),
       known_cost_snapshot:centsToMoney(lineCost??0n),profit_snapshot:lineCost===null?null:centsToMoney(lineSale-lineCost),estimated_cost:retained>0&&(saved?.source==='estimate'||!effectiveLines&&estimated)};

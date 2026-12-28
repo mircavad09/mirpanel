@@ -1,6 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=dp1-b';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=xr-1';
+import {openProblemStock} from './problem-stock-admin.js?v=pl-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -169,7 +169,7 @@ export function mountReadyStock(host,api){
    resolveWorking:row=>api('/api/admin/community/support/problem-account-works',{method:'POST',body:JSON.stringify({orderId:row.orderId,deliveryId:row.deliveryId})}),
    openDraft:(threadId,text)=>window.dispatchEvent(new CustomEvent('mirpanel:problem-account-draft',{detail:{threadId,text}}))
   }:{}),
-  onSent:refresh
+  refund:window.MirpanelTeam?.role!=='seller',onSent:refresh
  }),onReady:async(row,button)=>{
   button.disabled=true;
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}

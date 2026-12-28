@@ -1,0 +1,40 @@
+.refundDialog[open]{box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #33363d;border-radius:14px;background:#131417;color:#e8e8ea;box-shadow:0 24px 80px #000a;font:13.5px/1.45 "Segoe UI",system-ui,sans-serif}
+.refundDialog::backdrop{background:#000b}
+.refundDialog *{box-sizing:border-box}
+.refundDialog [hidden]{display:none!important}
+.refundDialog form{display:grid;gap:12px;margin:0;padding:18px;min-width:0}
+.refundDialog h2{margin:0;color:#fff;font-size:17px;font-weight:600;line-height:1.3}
+.refundDialog p{margin:0}
+.refundDialog .refundSubtitle{margin-top:-8px;color:#9a9da5;font-size:13px;overflow-wrap:anywhere}
+.refundDialog dl{display:grid;gap:6px;margin:0}
+.refundDialog dl>div{margin:0;padding:0;min-height:0;border:0;display:flex;justify-content:space-between;gap:12px}
+.refundDialog :is(dt,dd){margin:0;padding:0;border:0;font-size:13.5px;line-height:1.45}
+.refundDialog dt{color:#9a9da5}
+.refundDialog dd{margin:0;text-align:right;white-space:nowrap;font-weight:600}
+.refundDialog .completedRefundLines{display:grid;gap:8px;margin:0}
+.refundDialog .completedRefundLines:empty{display:none}
+.refundDialog .completedRefundLines label{display:flex;align-items:center;gap:9px;margin:0;min-width:0;color:#d5d7dc;overflow-wrap:anywhere}
+.refundDialog .completedRefundLines input{flex:none;width:18px;height:18px;margin:0;accent-color:#d9b52f}
+.refundDialog .completedRefundLines select{width:auto;min-width:64px;min-height:34px;margin:0 0 0 auto;padding:4px 8px;border:1px solid #33363d;border-radius:8px;background:#0d0e10;color:#fff;font:inherit}
+.refundDialog .refundField{display:grid;gap:6px;margin:0;min-width:0;color:#9a9da5;font-size:13px}
+.refundDialog .refundAmount{display:flex;align-items:center;height:44px;padding:0 12px;border:1px solid #d9b52f;border-radius:10px;background:#0d0e10;color:#fff;font-size:19px;font-weight:600}
+.refundDialog .refundAmount input{flex:1;width:100%;min-width:0;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;outline:0;background:transparent;color:inherit;font:inherit;box-shadow:none}
+.refundDialog .refundAmount input::placeholder{color:#7d8088;font-size:14px;font-weight:400;opacity:1}
+.refundDialog .refundAmount.is-fixed{border-color:#33363d}
+.refundDialog .refundAmount:focus-within{outline:2px solid #d9b52f55;outline-offset:1px}
+.refundDialog .refundAmount.is-wrong{border-color:#e5484d}
+.refundDialog .refundWrong,.refundDialog .refundError{color:#ff9a9a;font-size:12.5px;overflow-wrap:anywhere}
+.refundDialog .refundWrong:empty,.refundDialog .refundError:empty{display:none}
+.refundDialog .refundWrong{margin-top:-6px}
+.refundDialog .refundChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.refundDialog button{min-width:0;min-height:38px;margin:0;padding:7px 12px;border:1px solid #33363d;border-radius:10px;background:#1a1c20;color:#d5d7dc;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;white-space:normal;cursor:pointer}
+.refundDialog button[aria-pressed=true]{border-color:#d9b52f;color:#f0cf5a}
+.refundDialog textarea{display:block;width:100%;height:76px;min-height:76px;margin:0;padding:9px 12px;border:1px solid #33363d;border-radius:10px;background:#0d0e10;color:#fff;font:14px/1.4 "Segoe UI",system-ui,sans-serif;resize:none}
+.refundDialog .refundNote{color:#9a9da5;font-size:12.5px}
+.refundDialog .refundNote b{color:#4cc38a;font-weight:600;white-space:nowrap}
+.refundDialog .refundActions{display:flex;gap:8px}
+.refundDialog .refundActions button{min-height:42px}
+.refundDialog .refundActions button[type=submit]{flex:1;border-color:#d9b52f;background:#d9b52f;color:#17130a;font-weight:700}
+.refundDialog button:disabled{opacity:.5;cursor:default}
+.refundDialog :is(button,textarea,select):focus-visible{outline:2px solid #f0cf5a;outline-offset:2px}
+@media(max-width:480px){.refundDialog form{padding:16px 14px}.refundDialog .refundAmount input,.refundDialog textarea{font-size:16px}.refundDialog .refundAmount input{font-size:19px}}

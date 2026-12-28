@@ -127,6 +127,19 @@ export async function resolveProblemReports(c,thread,actor){
  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
 }
 
+// Caller owns the refund transaction: the money and the closed report commit together.
+export async function closeRefundedProblems(c,{orderId,deliveryIds,actor}){
+ const {rows:[tables]}=await c.query(`select to_regclass('${S}support_problem_reports') reports,to_regclass('${S}order_info_requests') requests`);
+ if(!tables.reports||!deliveryIds.length)return 0;
+ const {rows}=await c.query(`update ${S}support_problem_reports set resolved_at=clock_timestamp(),resolved_by=$3
+  where order_id=$1 and delivery_id=any($2::uuid[]) and resolved_at is null returning message_id,thread_id`,[orderId,deliveryIds,actor]);
+ if(!rows.length)return 0;
+ if(tables.requests)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp()
+  where id=any($1::uuid[]) and status<>'resolved'`,[rows.map(row=>row.message_id)]);
+ for(const thread of new Set(rows.map(row=>row.thread_id)))
+  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread})]);
+ return rows.length;
+}
 export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId},teamId=null){
  if(!problemId(orderId)||!problemId(deliveryId)||(threadId!=null&&!problemId(threadId)))
   throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');

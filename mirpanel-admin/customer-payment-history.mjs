@@ -7,12 +7,12 @@ export async function customerPaymentHistory(pool,userId,query,{numbered,finalOn
  if(!['all','success','pending','failed','cancelled'].includes(status)||!['all','topup','purchase'].includes(purpose)||q.length>120||!Number.isSafeInteger(page)||page<1||page>10000||target&&!/^[a-f0-9-]{36}$/i.test(target))throw Object.assign(Error('Ödəniş filtri düzgün deyil.'),{status:400});
  const items=await readPaymentHistoryItems(pool,userId,{numbered,financialStatus:finalOnly});
  if(finalOnly){
-  const {rows}=await pool.query(`select g.id::text,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
+  const {rows}=await pool.query(`select g.id::text,coalesce((select r.cents from ${S}community_refunds r where r.order_id=o.id),0)::text refunded_cents,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
    from ${S}shop_checkouts g join public.payment_orders o on o.id=g.order_id
    join ${S}wallet_ledger l on l.request_id=g.id and l.user_id=g.user_id and l.kind='purchase_debit' and l.cents=-g.total_cents
    where g.user_id=$1 and g.mode='wallet' and g.state='submitted' and o.payment_confirmed`,[userId]);
   for(const row of rows)items.push({kind:'order',purpose:'purchase',id:row.id,orderCode:row.order_code,title:row.product_title,
-   method:'wallet',cents:row.total_cents,status:'success',submitted_at:row.created_at,operation_at:row.paid_at,
+   method:'wallet',cents:row.total_cents,status:'success',submitted_at:row.created_at,operation_at:row.paid_at,...(Number(row.refunded_cents)>0?{refundedCents:Number(row.refunded_cents)}:{}),
    orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.order_code)});
  }
  return projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
@@ -57,6 +57,12 @@ export async function readPaymentHistoryItems(pool,userId,{numbered=false,financ
  // Older credited intents can predate checkout requests. Keep their history,
  // but never infer the wallet method from a device or card name.
  if(tables.intents){const legacy=(await pool.query(`select i.id::text,i.cents,i.credited_at,to_jsonb(i)->>'created_at' created_at,${numbered?'n.number::text':'null::text'} number from ${S}epoint_wallet_intents i ${numbered?`left join ${S}balance_operation_numbers n on n.source='epoint' and n.operation_id=i.id`:''} where i.user_id=$1 and i.credited_at is not null ${tables.requests?`and not exists(select 1 from ${S}epoint_checkout_requests q where q.id=i.id)`:''} and exists(select 1 from ${S}wallet_ledger l where l.request_id=i.id and l.user_id=$1 and l.kind='topup_credit' and l.cents=i.cents)`,[userId])).rows;for(const r of legacy)items.push({kind:'topup',id:r.id,number:r.number,purpose:'topup',method:'unknown',title:'Balans artırma',cents:r.cents,status:'success',submitted_at:r.created_at,operation_at:r.credited_at,by_receipt:false,mime:'application/vnd.mirpanel.confirmation'});}
+ // What actually returned to the balance, from the ledger-backed refund record.
+ const bought=[...new Set(items.filter(item=>item.purpose==='purchase'&&item.status==='success'&&item.orderId).map(item=>item.orderId))];
+ if(bought.length){
+  const refunds=new Map((await pool.query(`select order_id::text id,cents::text from ${S}community_refunds where order_id=any($1::uuid[]) and cents>0`,[bought])).rows.map(row=>[row.id,Number(row.cents)]));
+  for(const item of items)if(item.purpose==='purchase'&&item.status==='success'&&refunds.has(item.orderId))item.refundedCents=refunds.get(item.orderId);
+ }
  // Presentation never changes a financial outcome. Link expiry is only taken
  // from a provider-confirmed TIMEOUT, not from age or a failed status request.
  const outcomes=tables.requests?(await pool.query(`select id::text,result_status,result_code,to_jsonb(r)->>'customer_left_at' customer_left_at from ${S}epoint_checkout_requests r where user_id=$1`,[userId])).rows:[],byId=new Map(outcomes.map(x=>[x.id,x]));

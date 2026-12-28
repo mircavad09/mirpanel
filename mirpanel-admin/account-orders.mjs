@@ -11,7 +11,7 @@ import {endedRoomDeliveries,projectRoomCredentials} from './community/netflix-ro
 import {orderLines} from './order-lines.mjs';
 import {orderWarrantyEnd} from './order-warranty.mjs';
 import {customerOrderStatus} from './employee-order-status.mjs';
-import {activeDeliveryRecords,completedUnits,unitKey} from './community/completed-refund-units.mjs';
+import {activeDeliveryRecords,completedUnits,unitKey,unitRefunds} from './community/completed-refund-units.mjs';
 import {deliveryPreparingMessage,invalidDeliveryPrefix,usableDelivery} from './community/delivery-credentials.mjs';
 import {customerStatus,deliveryLines,orderCodeValid} from './community/order-delivery.mjs';
 import {safeCalendarDate,shiftCalendarDays,bakuDate} from './payment-order-lifecycle.mjs';
@@ -23,6 +23,7 @@ import {customerCancellationPresentation,cancellationNoticeReason} from './cance
 import {deliveryContent} from './community/voucher-content.mjs';
 import {paidRenewalLinks} from './community/renewal-contract.mjs';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
+const refundText=cancellation=>(cancellation.refundCents/100).toFixed(2).replace('.',',')+' ₼';
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
 const normalized=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('az');
 function repeatPlan(product,savedId,savedName,{historical=false}={}){
@@ -127,7 +128,7 @@ export function createAccountOrders({security,store,resolve}){
     const archivedCompletion=historicalCompletion(o,records,projectedStatus)||expired&&!records.length;
     const status=archivedCompletion?'completed':projectedStatus;
     const cancellation=o.fulfillment_cancellation;
-    const refundNote=cancellation?.refundCents===0?'Bu ləğv üzrə geri qaytarılacaq məbləğ yoxdur.':cancellation?.refundStatus==='wallet_refunded'?'Məbləğ MirPanel balansına qaytarılıb.':cancellation?.refundStatus==='card_pending'?'Kart üzrə geri ödəniş gözlənilir.':'';
+    const refundNote=cancellation?.refundCents===0?'Bu ləğv üzrə geri qaytarılacaq məbləğ yoxdur.':cancellation?.refundStatus==='wallet_refunded'?(cancellation.retainedCents?refundText(cancellation):'Məbləğ')+' MirPanel balansına qaytarılıb.':cancellation?.refundStatus==='card_pending'?'Kart üzrə geri ödəniş gözlənilir.':'';
     const snap=o.checkout_snapshot,product=products.get(o.product_id||snap?.productId),lines=orderLines(snap);
     const historical=historyPrices.get(o.id)||[],consent=snap?.orderConsent?.items||[];
     // An order-wide expiry cannot identify a package in a multi-line purchase.
@@ -160,18 +161,19 @@ export function createAccountOrders({security,store,resolve}){
      if(original?.fulfillment_cancellation?.mode==='completed_refund'){
       const cancellation=original.fulfillment_cancellation;
       if(!cancellation.full){
-       const removed=new Set((cancellation.units||[]).map(unitKey));
+       const removed=new Set((cancellation.units||[]).map(unitKey)),refunded=unitRefunds(cancellation);
        const retained=new Set(order.deliveries.map(d=>d.id));
        const records=(deliveries||[]).filter(d=>d.order_id===order.id);
        order.cancellation.at=cancellation.at;
        order.cancellation.units=completedUnits(deliveryLines(original),records).flatMap(unit=>{
         const {index,ordinal,deliveryId}=unit;
-        if(removed.has(unitKey(unit)))return [{index,ordinal,cancelled:true}];
+        if(removed.has(unitKey(unit)))return [{index,ordinal,cancelled:true,...(refunded.has(unitKey(unit))?{cents:refunded.get(unitKey(unit))}:{})}];
         return Array.isArray(cancellation.units)&&retained.has(deliveryId)?[{index,ordinal,deliveryId}]:[];
        });
        if(!Array.isArray(cancellation.units))order.deliveries=[];
       }
-      order.statusMessage=original.fulfillment_cancellation.full?'Ləğv edilib — MirPanel balansına qaytarılıb.':'Seçilmiş məhsullar ləğv edilib — məbləğ MirPanel balansına qaytarılıb.';
+      const returned=cancellation.retainedCents?refundText(cancellation)+' ':'';
+      order.statusMessage=cancellation.full?'Ləğv edilib — '+returned+'MirPanel balansına qaytarılıb.':'Seçilmiş məhsullar ləğv edilib — '+(returned||'məbləğ ')+'MirPanel balansına qaytarılıb.';
       for(const [index,item]of (order.items||[]).entries()){const quantity=original.fulfillment_cancellation.lines?.find(l=>l.index===index)?.quantity||0;if(quantity>=item.quantity)item.fulfillmentStatus='cancelled';}
      }
     if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
