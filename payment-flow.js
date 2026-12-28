@@ -31,7 +31,10 @@
 
   function validOrder(order) {
     if (!order || typeof order.orderId !== "string" || !/^(?:MP-[A-Z0-9]+|[1-9]\d*)$/.test(order.orderCode || "") || order.receiptUploaded !== true) return false;
-    return true;
+    try {
+      const whatsapp = new URL(order.whatsappUrl);
+      return whatsapp.protocol === "https:" && whatsapp.hostname === "wa.me" && /^\/\d{8,15}$/.test(whatsapp.pathname) && typeof order.whatsappMessage === "string";
+    } catch { return false; }
   }
 
   const esc = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -294,7 +297,7 @@
       <div id="paymentUploadProgress" class="paymentUploadProgress hidden" role="status" aria-live="polite"><span></span><b>Yüklənir…</b></div>
       <p id="paymentReceiptError" class="paymentReceiptError" role="alert" hidden></p>
       <button id="paymentReceiptRetry" class="paymentReceiptRetry" type="button" hidden>Yenidən cəhd et</button>
-      <p id="paymentReceiptPickerWarning" class="paymentReceiptWarning">❗ Çeki çata göndərməyin. Çata göndərilən çek sifarişə əlavə olunmur. Sifarişiniz yalnız çek bu bölməyə yükləndikdən sonra yoxlanılacaq.</p>
+      <p id="paymentReceiptPickerWarning" class="paymentReceiptWarning">❗ Çeki WhatsApp-a göndərməyin. WhatsApp-a göndərilən çek sifarişə əlavə olunmur. Sifarişiniz yalnız çek bu bölməyə yükləndikdən sonra yoxlanılacaq.</p>
       <p id="paymentReceiptRequiredHint" class="paymentReceiptRequiredHint">Çekin yüklənməsi tamamlanandan sonra davam edə bilərsiniz.</p>
     </form>`;
   }
@@ -397,7 +400,7 @@
     document.getElementById("paymentReceiptForm")?.classList.remove("hasReceipt", "isUploading", "uploadFailed", "uploadSucceeded");
   }
 
-  async function start({ product, plan, planIndex }) {
+  async function start({ product, plan, planIndex, whatsappExtraText = "" }) {
     if (activeFlow && !activeFlow.settled) {
       if (activeFlow.shell === document.querySelector(".paymentFlow")) return activeFlow.promise;
       // A parent modal may have been closed/replaced while the read was pending.
@@ -415,7 +418,7 @@
     }
     renderShell(product, plan);
     const previous = storedCheckout();
-    const flow = { product, plan, planIndex, checkoutKey: previous?.checkoutKey || uuid(), previousReservationId: previous?.reservationId || null, reservation: null, receipt: null, receiptPreviewUrl: null, orderIdempotencyKey: previous?.orderIdempotencyKey || uuid(), stopTimer: null, settled: false, submitting: false, reserving: false, changing: false, cancelling: false, stage: "payment_method_selection" };
+    const flow = { product, plan, planIndex, whatsappExtraText: String(whatsappExtraText || "").slice(0, 2000), checkoutKey: previous?.checkoutKey || uuid(), previousReservationId: previous?.reservationId || null, reservation: null, receipt: null, receiptPreviewUrl: null, orderIdempotencyKey: previous?.orderIdempotencyKey || uuid(), stopTimer: null, settled: false, submitting: false, reserving: false, changing: false, cancelling: false, stage: "payment_method_selection" };
     activeFlow = flow;
     flow.shell = document.querySelector(".paymentFlow");
     flow.reservationKeys = new Map();
@@ -738,6 +741,7 @@
                   formData.append("planIndex", String(planIndex));
                   formData.append("consentAccepted", "true");
                   formData.append("uploadKey", flow.orderIdempotencyKey);
+                  formData.append("whatsappExtraText", flow.whatsappExtraText);
                   formData.append("receipt", flow.receipt, flow.receipt.name || "receipt");
                   return formData;
                 };
@@ -810,7 +814,7 @@
               try {
                 flow.submissionStarted = true; storeCheckout(flow);
                 const orderOptions={method:'POST',headers:{'X-Idempotency-Key':flow.orderIdempotencyKey},
-                  body:JSON.stringify({reservationId:flow.reservation.reservationId,checkoutKey:flow.checkoutKey,productId:product.id,planIndex,consentAccepted:true,receiptUploadToken:flow.receiptUploadToken})};
+                  body:JSON.stringify({reservationId:flow.reservation.reservationId,checkoutKey:flow.checkoutKey,productId:product.id,planIndex,consentAccepted:true,whatsappExtraText:flow.whatsappExtraText,receiptUploadToken:flow.receiptUploadToken})};
                 let order;
                 try { order = await request('/api/payments/orders',orderOptions); }
                 catch (error) {

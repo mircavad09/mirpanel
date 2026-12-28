@@ -87,6 +87,20 @@
     }
   }
 
+  function applyContact() {
+    const digits = String(site.whatsappNumber || "").replace(/\D/g, "");
+    if (!digits) return;
+    const href = `https://wa.me/${digits}`;
+    try { PHONE_WA = href; } catch {}
+    document.querySelectorAll('a[href*="wa.me"]').forEach((anchor) => {
+      anchor.href = href;
+    });
+    const display = site.phoneDisplay || digits;
+    document.querySelectorAll("#elaqe strong").forEach((element) => {
+      element.textContent = display;
+    });
+  }
+
   function applyHomepage() {
     const announcement = home.announcement || {};
     const bannerWrap = document.querySelector(".banner-wrap");
@@ -120,7 +134,7 @@
       if (!card) return;
       text(`#${id} h2`, card.title);
       text(`#${id} > p:not(.siteInfoLinkText):not(.info-page-contact)`, card.text);
-      text(`#${id} .siteInfoLinkText, #${id} .siteInfoChatBtn`, card.linkText);
+      text(`#${id} .siteInfoLinkText, #${id} .siteInfoWaBtn`, card.linkText);
     });
 
     const sections = home.sections || {};
@@ -426,7 +440,7 @@
       stokOut: common.outOfStock,
       orderBtn: 'İndi al',
       productAbout: common.productAbout,
-      sendWa: common.sendOrder,
+      sendWa: common.sendWhatsapp,
       reqEmail: common.invalidEmail
     };
     if (typeof UI === "object") {
@@ -448,7 +462,7 @@
     }
     if (footerLines[1]) {
       footerLines[1].removeAttribute("data-i18n");
-      footerLines[1].textContent = "Canlı dəstək: hər gün 10:00–00:00";
+      footerLines[1].textContent = `WhatsApp: ${site.phoneDisplay || footer.phone || site.whatsappNumber || footer.whatsapp || ""}`;
     }
     const footerElement = document.querySelector(".footer .wrap");
     const hasUnifiedLinks = Array.isArray(source.navigation) && source.navigation.some((item) => item.showFooter !== undefined);
@@ -503,7 +517,7 @@
   function applyContent(){
     if(typeof CMS_CONTENT!=='object'||!CMS_CONTENT)return;
     source=CMS_CONTENT;site=source.site||{};home=source.homepage||{};common=source.commonTexts||{};
-    applyBrand();applyHomepage();applyNavigation();applySecondaryProductBanner();applySupportCard();applyCommonTexts();applyFooter();applySeo();
+    applyBrand();applyContact();applyHomepage();applyNavigation();applySecondaryProductBanner();applySupportCard();applyCommonTexts();applyFooter();applySeo();
   }
   applyContent();window.addEventListener('mirpanel:catalog-runtime-ready',()=>{applyContent();applyBanners();});
 

@@ -4,8 +4,8 @@
       enabled: true,
       slug: "haqqimizda",
       title: "Haqqımızda",
-      subtitle: "",
-      body: "MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır.",
+      subtitle: "Mirpanel haqqında qısa məlumat",
+      body: "Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir. Məhsullar WhatsApp üzərindən rahat sifariş olunur və dəstək komandası müştərilərə kömək edir.",
       blocks: [],
       seoTitle: "Haqqımızda | Mirpanel",
       seoDescription: "Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir.",
@@ -16,8 +16,13 @@
       slug: "sertler",
       title: "Şərtlər",
       subtitle: "Sifariş və istifadə şərtləri",
-      body: "",
-      items: [],
+      body: "Sifarişdən əvvəl məhsul məlumatlarını diqqətlə oxuyun.",
+      items: [
+        "Sifarişdən əvvəl məhsul məlumatlarını diqqətlə oxuyun.",
+        "Rəqəmsal məhsullarda aktivləşdirmə qaydası məhsula görə dəyişə bilər.",
+        "Yanlış daxil edilən məlumatlara görə gecikmə yarana bilər.",
+        "Dəstək WhatsApp üzərindən göstərilir."
+      ],
       seoTitle: "Şərtlər | Mirpanel",
       seoDescription: "Mirpanel sifariş və istifadə şərtləri.",
       order: 2
@@ -27,11 +32,12 @@
       slug: "elaqe",
       title: "Əlaqə",
       subtitle: "Mirpanel dəstək komandası ilə əlaqə",
-      buttonText: "Canlı dəstəyə yaz",
-      body: "Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir.",
-      workHours: "",
+      whatsappNumber: "051 524 35 45",
+      buttonText: "WhatsApp ilə əlaqə",
+      body: "Sualınız varsa WhatsApp üzərindən bizimlə əlaqə saxlaya bilərsiniz.",
+      workHours: "Dəstək WhatsApp üzərindən göstərilir.",
       seoTitle: "Əlaqə | Mirpanel",
-      seoDescription: "MirPanel canlı dəstək: hər gün 10:00–00:00.",
+      seoDescription: "Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın.",
       order: 3
     }
   };
@@ -95,7 +101,8 @@
     if (key === "haqqimizda") page.blocks = lines(item.blocks);
     if (key === "sertler") page.items = lines(item.items ?? fallback.items);
     if (key === "elaqe") {
-      page.buttonText = String(item.buttonText ?? fallback.buttonText);
+      page.whatsappNumber = String(item.whatsappNumber ?? item.whatsapp ?? fallback.whatsappNumber);
+      page.buttonText = String(item.buttonText ?? item.whatsappButtonText ?? fallback.buttonText);
       page.workHours = String(item.workHours ?? fallback.workHours);
     }
     return page;
@@ -111,6 +118,12 @@
 
   function textToHtml(value) {
     return escapeHtml(value).replace(/\n{2,}/g, "</p><p>").replace(/\n/g, "<br>");
+  }
+
+  function whatsappHref(number) {
+    const digits = String(number || "").replace(/\D/g, "");
+    if (!digits) return "https://wa.me/994515243545";
+    return `https://wa.me/${digits.startsWith("0") ? `994${digits.slice(1)}` : digits}`;
   }
 
   function ensurePageView() {
@@ -129,7 +142,7 @@
     const style = document.createElement("style");
     style.id = "site-pages-style";
     style.textContent = `
-      .sitePageView{padding:34px 0 120px;min-height:62vh}.sitePageCard{max-width:920px;margin:0 auto;border:1px solid rgba(255,212,0,.18);border-radius:24px;background:radial-gradient(520px 220px at 100% 0%,rgba(255,212,0,.08),transparent 62%),rgba(10,10,10,.78);box-shadow:0 24px 70px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,255,255,.035);padding:30px}.sitePageBack{display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px;padding:10px 14px;border:1px solid rgba(255,212,0,.3);border-radius:14px;background:rgba(255,255,255,.045);color:#ffd400;font-weight:800}.sitePageEyebrow{color:#ffd400;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}.sitePageCard h1{margin:8px 0 8px;color:#fff;font-size:clamp(30px,4vw,48px);line-height:1.08}.sitePageSubtitle{margin:0 0 22px;color:rgba(255,255,255,.72);font-size:16px}.sitePageBody{color:rgba(255,255,255,.82);font-size:16px;line-height:1.75}.sitePageBody p{margin:0 0 14px}.sitePageList{display:grid;gap:10px;margin:18px 0 0;padding:0;list-style:none}.sitePageList li{border:1px solid rgba(255,212,0,.12);border-radius:14px;background:rgba(255,255,255,.035);padding:13px 14px;color:rgba(255,255,255,.82)}.sitePageChat{display:inline-flex;margin-top:18px;padding:13px 18px;border-radius:16px;background:linear-gradient(135deg,#ffd400,#caa300);color:#070707;font-weight:900;box-shadow:0 14px 30px rgba(255,212,0,.16)}.sitePageContactLine{margin-top:16px;color:rgba(255,255,255,.84)}.sitePageHours{margin-top:10px;color:rgba(255,255,255,.68)}@media(max-width:640px){.sitePageView{padding:18px 0 96px}.sitePageCard{border-radius:18px;padding:20px}.sitePageSubtitle,.sitePageBody{font-size:15px;line-height:1.65}.sitePageList li{font-size:14px;line-height:1.55}}`;
+      .sitePageView{padding:34px 0 120px;min-height:62vh}.sitePageCard{max-width:920px;margin:0 auto;border:1px solid rgba(255,212,0,.18);border-radius:24px;background:radial-gradient(520px 220px at 100% 0%,rgba(255,212,0,.08),transparent 62%),rgba(10,10,10,.78);box-shadow:0 24px 70px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,255,255,.035);padding:30px}.sitePageBack{display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px;padding:10px 14px;border:1px solid rgba(255,212,0,.3);border-radius:14px;background:rgba(255,255,255,.045);color:#ffd400;font-weight:800}.sitePageEyebrow{color:#ffd400;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}.sitePageCard h1{margin:8px 0 8px;color:#fff;font-size:clamp(30px,4vw,48px);line-height:1.08}.sitePageSubtitle{margin:0 0 22px;color:rgba(255,255,255,.72);font-size:16px}.sitePageBody{color:rgba(255,255,255,.82);font-size:16px;line-height:1.75}.sitePageBody p{margin:0 0 14px}.sitePageList{display:grid;gap:10px;margin:18px 0 0;padding:0;list-style:none}.sitePageList li{border:1px solid rgba(255,212,0,.12);border-radius:14px;background:rgba(255,255,255,.035);padding:13px 14px;color:rgba(255,255,255,.82)}.sitePageWa{display:inline-flex;margin-top:18px;padding:13px 18px;border-radius:16px;background:linear-gradient(135deg,#ffd400,#caa300);color:#070707;font-weight:900;box-shadow:0 14px 30px rgba(255,212,0,.16)}.sitePageContactLine{margin-top:16px;color:rgba(255,255,255,.84)}.sitePageHours{margin-top:10px;color:rgba(255,255,255,.68)}@media(max-width:640px){.sitePageView{padding:18px 0 96px}.sitePageCard{border-radius:18px;padding:20px}.sitePageSubtitle,.sitePageBody{font-size:15px;line-height:1.65}.sitePageList li{font-size:14px;line-height:1.55}}`;
     document.head.appendChild(style);
   }
 
@@ -204,7 +217,7 @@
       ? `<ul class="sitePageList">${page.items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
       : "";
     const contact = key === "elaqe"
-      ? `<a class="sitePageChat" href="#chat" data-open-chat>${escapeHtml(page.buttonText)}</a>${page.workHours ? `<p class="sitePageHours">${escapeHtml(page.workHours)}</p>` : ""}`
+      ? `<p class="sitePageContactLine">WhatsApp: <strong>${escapeHtml(page.whatsappNumber)}</strong></p><a class="sitePageWa" href="${whatsappHref(page.whatsappNumber)}" target="_blank" rel="noopener noreferrer">${escapeHtml(page.buttonText)}</a>${page.workHours ? `<p class="sitePageHours">${escapeHtml(page.workHours)}</p>` : ""}`
       : "";
 
     pageView.innerHTML = `<article class="sitePageCard"><a href="/" class="sitePageBack" data-site-home>← Ana səhifəyə qayıt</a><div class="sitePageEyebrow">Mirpanel</div><h1>${escapeHtml(page.title)}</h1>${page.subtitle ? `<p class="sitePageSubtitle">${escapeHtml(page.subtitle)}</p>` : ""}<div class="sitePageBody">${body}${extra}${items}${contact}</div></article>`;

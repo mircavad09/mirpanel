@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {hashPassword,verifyPassword,createStockCrypto,signature,customerDetails,text,quantity,validateTemplate,renderDelivery,fail} from './employee-security.mjs';
+import {hashPassword,verifyPassword,createStockCrypto,signature,customerDetails,text,quantity,validateTemplate,renderDelivery,whatsAppAdapter,fail} from './employee-security.mjs';
 import {planKey} from './payment-profit.mjs';
 import {createManualStock} from './manual-stock.mjs';
 const uuid=v=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v||''))throw fail('Təhlükəsiz əməliyyat açarı tələb olunur.');return v;};
@@ -30,7 +30,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
   const crypt=createStockCrypto(config.encryptionKey),units=rows.map(u=>crypt.decrypt(u.secret_cipher,`${u.id}:${u.product_id}:${u.plan_id}`));
   const body=renderDelivery(plan.message_template,o,units);
   await rpc('employee_order_action_v3',{p_order:o.id,p_action:action,p_role:actor.role,p_actor:actor.ref,p_employee:actor.id,p_key:key,p_details:{messageCipher:crypt.encrypt({message:body},`employee-review:${o.id}`)}});
-  return {message:body,expiresIn:30};}
+  return action==='whatsapp'?whatsAppAdapter(o.customer_phone,body):{message:body,expiresIn:30};}
  async function handle(req,res){const u=new URL(req.url,'http://localhost'),employee=u.pathname.startsWith('/api/employee/'),admin=u.pathname.startsWith('/api/admin/workforce');if(!employee&&!admin)return false;
   try{
    if(u.pathname==='/api/employee/capabilities'&&req.method==='GET'){json(res,200,{enabled:enabled()});return true;}
@@ -92,7 +92,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
    if(suffix==='/stock'&&req.method==='GET'){json(res,200,{counts:await rpc('employee_inventory_counts')});return true;}
    if(suffix==='/dashboard'&&req.method==='GET'){const id=admin?uuid(u.searchParams.get('employeeId')):actor.id;const s=await rpc('employee_reporting_snapshot',{p_employee_id:id});const stock=await catalog();const ready=await rpc('employee_order_list',{p_employee:id,p_tab:'NEW',p_page:0});json(res,200,{...s,alerts:admin?await rpc('employee_stock_alerts'):[],newOrders:s.employeeStartedAt?Number(await rpc('employee_queue_count',{p_employee:id})):0,exhausted:[...new Set(stock.filter(p=>p.active&&p.plans.some(pl=>pl.active&&pl.tracked&&Number(pl.available)===0)).map(p=>p.id))],low:[...new Set(stock.filter(p=>p.active&&p.plans.some(pl=>pl.active&&pl.tracked&&Number(pl.available)>0&&Number(pl.available)<=pl.lowStock)).map(p=>p.id))]});return true;}
    if(suffix==='/payroll'&&req.method==='GET'){const month=u.searchParams.get('month')||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit'}).format(new Date());if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw fail('Ay düzgün deyil.');json(res,200,await rpc('employee_monthly_pay',{p_employee:admin?uuid(u.searchParams.get('employeeId')):actor.id,p_month:month+'-01'}));return true;}
-   const action=suffix.match(/^\/orders\/([0-9a-f-]+)\/(claim|accept|reserve|preview|sent|submit|verify|return|complete|cancel|receipt|fill|review)$/i);
+   const action=suffix.match(/^\/orders\/([0-9a-f-]+)\/(claim|accept|reserve|preview|whatsapp|sent|submit|verify|return|complete|cancel|receipt|fill|review)$/i);
    if(action){const id=uuid(action[1]),op=action[2];
     if(!admin&&['claim','complete','return','cancel','fill','review'].includes(op))throw fail('Əməliyyata icazə yoxdur.',403);
     const o=await ownOrder(actor,id);
@@ -104,7 +104,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
     }
     if(op==='receipt'&&req.method==='GET'){if(o.receipt_deleted_at)throw fail('Çek saxlanma müddəti bitib.',410);const {data,error}=await client.storage.from(o.receipt_bucket).createSignedUrl(o.receipt_path,60);if(error)throw fail('Çek yüklənmədi.',503);await audit(actor.role,actor.ref,'receipt.viewed',id);json(res,200,{url:data.signedUrl,mime:o.receipt_mime});return true;}
     if(req.method!=='POST')throw fail('Əməliyyata icazə yoxdur.',403);
-    if((admin&&!['claim','return','complete','cancel','fill'].includes(op))||(!admin&&!['accept','verify','reserve','preview','sent','submit'].includes(op)))throw fail('Əməliyyata icazə yoxdur.',403);
+    if((admin&&!['claim','return','complete','cancel','fill'].includes(op))||(!admin&&!['accept','verify','reserve','preview','whatsapp','sent','submit'].includes(op)))throw fail('Əməliyyata icazə yoxdur.',403);
     const b=await readBody(req,10000),key=uuid(req.headers['x-idempotency-key']);
     if(op==='fill'){
      const starts=await result(client.from('employee_accounts').select('employee_started_at').not('employee_started_at','is',null).order('employee_started_at').limit(1));
@@ -113,7 +113,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
      if(b.confirmPlan!==true||o.quantity!=null&&o.quantity!==d.quantity||o.canonical_plan_id&&o.canonical_plan_id!==pid)throw fail('Canonical plan və real miqdar şəxsən təsdiqlənməlidir.',409);
      json(res,200,await rpc('employee_fill_legacy',{p_order:id,p_plan:pid,p_customer:d,p_actor:actor.ref}));return true;
     }
-    if(op==='preview'){json(res,200,await message(actor,id,key,op));return true;}
+    if(['preview','whatsapp'].includes(op)){json(res,200,await message(actor,id,key,op));return true;}
     const details={};if(op==='return'){details.reason=text(b.reason,1000);if(details.reason.length<3)throw fail('Geri qaytarma səbəbini yazın.');}
     if(op==='submit'){if(b.delivered!==true)throw fail('Məhsulu müştəriyə təqdim etdiyinizi təsdiqləyin.');details.note=text(b.note,1000);details.delivered=true;}
     if(op==='verify'){if(b.decision!=='verified')throw fail('Çeki yoxladığınızı təsdiqləyin.');details.decision='verified';details.note=text(b.note,1000);}

@@ -1,7 +1,7 @@
 /* Account forms only. No rules apply to group/profile/checkout. */
 body.community-page.auth-screen{background:#080909}
 .auth-screen .community-header,.auth-screen .community-demo{display:none}
-.auth-screen #supportWidget,.auth-screen .browser-bottom-nav,.auth-screen .community-bottom-nav{display:none!important;pointer-events:none!important}
+.auth-screen #supportWidget,.auth-screen .browser-bottom-nav,.auth-screen .community-bottom-nav,.auth-screen .waFab{display:none!important;pointer-events:none!important}
 html body.auth-screen.has-bottom-nav nav.browser-bottom-nav{display:none!important}
 html body.auth-screen,html body.auth-screen.has-bottom-nav{padding-bottom:env(safe-area-inset-bottom,0px)!important}
 .auth-screen .community-shell{width:min(430px,calc(100% - 24px));margin:18px auto 28px;min-width:0}

@@ -73,7 +73,7 @@ try{
  assert.deepEqual([...new Set(sent.map(m=>m.subject))],['Netflix otağınızın vaxtı azalır ⏳','Netflix otağınızın zəmanət müddəti bitdi','Netflix otağınızın vaxtı bitdi']);
  assert.match(sent[0].textBody,new RegExp('Hesabın bitmə tarixi: '+dmy(day(21)).replaceAll('.','\\.')));
  assert.match(sent[0].htmlBody,/#ffd400/);assert.match(sent[0].textBody,/https:\/\/mirpanel\.com\/mehsul\/netflix-sexsi/);
- assert.match(sent[2].textBody,/27 günlük zəmanət/);assert.match(sent[4].textBody,/MirPanel · Canlı dəstək: https:\/\/mirpanel\.com\/elaqe/);
+ assert.match(sent[2].textBody,/27 günlük zəmanət/);assert.match(sent[4].textBody,/MirPanel · WhatsApp: 051 524 35 45/);
  assert.equal((await pool.query('select count(*)::int n from mirpanel_community.netflix_reminder_log where sent_at is not null')).rows[0].n,6);
  // A failed send is released and retried next run.
  assert.equal(netflixReminderMail('after','x@example.test',day(1)).subject,'Netflix otağınızın vaxtı bitdi');

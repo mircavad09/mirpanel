@@ -31,7 +31,7 @@
     const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/mobile-profile.css?v=2';sheet.media='(max-width: 767px)';sheet.dataset.mobileProfileStyle='';sheet.dataset.shellPersistent='';document.head.append(sheet);
   }
   if(!document.querySelector('script[data-customer-footer-loader]')){
-    const footer=document.createElement('script');footer.src='/customer-footer.js?v=sr1-1';footer.dataset.customerFooterLoader='true';document.head.append(footer);
+    const footer=document.createElement('script');footer.src='/customer-footer.js?v=phone-20261203';footer.dataset.customerFooterLoader='true';document.head.append(footer);
   }
   // Only a successful email registration/recovery leaves this tab-local marker.
   try {
@@ -54,19 +54,7 @@
   } catch {}
   if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=v3a-efab4782db7cb3fd';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
   if(!document.querySelector('script[data-decorations-loader]')){const s=document.createElement('script');s.src='/decorative-backgrounds.js?v=plain-header-20261103';s.dataset.decorationsLoader='true';document.head.append(s);}
-  // Every "#chat" link on the site opens the existing live support window. A press before the
-  // widget has loaded is remembered; "#chat" in the address works even before this file runs.
-  if(!window.MirpanelChat){
-    const chat=window.MirpanelChat={wanted:false,open(){const toggle=document.getElementById('aiSupportToggle');if(!toggle)chat.wanted=true;else if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}};
-    const fromAddress=()=>{if(location.hash!=='#chat')return;const clean=location.pathname+location.search;if(window.MirpanelNavigation)window.MirpanelNavigation.replaceURL(clean);else history.replaceState(history.state,'',clean);chat.open();};
-    window.addEventListener('click',event=>{
-      if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-      const link=event.target.closest?.('a[href$="#chat"]');if(!link||link.origin!==location.origin)return;
-      event.preventDefault();chat.open();
-    },true);
-    window.addEventListener('hashchange',fromAddress);window.addEventListener('mirpanel:route-ready',fromAddress);fromAddress();
-  }
-  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=sr1-1';script.dataset.supportLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=as-2';script.dataset.supportLoader='true';document.head.append(script);}
   if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=v3a-efab4782db7cb3fd';script.dataset.browserNavLoader='true';document.head.append(script);}
 
   function normalize(value) {

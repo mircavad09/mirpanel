@@ -20,7 +20,7 @@ const DEFAULT_PAGES = {
     title: "Əlaqə",
     subtitle: "Mirpanel dəstək komandası ilə əlaqə",
     seoTitle: "Əlaqə | Mirpanel",
-    seoDescription: "MirPanel canlı dəstək: hər gün 10:00–00:00."
+    seoDescription: "Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın."
   }
 };
 
