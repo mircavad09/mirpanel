@@ -41,6 +41,8 @@ export function customerCopy(value){
  // A replacement that starts a sentence keeps its capital letter.
  return text.replace(/(^|[.!?>\n]\s*|^[\s•\-–*]+)(canlı dəst|telefon |saytdakı )/gmu,(_,before,word)=>before+word[0].toLocaleUpperCase('az')+word.slice(1));
 }
+// A stored banner with such a link advertises the retired messenger: only the owner still sees it.
+export const retiredLink=url=>/^https:\/\/(?:wa\.me|(?:[a-z]+\.)?whatsapp\.com)(?:[/?#]|$)/i.test(String(url||''));
 // Internal names stay for old orders and saved data; they are never shown.
 const INTERNAL=new Set(['id','key','type','flow','orderFlow','category','seoSlug','slug','image','desktopImage','mobileImage','path','ogImage','logo','stockSignature','stockContract','stockIdentityId','pricingId']);
 export function customerCopyDeep(value,key=''){

@@ -6,7 +6,7 @@ import {retryRead,errorShape} from './shop-read-retry.mjs';
 export async function handleShop({req,res,url,shop,browserOrders,security,readBody,readRawBody,validateFile,store,config,json,rate,withBackground}){
  const path=url.pathname.slice('/api/payments/shop'.length),post=req.method==='POST';
  // Links saved from old orders keep working: they lead to the customer's own orders (AGENTS 134).
- if(!post&&path==='/whatsapp'){res.writeHead(302,{Location:'https://mirpanel.com/profil?tab=sifarislerim','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});res.end();return;}
+ if(!post&&path==='/whatsapp'){res.writeHead(302,{Location:'https://mirpanel.com/profil?tab=sifarislerim','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});res.end();return true;}
  const recoveringDraft=path==='/draft'&&url.searchParams.get('recoverable')==='1';
  const previousOwner=recoveringDraft?browserOrders.read(req):null;
  const owner=previousOwner||browserOrders.ensure(req,res);

@@ -2042,6 +2042,8 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
   } catch (error) {
     if(adminSessionUnavailable(request,response,error))return;
     console.error(error);
+    // An answer that has already started is only closed: a second one would stop the process.
+    if(response.headersSent)return response.end();
     return json(response, error.status || 500, {
       error: error.message || "Server xətası.",
       ...(error.code==='PRODUCT_URL_INVALID'?{code:error.code,field:error.field,productId:error.productId}:{}),

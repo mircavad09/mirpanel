@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {publicReadCache} from './public-read-cache.mjs';
 import {bannerProducts,resolveBannerTarget} from './banner-target.mjs';
+import {retiredLink} from './customer-copy.mjs';
 import { detectStoryMedia } from './stories-repository.mjs';
 export const BANNER_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -149,7 +150,7 @@ export function createHomepageBannersRepository(client, {bucket, loadCatalog, no
     const data = (await rows()).filter(row=>admin || row.active);
     const products=await catalogProducts(admin);
     const banners=await Promise.all(data.map(row=>present(row,products)));
-    return {managed:true,banners:admin?banners:banners.filter(b=>b.linkType!=='product'||b.url),...(admin?{products}:{}),maxBytes:BANNER_IMAGE_MAX_BYTES};
+    return {managed:true,banners:admin?banners:banners.filter(b=>(b.linkType!=='product'||b.url)&&!retiredLink(b.url)),...(admin?{products}:{}),maxBytes:BANNER_IMAGE_MAX_BYTES};
   }
   async function cleanup(path) {
     if(!path?.startsWith('homepage-banners/')) return;
