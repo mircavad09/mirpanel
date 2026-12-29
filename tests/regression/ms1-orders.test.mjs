@@ -51,7 +51,8 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
  try{
   await sizes('counts come only from the server and stay the same in every section',async p=>{
    const numbers=()=>p.page.evaluate(()=>['paymentPendingTabCount','paymentDeliveryCount','paymentWaitingCount','paymentTodayCount','paymentAllCount','paymentCancelledCount','paymentExpiringCount'].map(id=>document.getElementById(id).textContent.replace(/\D/g,'')));
-   await p.card(data.delivery[0]).waitFor();const first=await numbers();
+   // The counts have their own request and may come after the list; until then a dash stands there.
+   await p.card(data.delivery[0]).waitFor();await p.page.waitForFunction(()=>/\d/.test(document.getElementById('paymentPendingTabCount').textContent));const first=await numbers();
    assert.deepEqual(first,['29','29','12','37','5572','417','86']);
    for(const tab of TABS){await p.tab(tab);await p.page.locator(`[data-payment-order-tab="${tab}"][aria-selected=true]`).waitFor();
     await p.page.locator('.moCard:visible').first().waitFor();assert.deepEqual(await numbers(),first,tab);await p.noOverflow(tab);
@@ -104,7 +105,7 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
    const p=await panel(1280,'owner',{hook:async u=>{const from=u.searchParams.get('dateFrom')||'';
     if(slow&&from.startsWith('2026-11')){slow++;await gate;}
     if(fail&&u.searchParams.get('reportOnly')==='true')return {status:503};}});
-   await p.tab('all');await p.page.locator('[data-report-month="2026-12-01"][aria-pressed=true]').waitFor();await p.card(data.all[4]).waitFor();
+   await p.tab('all');await p.page.locator('[data-report-month="2026-12-01"][aria-pressed=true]').waitFor();await p.card(data.all[4]).waitFor();await p.page.locator('[data-report-toggle]').first().waitFor();
    const sales=()=>p.text(p.page.locator('#paymentCurrentMonthReport'));const december=await sales();
    assert.equal(await p.page.locator('#paymentMonthlyArchiveMonth').count(),0);
    await p.tap('[data-report-month="2026-11-01"]');await p.card(data.november[0]).waitFor();
