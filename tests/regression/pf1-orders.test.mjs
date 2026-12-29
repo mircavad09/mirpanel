@@ -36,7 +36,7 @@ test('the order page: numbers, open card, order states, search and links',{timeo
   await open(o.plain.code);t=await text(o.plain.code);assert(!t.includes('qənaət')&&!t.includes('Endirim '),'no invented old price');
   await open(o.room.code);await card(o.room.code).getByText('0417').first().waitFor();t=await text(o.room.code);for(const part of ['Otaq adı','SINAQ 7','Otaq kodu','0417'])assert(t.includes(part),part);
   await open(o.code.code);await card(o.code.code).getByText('ABCD-EFGH-1234').first().waitFor();t=await text(o.code.code);assert(t.includes('Alınmış kodlar'));
-  await open(o.several.code);await card(o.several.code).getByText('uc@example.com').waitFor();t=await text(o.several.code);for(const part of ['Birinci məhsul','İkinci məhsul','iki@example.com','uc@example.com'])assert(t.includes(part),part);
+  await open(o.several.code);for(const login of ['iki@example.com','uc@example.com'])await card(o.several.code).getByText(login).waitFor();t=await text(o.several.code);for(const part of ['Birinci məhsul','İkinci məhsul','iki@example.com','uc@example.com'])assert(t.includes(part),part);
   await open(o.partial.code);t=await text(o.partial.code);assert(t.includes('Qismən təhvil verildi · 1/2'));
   await open(o.waiting.code);t=await text(o.waiting.code);assert(t.includes('Hazırlanır'));
   await page.getByRole('button',{name:'Daha çox göstər'}).click();await card(o.refused.code).waitFor({timeout:3000}).catch(()=>{});
