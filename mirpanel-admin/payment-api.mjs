@@ -971,6 +971,8 @@ export function createPaymentSystem(options) {
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
       if(query.reportOnly==='true'){
+        // Time and size only: no order, customer or amount.
+        console.info('ORDER_REPORT_TIME',JSON.stringify({ms:Math.round(performance.now()-started),reportMs:Math.round(listingMs),orders:orders.reportScope?.listedCount??null}));
         // The product table shows the picture the catalogue has now.
         const pictures=orders.statistics?.products?.length?new Map(((await catalogRequest)?.products||[]).map(p=>[p.id,safeOrderImage(p.image)])):null;
         if(pictures)orders.statistics.products=orders.statistics.products.map(row=>({...row,image:pictures.get(row.productId)||null}));
