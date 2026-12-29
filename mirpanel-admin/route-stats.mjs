@@ -37,7 +37,7 @@ export function routeTemplate(path){
  if(parts[0]!=='api'&&parts[0]!=='internal')return '(page)';
  return '/'+parts.slice(0,7).map(part=>WORDS.has(part)?part:':x').join('/');
 }
-let routes=new Map();
+let routes=new Map(),failed=new Map();
 function entry(name){
  let row=routes.get(name);
  if(!row){if(routes.size>=LIMIT)name='(other)';row=routes.get(name);if(!row)routes.set(name,row={count:0,waited:0,longest:0,busy:0});}
@@ -45,10 +45,14 @@ function entry(name){
 }
 export const countRoute=name=>{entry(name).count++;};
 export function countWait(name,ms,busy=false){const row=entry(name);row.waited+=ms;row.longest=Math.max(row.longest,ms);if(busy)row.busy++;}
+// Answers of 500 and above, by address template and status: a failing request must name its address.
+export function countFailure(path,status){
+ const key=routeTemplate(path)+' '+Number(status);if(failed.has(key)||failed.size<LIMIT)failed.set(key,(failed.get(key)||0)+1);
+}
 // Reading the summary starts the next minute.
 export function routeSummary(){
- const rows=[...routes];routes=new Map();
+ const rows=[...routes],failures=[...failed].sort((a,b)=>b[1]-a[1]).slice(0,TOP);routes=new Map();failed=new Map();
  const waited=rows.filter(([,r])=>r.longest>=50||r.busy).sort((a,b)=>b[1].waited-a[1].waited).slice(0,TOP);
  return {most:rows.filter(([,r])=>r.count).sort((a,b)=>b[1].count-a[1].count).slice(0,TOP).map(([name,r])=>[name,r.count]),
-  waited:waited.map(([name,r])=>[name,Math.round(r.waited),Math.round(r.longest),r.busy])};
+  waited:waited.map(([name,r])=>[name,Math.round(r.waited),Math.round(r.longest),r.busy]),...(failures.length?{failed:failures}:{})};
 }

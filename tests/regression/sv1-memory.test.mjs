@@ -72,7 +72,7 @@ test('the start command leaves room for helper processes',()=>{
 });
 
 test('address templates keep only the server\'s own words',async()=>{
- const {routeTemplate,countRoute,countWait,routeSummary}=await import('../../mirpanel-admin/route-stats.mjs');
+ const {routeTemplate,countRoute,countWait,countFailure,routeSummary}=await import('../../mirpanel-admin/route-stats.mjs');
  for(const [path,expected] of [
   ['/api/payments/my-orders/0b1c2d3e-1111-4222-8333-444455556666/codes?key=gizli','/api/payments/my-orders/:x/codes'],
   ['/api/team/orders/MP-123ABC/numune@example.com','/api/team/orders/:x/:x'],
@@ -82,5 +82,8 @@ test('address templates keep only the server\'s own words',async()=>{
  const s=routeSummary();
  assert.ok(s.most.length<=12&&JSON.stringify(s).length<2000);
  assert.deepEqual(s.waited,[['/slow',5900,5000,1]]);
+ assert.deepEqual(routeSummary(),{most:[],waited:[]});
+ countFailure('/api/payments/my-orders/0b1c2d3e-1111-4222-8333-444455556666?key=gizli',503);countFailure('/api/payments/my-orders/numune@example.com',503);countFailure('/api/stories',500);
+ assert.deepEqual(routeSummary().failed,[['/api/payments/my-orders/:x 503',2],['/api/stories 500',1]]);
  assert.deepEqual(routeSummary(),{most:[],waited:[]});
 });
