@@ -59,26 +59,26 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const mixedSpotify=o=>spotifyOwnOrder(o)&&deliveryLines(o).length>1;
  // The summary pass needs line metadata, never saved credentials or raw callbacks.
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,${optionalText('payment_source')} payment_source,
-  jsonb_build_object('cartVersion',z.snapshot->'cartVersion','lineId',z.snapshot->'lineId',
-   'signature',z.snapshot->'signature','planSignature',z.snapshot->'planSignature','stockSignature',z.snapshot->'stockSignature',
-   'tokenPurchaseCount',z.snapshot->'tokenPurchaseCount','quantity',z.snapshot->'quantity',
-   'image',z.snapshot->'image','productName',z.snapshot->'productName','planName',z.snapshot->'planName','deliveryType',z.snapshot->'deliveryType',
-   'scheduledRenewalDueAt',z.snapshot->'scheduledRenewalDueAt','scheduledRenewalQueueState',z.snapshot->'scheduledRenewalQueueState','recoveredRenewal',z.snapshot->'recoveredRenewal',
-   'epointPayment',jsonb_build_object('state',z.snapshot#>'{epointPayment,state}','hold',z.snapshot#>'{epointPayment,hold}','confirmedAt',z.snapshot#>'{epointPayment,confirmedAt}',
-    'providerStatus',z.snapshot#>'{epointPayment,providerStatus}','providerCode',z.snapshot#>'{epointPayment,providerCode}','cancellationInfo',z.snapshot#>'{epointPayment,cancellationInfo}','cancelled',z.snapshot#>'{epointPayment,cancelled}','attemptAbandoned',z.snapshot#>'{epointPayment,attemptAbandoned}'),
+  jsonb_build_object('cartVersion',z.checkout_snapshot->'cartVersion','lineId',z.checkout_snapshot->'lineId',
+   'signature',z.checkout_snapshot->'signature','planSignature',z.checkout_snapshot->'planSignature','stockSignature',z.checkout_snapshot->'stockSignature',
+   'tokenPurchaseCount',z.checkout_snapshot->'tokenPurchaseCount','quantity',z.checkout_snapshot->'quantity',
+   'image',z.checkout_snapshot->'image','productName',z.checkout_snapshot->'productName','planName',z.checkout_snapshot->'planName','deliveryType',z.checkout_snapshot->'deliveryType',
+   'scheduledRenewalDueAt',z.checkout_snapshot->'scheduledRenewalDueAt','scheduledRenewalQueueState',z.checkout_snapshot->'scheduledRenewalQueueState','recoveredRenewal',z.checkout_snapshot->'recoveredRenewal',
+   'epointPayment',jsonb_build_object('state',z.checkout_snapshot#>'{epointPayment,state}','hold',z.checkout_snapshot#>'{epointPayment,hold}','confirmedAt',z.checkout_snapshot#>'{epointPayment,confirmedAt}',
+    'providerStatus',z.checkout_snapshot#>'{epointPayment,providerStatus}','providerCode',z.checkout_snapshot#>'{epointPayment,providerCode}','cancellationInfo',z.checkout_snapshot#>'{epointPayment,cancellationInfo}','cancelled',z.checkout_snapshot#>'{epointPayment,cancelled}','attemptAbandoned',z.checkout_snapshot#>'{epointPayment,attemptAbandoned}'),
    'items',(select jsonb_agg((select jsonb_object_agg(k,x->k) from unnest(array['signature','planSignature','stockSignature','productId','productName','title','image','planName','quantity','lineId','deliveryType','renewalKind','renewalOrderCode','renewalDueAt','renewalTimeSource','renewalExpiresOn','renewalBaseExpiresOn','renewalScheduleId','renewalSourceId','previousSubscriptionId','previousOrderCode','netflixPurchase','renewalTimingVersion']) k where x ? k) order by n)
-    from jsonb_array_elements(case when jsonb_typeof(z.snapshot->'items')='array' then z.snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n))) checkout_snapshot,
+    from jsonb_array_elements(case when jsonb_typeof(z.checkout_snapshot->'items')='array' then z.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n))) checkout_snapshot,
   ${relations.fields.includes('fulfillment_cancellation')?'o.fulfillment_cancellation':'null::jsonb'} fulfillment_cancellation,${optionalText('fulfillment_hold')} fulfillment_hold,${optionalText('rejected_at')} rejected_at,${optionalText('rejection_reason')} rejection_reason,
   ${relations.numbers?'n.member_number::text':'null'} customer_number,
   ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info,
   ${relations.info?`(select max(i.updated_at) from ${S}order_info_requests i where i.order_id=o.id and i.status='customer_updated' and i.reason='password')`:'null'} password_updated_at
   from public.payment_orders o
   -- One unpacked copy per order: every reading of the stored column would unpack the whole document again.
-  cross join lateral(select o.checkout_snapshot||'{}'::jsonb snapshot offset 0) z
+  cross join lateral(select o.checkout_snapshot||'{}'::jsonb checkout_snapshot offset 0) z
   left join ${S}community_order_owners link on link.order_id=o.id
   ${relations.numbers?`left join ${S}community_member_numbers n on n.user_id=link.user_id`:''}
-  where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(z.snapshot->'items')='array'
-    then z.snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
+  where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(z.checkout_snapshot->'items')='array'
+    then z.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
   and (o.status is distinct from 'completed' ${relations.fields.includes('fulfillment_cancellation')?'or o.fulfillment_cancellation is not null':''}
    or o.id::text in (select a.target from ${S}team_audit_log a where a.actor_id=$2::uuid and a.action in ('order.delivery','order.problem'))
    ${relations.deliveries?`or o.id in (select d.order_id from ${S}customer_order_deliveries d where d.actor in ('seller:'||$2::uuid::text,'team-seller:'||$2::uuid::text))`:''})

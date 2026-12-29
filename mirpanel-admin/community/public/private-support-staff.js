@@ -362,7 +362,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   }finally{openingReport=false;}
  }
  // marks: which conversations changed; null means unknown, and then the open one is always read.
- let reloadQueued=false,queuedMarks=new Set(),rereadThread='';
+ let reloadQueued=false,queuedMarks=new Set(),rereadThread='';const loadWaiters=[];
  async function load(marks=null,after=null){
   if(!alive)return;
   if(loading){reloadQueued=true;queuedMarks=marks&&queuedMarks?new Set([...queuedMarks,...marks]):null;return;}
@@ -381,7 +381,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(changed&&(opening||threadRead))rereadThread=selected;
    else if(changed)void open(selected,false).catch(say);
    return d;
-  }finally{loading=false;if(reloadQueued&&alive){const next=queuedMarks;reloadQueued=false;queuedMarks=new Set();queueMicrotask(()=>void load(next).catch(say));}}
+  }finally{loading=false;for(const done of loadWaiters.splice(0))done();if(reloadQueued&&alive){const next=queuedMarks;reloadQueued=false;queuedMarks=new Set();queueMicrotask(()=>void load(next).catch(say));}}
  }
  async function open(id,reset=true){
   if(reset){
@@ -677,7 +677,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const lost=e=>{say(e,'Bağlantı: ');if([401,403].includes(e.status)){returnToQueue();messages.clear();recentThreads.clear();queue.replaceChildren();}};
  const resume=event=>{if(showing())void load(event?.type==='mirpanel:support-update'?event.detail:null).catch(lost);};
  // On a live event the visible desk reads its list and the notifications together; null: read them separately.
- const readNotices=async(after,marks)=>{if(!showing()||loading)return null;try{return await load(marks,after)||null;}catch(e){lost(e);return null;}};
+ // A refused read is the poll's own error: it must not close a window with unsaved text (HM-1).
+ const readNotices=async(after,marks)=>{if(!showing())return null;
+  // A list read under way is waited for; a second, separate read of the notifications would double the requests.
+  if(loading)await new Promise(done=>loadWaiters.push(done));
+  if(!showing()||loading)return null;return await load(marks,after)||null;};
  deskNotices=readNotices;
  const draftKey='mirpanel.support.staff-update:'+location.pathname;
  const updated=supportUpdateBanner(layout,{hasPending:()=>outbox.items.size||[...extraStates.values()].some(state=>state.file||state.preparing),saveDraft:()=>{
