@@ -306,7 +306,7 @@ html body:has(>.site-header){margin:0}
  html body .desktop-sales-layout.site-header .account-header-controls>.desktop-balance{order:0;display:flex;align-items:center;gap:7px;padding:0 11px;font:700 13px/1 system-ui,sans-serif;white-space:nowrap}
  html body .desktop-sales-layout.site-header .desktop-balance>svg:not(.desktop-add-icon){order:0;display:block;width:18px;height:18px;padding:0;background:none;border-radius:0;color:#ffd21f;stroke:#ffd21f}
  html body .desktop-sales-layout.site-header .desktop-balance>span{order:1}
- html body .desktop-sales-layout.site-header .desktop-balance>.desktop-add-icon{order:2;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#ffd21f;color:#171717;font:600 18px/1 system-ui,sans-serif}
+ html body .desktop-sales-layout.site-header .desktop-balance>.desktop-add-icon{order:2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#ffd200;color:#171717;font:600 18px/1 system-ui,sans-serif}
  html body .desktop-sales-layout.site-header #cartHeaderLink{order:1;position:relative;display:grid;place-items:center;width:42px;min-width:42px;padding:0;gap:0;color:#e6e8ec}
  html body .desktop-sales-layout.site-header #cartHeaderLink svg{width:20px;height:20px;stroke:currentColor}
  html body .desktop-sales-layout.site-header .account-bell{order:2;position:relative;display:grid;place-items:center;width:42px;min-width:42px;padding:0;color:#e6e8ec}

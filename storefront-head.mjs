@@ -6,7 +6,7 @@ const placeholder='<div class="account-header-controls account-guest-controls" d
 const walletPlaceholder='<a class="account-mobile-balance" href="/balans" aria-label="Balans yoxlanılır" aria-busy="true"><span class="account-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4z M4 6V3h13 M15 11h5v5h-5z"/></svg></span><span class="account-mobile-balance-copy"><small>Balans</small><strong>—</strong></span></a>';
 
 // The page itself never grows on a phone: not from a tap in a field, a double tap or two fingers.
-const steady='<style data-steady-page data-shell-persistent>html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}@media(max-width:900px),(pointer:coarse){html body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea){font-size:16px!important}}</style>';
+const steady='<style data-steady-page data-shell-persistent>html,html body{touch-action:pan-x pan-y!important}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}@media(max-width:900px),(pointer:coarse){html body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea){font-size:16px!important}}</style>';
 const viewport='<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">';
 const brandFont='<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&display=swap" data-shell-persistent>';
 export const steadyPage=html=>/data-steady-page/.test(html)?html:/<meta\b[^>]*\bname=["']viewport["'][^>]*>/i.test(html)?html.replace(/<meta\b[^>]*\bname=["']viewport["'][^>]*>/i,viewport+steady):html;
