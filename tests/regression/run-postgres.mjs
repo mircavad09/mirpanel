@@ -146,6 +146,7 @@ const checks=[
  ['--test','tests/regression/ds1-profile.test.mjs'],
  ['--test','tests/regression/ds1-live.test.mjs'],
  ['--test','tests/regression/ds1-typing.test.mjs'],
+ ['--test','tests/regression/ds1-modules.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],
  ['--test','tests/regression/payment-return-ui.test.mjs'],
  ['--test','tests/regression/apple-pay-dead-button.test.mjs'],
