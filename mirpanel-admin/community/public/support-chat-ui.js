@@ -1,11 +1,11 @@
 import {mountSupportLinkPicker,appendSupportLinks} from './support-link-picker.js?v=support-y-3';
 import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
-import {problemMessage} from './support-problem-ui.js?v=ps-1';
-import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
+import {problemMessage} from './support-problem-ui.js?v=ds-1';
+import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=ds-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=sx-1';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=ds-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
 if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=hm-1';
 else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=hm-1';v3.dataset.supportChatV3='';document.head.append(v3);}
@@ -324,7 +324,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  }
  const problem=problemMessage(m,{openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
- const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
+ const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
  const stamp=meta;
  if(m.edited_at&&!m.deleted_at)(stamp||bubble).append(el('span',' '+tr('chat.edited','düzənləndi'),'sc-edited'));
  if(m.reactions?.length&&!m.deleted_at)reactionBadge(row,bubble,m,menu);

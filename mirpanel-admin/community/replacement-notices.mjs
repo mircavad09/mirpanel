@@ -1,3 +1,4 @@
+import {readChatNotices} from './chat-notices.mjs';
 const T='mirpanel_community.staff_replacements';
 async function installed(pool){return !!(await pool.query('select to_regclass($1) present',[T])).rows[0].present;}
 export async function replacementNotices(pool,user){
@@ -11,7 +12,8 @@ export async function markReplacementNotice(pool,user,id){
  if(typeof id==='string'&&id.startsWith('replacement:assigned:')){
   if(!/^replacement:assigned:[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id))throw Object.assign(Error('Bildiriş tapılmadı.'),{status:404});
   const r=await pool.query('update mirpanel_community.assigned_stock_notices set read_at=coalesce(read_at,clock_timestamp()) where event_id=$1 and user_id=$2 returning event_id',[id.slice(21),user]);
-  if(!r.rowCount)throw Object.assign(Error('Bildiriş tapılmadı.'),{status:404});return {ok:true};
+  if(!r.rowCount)throw Object.assign(Error('Bildiriş tapılmadı.'),{status:404});
+  await readChatNotices(pool,user,['notice:'+id.slice(21)]);return {ok:true};
  }
  if(!/^replacement:[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id||'')||!await installed(pool))throw Object.assign(Error('Bildiriş tapılmadı.'),{status:404});
  const r=await pool.query(`update ${T} set notice_read_at=coalesce(notice_read_at,clock_timestamp()) where id=$1 and user_id=$2 and state='completed' returning id`,[id.slice(12),user]);

@@ -1,14 +1,14 @@
-import {openProblemForm} from './support-problem-ui.js?v=ps-1';
-import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sx-1';
-import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
+import {openProblemForm} from './support-problem-ui.js?v=ds-1';
+import {supportLiveFeed} from './support-live-client.js?v=ds-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ds-1';
+import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ds-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=pf-1';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sx-1';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ds-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=sx-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=ds-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -86,7 +86,7 @@ export function mountPrivateSupport(host){
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=sx-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=ds-1';document.head.append(cardStyles);
  let orderCards=[],motionAccount=null,motionThread=null,orderMotion=createNoticeMotion(),balanceMotion=createNoticeMotion(),firstOrderFeed=true;
  let noticeWave=createNoticeWave();
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
@@ -240,7 +240,7 @@ export function mountPrivateSupport(host){
    if(seq>BigInt(data.thread.customerReadSeq||0))data.thread.customerReadSeq=String(seq);
    for(const m of messages.values())if(m.sender!=='customer'&&BigInt(m.seq)<=seq)m.read=true;
    data.unread=d.unread??data.unread;render();
-  }).concat(cards.length?[Promise.all(Array.from({length:Math.ceil(cards.length/100)},(_,i)=>readChatBell(cards.slice(i*100,(i+1)*100)))).then(ok=>{
+  }).concat(cards.length?[Promise.all(Array.from({length:Math.ceil(cards.length/100)},(_,i)=>readChatBell(cards.slice(i*100,(i+1)*100).map(key=>key.split('|')[0])))).then(ok=>{
    if(ok.includes(false))throw Error('ORDER_RECEIPT');
    if(epoch===turn)for(const id of cards)readOrderCards.add(id);
   })]:[]));
@@ -254,11 +254,11 @@ export function mountPrivateSupport(host){
     bottom:Math.min(innerHeight,root.bottom),right:Math.min(innerWidth,root.right)};
    const thread=data.thread;
    let max=BigInt(thread?.customerReadSeq||0);
-   const cards=new Set(orderCards.filter(card=>['paid','completed'].includes(card.kind)&&!readOrderCards.has(card.id)).map(card=>card.id));
+   const cards=new Map(orderCards.filter(card=>card.customerRead!==true&&!readOrderCards.has(card.id+'|'+card.at)).map(card=>[card.id,card.id+'|'+card.at]));
    for(const node of list.querySelectorAll('[data-read-seq],[data-order-chat]')){
     if(!receiptVisible(node.getBoundingClientRect(),viewport))continue;
     if(node.dataset.readSeq&&BigInt(node.dataset.readSeq)>max)max=BigInt(node.dataset.readSeq);
-    const id=node.dataset.orderChat;if(cards.has(id))receipts.add('card:'+id,1);
+    const id=node.dataset.orderChat;if(cards.has(id))receipts.add('card:'+cards.get(id),1);
    }
    if(thread&&max>BigInt(thread.customerReadSeq||0)&&max>(queuedReadSeq.get(thread.id)||0n)){
     queuedReadSeq.set(thread.id,max);receipts.add('thread:'+thread.id,max);
@@ -269,7 +269,7 @@ export function mountPrivateSupport(host){
  new ResizeObserver(mark).observe(list);
  let feed;function connectFeed(){feed??=supportLiveFeed('/api/community/support/events',refresh,{reconnectOnWake:true});}
  async function start(){if(data.thread&&data.thread.status!=='closed')return data.thread.id;if(!startTask){const before=chosenThread;startTask=call('start',{},'',{keepalive:true}).then(d=>{if(!stopped&&chosenThread===before){chosenThread=d.thread.id;if(!account)guestView=d.guestView||null;absorb(d,true);}return d.thread.id;}).finally(()=>startTask=null);}const id=await startTask;if(!stopped){connectFeed();feed.reconnect();}return id;}
- function queue(body,extra={}){if(stopped||readOnly()||extras.state.preparing)return;if(data.authenticated===false){guestGate(true);return;}if(!extra.topic&&!extra.handoff&&data.guestLimitReached&&!data.authenticated){login.hidden=false;state.textContent='Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin';return;}const draft=extra.faqHandoff!==undefined?{}:{...extras.state,...(extras.state.reply?.order&&(extra.topic||extra.handoff)?{reply:null}:{})},threadId=data.thread?.status!=='closed'?data.thread?.id:null;if(!extra.topic&&!extra.handoff){text.value='';text.style.height='';extras.clear();text.focus({preventScroll:true});}if(aiEnabled()&&!draft.file&&!extra.handoff&&!extra.topic&&(!data.thread||data.thread.mode==='bot'||data.thread.mode==='agent'&&!data.thread.operator)){optimisticTyping=new Date(Date.now()+22000).toISOString();}jumpToLatest=true;const files=!extra.topic&&!extra.handoff&&draft.files?.length?draft.files:[{}];for(const [i,file] of files.entries())outbox.enqueue({body:i===0?body:'',extra,draft:{...draft,...file},payload:file.file||draft.problemPrompt?undefined:{...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},threadId,queueKey:'customer'});}
+ function queue(body,extra={}){if(stopped||readOnly()||extras.state.preparing)return;if(data.authenticated===false){guestGate(true);return;}if(!extra.topic&&!extra.handoff&&data.guestLimitReached&&!data.authenticated){login.hidden=false;state.textContent='Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin';return;}const draft=extra.faqHandoff!==undefined?{}:{...extras.state,...(extras.state.reply?.order&&(extra.topic||extra.handoff)?{reply:null}:{})},threadId=data.thread?.status!=='closed'?data.thread?.id:null;if(!extra.topic&&!extra.handoff){text.value='';text.style.height='';extras.clear();reportTyping.sent();text.focus({preventScroll:true});}if(aiEnabled()&&!draft.file&&!extra.handoff&&!extra.topic&&(!data.thread||data.thread.mode==='bot'||data.thread.mode==='agent'&&!data.thread.operator)){optimisticTyping=new Date(Date.now()+22000).toISOString();}jumpToLatest=true;const files=!extra.topic&&!extra.handoff&&draft.files?.length?draft.files:[{}];for(const [i,file] of files.entries())outbox.enqueue({body:i===0?body:'',extra,draft:{...draft,...file},payload:file.file||draft.problemPrompt?undefined:{...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},threadId,queueKey:'customer'});}
  form.onsubmit=e=>{e.preventDefault();if(!text.value.trim()&&!extras.state.file)return;queue(text.value.trim());};
  let refreshQueued=false;
  async function refresh(){if(stopped)return;if(reading){refreshQueued=true;return;}reading=true;const turn=epoch;try{const forward=chosenThread===data.thread?.id&&messages.size>0,max=forward?[...messages.values()].reduce((n,m)=>BigInt(m.seq)>BigInt(n)?m.seq:n,'0'):null;const from=forward?[...messages.values()].reduce((n,m)=>BigInt(m.seq)<BigInt(n)?m.seq:n,'999999999999999999'):null;let d=await call('session',null,chosenThread?'?id='+chosenThread+(forward?'&after='+max+(data.revision===undefined?'':'&revision='+data.revision+'&from='+from):''):'');if(turn!==epoch)return;

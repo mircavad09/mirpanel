@@ -1,5 +1,5 @@
-import '/team-i18n.js?v=sx-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=sv-1';
+import './team-i18n.js?v=ds-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=ds-1';
 import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);
@@ -38,7 +38,7 @@ async function view(key,{q='',user='',page=1,thread=''}={}){
  chat.hidden=key!=='support';
  content.replaceChildren();
  if(key==='support'){
-  desk??=mountSupportDesk(chat,{api:support,mediaBase:'/api/community/support/staff/',scoped:true});
+  desk??=mountSupportDesk(chat,{api:support,mediaBase:'/api/community/support/staff/',scoped:true,startView:userId=>request('/api/community/support-view/start',{userId})});
   if(!stopNotices){
    const bar=element('aside'),link=element('a','Canlı dəstək');link.href='#support';chat.before(bar);
    stopNotices=supportSummaryPolling({api:support,container:bar,link,publicStaff:true,onThread:id=>void run(()=>view('support',{thread:id}))});

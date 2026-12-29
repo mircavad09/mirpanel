@@ -1,11 +1,11 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=sb-1';
-import {supportDate} from './support-staff-display.js?v=support-q-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=ds-1';
+import {supportDate} from './support-staff-display.js?v=ds-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
 const money=c=>(Number(c)/100).toFixed(2).replace('.',',')+' ₼';
 const stamp=at=>supportDate(at);
-const noticePaths={paid:'M4 6h16v12H4zM4 10h16m-13 4h3',completed:'m5 12 4 4 10-10',cancelled:'m6 6 12 12M18 6 6 18'};
+const noticePaths={paid:'M4 6h16v12H4zM4 10h16m-13 4h3',completed:'m5 12 4 4 10-10',cancelled:'m6 6 12 12M18 6 6 18',added:'M12 5v14M5 12h14',removed:'M5 12h14'};
 export function createNoticeMotion(){
  const seen=new Map();let latest=0,initialized=false;
  return (events,{history=false}={})=>{
@@ -101,6 +101,15 @@ function topupCard(event,options){
  card.append(body);const receipt=receiptButton(event,options);if(receipt)card.append(receipt);
  message.append(card);return message;
 }
+// A manual balance change or a refund without a cancelled order: amount and the new balance, no reason and no name.
+function balanceCard(event,options){
+ const message=noticeMessage(event,options),card=el('article',null,'mp-chat-order mp-balance-card'),head=el('div',null,'mp-chat-order-head'),title=el('div');
+ card.dataset.itemNotice=event.kind;
+ if(!options.admin)card.classList.add('mp-chat-order-customer');
+ title.append(el('strong',orderNoticeTitle(event)),el('span',event.kind==='refund'?money(event.cents)+' balansınıza qaytarıldı':'Yeni balans: '+money(event.after),'mp-balance-after'));
+ const icon=noticeIcon(event.cents<0?'removed':'added',options.animate,options.wave);
+ head.append(icon,title);card.append(head);message.append(card);return message;
+}
 export function orderChatDestination(path,orderCode){
  if(!code.test(orderCode||''))return path;
  const target=new URL(path,location.origin);
@@ -135,6 +144,7 @@ function noticeMessage(event,{admin=false,reply}){
 export function orderChatCard(event,options={}){
  const {admin=false,openOrder,animate=false,wave}=options;
  if(event.kind==='topup')return topupCard(event,options);
+ if(['balance','refund'].includes(event.kind))return balanceCard(event,options);
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const itemNotice=(paid&&(event.lines?.length>1||event.lines?.[0]?.itemIndex!=null))||event.kind==='replacement'||(event.kind==='completed'&&event.progress&&(event.itemIndex!=null||event.lines?.length===1));
  const message=noticeMessage(event,options),card=el('article',null,'mp-chat-order');message.append(card);
@@ -144,7 +154,7 @@ export function orderChatCard(event,options={}){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
  if(noticePaths[event.kind]){const replacement=noticeIcon(event.kind,animate,wave);icon.className=replacement.className;icon.dataset.noticeIcon=event.kind;icon.style.cssText=replacement.style.cssText;icon.replaceChildren(...replacement.childNodes);}
  const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',supportDate(event.at)));
- head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
+ head.append(icon,title);if(event.orderCode)head.append(el('small','№'+event.orderCode));card.append(head);
  if(itemNotice){
   card.classList.add('mp-chat-order-items');
   card.dataset.itemNotice=event.kind;
@@ -184,7 +194,7 @@ export function orderChatCard(event,options={}){
   const action=el(openOrder?'button':'a','Sifarişə bax →','mp-chat-order-link');
   if(openOrder){action.type='button';action.onclick=()=>openOrder(event.orderId,action);}
   else{action.href='/admin.html?'+new URLSearchParams({paymentOrder:event.orderCode,orderId:event.orderId})+'#paymentOrders';action.dataset.nativeNavigation='';action.target='_blank';action.rel='noopener';}
-  card.append(action);
+  if(event.orderId)card.append(action);
   return message;
  }
  if(!itemNotice){
@@ -195,7 +205,7 @@ export function orderChatCard(event,options={}){
   const refund=el('div',null,'mp-chat-order-total');refund.append(el('span','Balansınıza qaytarılıb'),el('strong',(event.refundCents/100).toFixed(2).replace('.',',')+' ₼'));card.append(refund);
  }
  if(cancelled&&event.reason)card.append(el('p',event.reason,'mp-chat-order-reason'));
- const href='/profil?tab=sifarislerim&order='+encodeURIComponent(event.orderCode);
+ const href='/profil?tab=sifarislerim'+(event.orderCode?'&order='+encodeURIComponent(event.orderCode):'');
  const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';if(admin){node.target='_blank';node.rel='noopener';}else if(event.kind!=='replacement')node.addEventListener('click',()=>readChatBell(event.id));return node;};
  if(paid&&(event.hasTerms||event.warranties?.length)){
   const terms=el('section',null,'mp-chat-order-terms');terms.append(el('strong','Qəbul etdikləriniz'));
@@ -228,7 +238,7 @@ export function orderChatFeed({changed,present,active,account}){
    if(!page){pending=d.pending||[];if(!items.size)nextPage=d.nextPage;}
    else nextPage=d.nextPage;
    let altered=false;
-   for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)){items.set(event.id,event);altered=true;}
+   for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)||event.at!==items.get(event.id).at&&!pending.includes(event)){items.set(event.id,event);altered=true;}
    if(!page&&permitted()&&location.pathname==='/'&&new URLSearchParams(location.search).get('chatHome')==='1'&&focus&&[...items.values()].some(e=>e.kind==='paid'&&e.orderCode===focus))void playCheckoutSound('order-home',focus);
    if(altered||page||!loaded)update(!loaded||!!page);loaded=true;
    if(!page&&permitted()&&pending.length){

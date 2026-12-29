@@ -8,6 +8,8 @@ import {paid} from './order-delivery.mjs';
 import {readyAccountPackage,freeStockReviewClause} from './ready-stock-management.mjs';
 import {replacementHeld} from './replacement-stock-hold.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
+import {ensureChatNotices,publishSwapCard} from './chat-notices.mjs';
+import {closeSwappedProblems} from './support-problem-form.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -42,17 +44,22 @@ async function record(c,security,actor,input,source,target,previous,fingerprint,
 // Owner-admin ready-stock route only. Staff endpoints deliberately do NOT call
 // this function, and their existing policy/credential permissions stay intact.
 export async function assignedStock(pool,security,catalog,actor,input){
- const {kind,id,action}=input||{};
- if(!['room','account'].includes(kind)||!uuid(id)||!['open','targets','save','swap'].includes(action))throw fail(400,'Hesab əməliyyatı düzgün deyil.');
+ const {kind,action}=input||{};let {id}=input||{};
+ // A problem report knows the binding, not the unit: the unit changes with every swap.
+ const byAssignment=!id&&uuid(input?.assignmentId);
+ if(!['room','account'].includes(kind)||!uuid(id)&&!byAssignment||!['open','targets','save','swap'].includes(action))throw fail(400,'Hesab əməliyyatı düzgün deyil.');
  const write=['save','swap'].includes(action);
  if(write&&!uuid(input.requestId))throw fail(400,'Əməliyyat açarı düzgün deyil.');
  const reason=write?optionalReason(input.reason,500,'Səbəb ən çox 500 simvol olmalıdır. Məxfi məlumat daxil etməyin.'):'';
  // A missing, empty and blank reason are one and the same repeated request.
  if(write&&!reason){input={...input};delete input.reason;}
+ if(action==='swap')await ensureChatNotices(pool);
  const fingerprint=hash(input),c=await pool.connect();
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
   if(write){const old=(await c.query(`select fingerprint from ${S}assigned_stock_events where id=$1`,[input.requestId])).rows[0];if(old){if(old.fingerprint!==fingerprint)throw fail(409,'Təkrar sorğunun məlumatı fərqlidir.');await c.query('commit');return {saved:true,replayed:true};}}
+  if(byAssignment)id=(await c.query(kind==='room'?`select id from ${S}netflix_room_units where legacy_assignment_id=$1`:`select unit_id id from ${S}ready_stock_management where assignment_id=$1`,[input.assignmentId])).rows[0]?.id;
+  if(!id)throw fail(404,'Bağlanmış hesab tapılmadı.');
   const s=await load(c,security,kind,id,catalog);
   if(!s.a||(kind==='room'?!s.r.period:!s.active))throw fail(409,'Ödənilmiş hesab əlaqəsi tapılmadı.');
   if(['targets','swap'].includes(action)&&(!s.until||s.until<bakuDate()))throw fail(409,'Cari ödənilmiş xidmət müddəti yoxdur. Əvvəl müddəti dəqiqləşdirin.');
@@ -128,6 +135,10 @@ export async function assignedStock(pool,security,catalog,actor,input){
     }
    }
    await record(c,security,actor,input,s,t,previous,fingerprint);
+   await closeSwappedProblems(c,{orderId:s.a.order_id,deliveryId:s.r.delivery_id||null,userId:s.a.user_id,actor});
+   const bought=s.a.checkout_snapshot;
+   await publishSwapCard(c,{id:input.requestId,user:s.a.user_id,orderCode:/^(?:LEG|RGA)/.test(s.a.order_code)?null:s.a.order_code,
+    product:kind==='room'?bought?.items?.[s.a.line_index]?.title||'Netflix Şəxsi':bought?.items?.[s.a.line_index]?.title||s.r.plan_snapshot?.title||s.productName||'Hesab'});
   }
   await c.query('commit');return {saved:true};
  }catch(e){await c.query('rollback');if(e.code==='23505')throw fail(409,'Bu otaq adı və ya hesab artıq istifadə olunur.');throw e;}finally{c.release();}

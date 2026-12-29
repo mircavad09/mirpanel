@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {problemProducts} from '../team/order-problem-product.mjs';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
+import {assignedAccounts} from './support-customer-orders.mjs';
 const S='mirpanel_community.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export const problemPrompt='Zəhmət olmasa, problem olan məhsulu seçin.';
@@ -24,6 +25,13 @@ export function validateProblemInput(body){
  if(!problemId(body.clientId)||!problemId(body.promptId)||!problemId(body.subscriptionId))throw fail(400,'Problem sorğusu düzgün deyil.');
  return {text,ids};
 }
+// Accounts bound by the admin have no payment order: the choice points at the binding itself.
+async function assignedChoices(c,user,orderCodes){
+ const today=bakuDate();
+ return (await assignedAccounts(c,user)).filter(x=>x.bucket==='active'||x.bucket==='ended'&&!x.released).filter(x=>!orderCodes.has(x.code)).map(x=>({
+  id:x.id,orderId:x.id,orderCode:x.code||'',productId:x.productId,title:x.title,plan:x.plan,image:x.image,productLineId:x.id+':0:0',expiresOn:x.until,
+  days:x.until?Math.round((Date.parse(x.until)-Date.parse(today))/86400000):null,state:x.bucket==='active'?'active':'expired',assignment:{id:x.id,kind:x.kind}}));
+}
 export async function problemChoices(c,user,loadCatalog){
  if(!user)return [];
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.fulfillment_cancellation,o.product_id,o.product_title,o.plan_name,o.quantity,
@@ -39,7 +47,8 @@ export async function problemChoices(c,user,loadCatalog){
  and (o.checkout_snapshot#>>'{epointPayment,state}') is distinct from 'awaiting_payment'
  and (o.payment_confirmed or coalesce(o.checkout_snapshot#>>'{epointPayment,providerStatus}','') not in ('failed','error','returned'))
  and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned') order by o.created_at desc,o.id desc`,[user]);
- if(!rows.length)return [];
+ const assigned=await assignedChoices(c,user,new Set(rows.map(x=>String(x.order_code))));
+ if(!rows.length&&!assigned.length)return [];
  const subscriptions=rows.some(o=>o.deliveries.length||o.completed_at)?await subscriptionReminderEntries(c,[user],null,undefined,true):[];
  const periods=new Map(subscriptions.filter(x=>x.orderId).map(x=>[x.orderId+':'+(x.sourceLine-1)+':'+(x.sourceUnit-1),x]));
  const today=bakuDate();
@@ -63,6 +72,7 @@ export async function problemChoices(c,user,loadCatalog){
     title:unit.title,plan:period?.plan||unit.plan,image:period?.currentImage||unit.image,productLineId:unit.id,expiresOn,days,state}];
   });
  });
+ allowed.push(...assigned);
  if(!loadCatalog||!allowed.length)return allowed;
  const catalog=await Promise.resolve().then(loadCatalog).catch(()=>null);
  const images=new Map((catalog?.products||[]).map(product=>[product.id,product.image]));
@@ -81,8 +91,8 @@ export async function saveProblemReport(c,thread,body,send,loadCatalog){
  if(!choice)throw fail(409,'Sifariş seçin.');
  const files=(await c.query(`select id,name,mime,octet_length(bytes) size from ${S}support_files where id=any($1::uuid[]) and thread_id=$2 and uploader='customer' and mime in ('image/jpeg','image/png','image/webp') and octet_length(bytes)<=5242880`,[ids,thread.id])).rows;
  if(files.length!==ids.length)throw fail(400,'Ekran şəkilləri düzgün deyil.');
- const delivery=(await c.query(`select id from (select id,quantity,sum(quantity) over(order by delivered_at,id) last_unit from ${S}customer_order_deliveries d where order_id=$1 and line_index=$2) d where last_unit >= $3 and last_unit-quantity < $3 limit 1`,[choice.orderId,Number(choice.productLineId.split(':')[1]),Number(choice.productLineId.split(':')[2])+1])).rows[0];
- const saved=await send('customer','🛠 Problem bildirişi · '+choice.title+' · №'+choice.orderCode,body.clientId);
+ const delivery=choice.assignment?null:(await c.query(`select id from (select id,quantity,sum(quantity) over(order by delivered_at,id) last_unit from ${S}customer_order_deliveries d where order_id=$1 and line_index=$2) d where last_unit >= $3 and last_unit-quantity < $3 limit 1`,[choice.orderId,Number(choice.productLineId.split(':')[1]),Number(choice.productLineId.split(':')[2])+1])).rows[0];
+ const saved=await send('customer','🛠 Problem bildirişi · '+choice.title+(choice.orderCode?' · №'+choice.orderCode:''),body.clientId);
  let replacementSource=null;
  if(delivery?.id&&!['preparing','expired'].includes(choice.state)){
   const room=choice.productId==='netflix',table=room?'netflix_room_units':'ready_stock_units';
@@ -100,7 +110,7 @@ export async function saveProblemReport(c,thread,body,send,loadCatalog){
  await c.query(`insert into ${S}support_problem_reports(thread_id,request_id,message_id,prompt_id,subscription_id,user_id,order_id,product_line_id,delivery_id,description,files,product,order_code)
  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[thread.id,body.clientId,saved.id,body.promptId,choice.id,thread.user_id,choice.orderId,choice.productLineId,delivery?.id||null,text,JSON.stringify(ids),choice.title,choice.orderCode]);
  // Attach to the existing order problem history without replacing another open request.
- if(!['preparing','expired'].includes(choice.state)&&(await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present){
+ if(!choice.assignment&&!['preparing','expired'].includes(choice.state)&&(await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present){
   await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,status,requested_by,requested_role,problem_requested_at,customer_responded_at,product_line_id)
    values($1,$2,$3,'other',$4,'customer_updated','support','owner',clock_timestamp(),clock_timestamp(),$5) on conflict do nothing`,[saved.id,choice.orderId,thread.user_id,text.slice(0,500),choice.productLineId]);
  }
@@ -127,6 +137,15 @@ export async function resolveProblemReports(c,thread,actor){
  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
 }
 
+// Caller owns the swap transaction: the new account and the closed report commit together.
+export async function closeSwappedProblems(c,{orderId,deliveryId=null,userId,actor}){
+ if(!(await c.query("select to_regclass('mirpanel_community.support_problem_reports') present")).rows[0]?.present)return 0;
+ const {rows}=await c.query(`update ${S}support_problem_reports set resolved_at=clock_timestamp(),resolved_by=$4
+  where order_id=$1 and delivery_id is not distinct from $2::uuid and user_id=$3 and resolved_at is null returning message_id,thread_id`,[orderId,deliveryId,userId,actor]);
+ if(rows.length&&deliveryId)await resolveLinkedHistory(c);
+ for(const thread of new Set(rows.map(row=>row.thread_id)))await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread})]);
+ return rows.length;
+}
 // Caller owns the refund transaction: the money and the closed report commit together.
 export async function closeRefundedProblems(c,{orderId,deliveryIds,actor}){
  const {rows:[tables]}=await c.query(`select to_regclass('${S}support_problem_reports') reports,to_regclass('${S}order_info_requests') requests`);
@@ -140,11 +159,18 @@ export async function closeRefundedProblems(c,{orderId,deliveryIds,actor}){
   await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread})]);
  return rows.length;
 }
-export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId},teamId=null){
- if(!problemId(orderId)||!problemId(deliveryId)||(threadId!=null&&!problemId(threadId)))
+async function assignmentThread(c,threadId,assignmentId,actor){
+ const thread=(await c.query(`select id,user_id from ${S}support_threads where id=$1 and status<>'closed' and (assigned_to is null or assigned_to=$2) for update`,[threadId,actor])).rows[0];
+ return thread&&(await assignedAccounts(c,thread.user_id)).some(x=>x.id===assignmentId)?thread:null;
+}
+export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId,assignmentId},teamId=null){
+ if(assignmentId!=null){
+  if(!problemId(assignmentId)||!problemId(threadId))throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');
+  orderId=assignmentId;deliveryId=null;
+ }else if(!problemId(orderId)||!problemId(deliveryId)||(threadId!=null&&!problemId(threadId)))
   throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');
  const params=[orderId,deliveryId,threadId||null,actor];
- const thread=(await c.query(`select t.id,t.user_id from ${S}support_threads t
+ const thread=assignmentId?await assignmentThread(c,threadId,assignmentId,actor):(await c.query(`select t.id,t.user_id from ${S}support_threads t
   join ${S}community_order_owners o on o.user_id=t.user_id and o.order_id=$1
   join ${S}customer_order_deliveries d on d.order_id=o.order_id and d.id=$2
   where ($3::uuid is null or t.id=$3) and t.status<>'closed'
@@ -154,16 +180,16 @@ export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId
    t.updated_at desc,t.id limit 1 for update of t`,params)).rows[0];
  if(!thread)throw fail(404,'Cavab yazıla bilən müştəri söhbəti tapılmadı.');
  const {rows}=await c.query(`update ${S}support_problem_reports set resolved_at=clock_timestamp(),resolved_by=$4
-  where thread_id=$1 and order_id=$2 and delivery_id=$3 and resolved_at is null returning message_id`,
+  where thread_id=$1 and order_id=$2 and delivery_id is not distinct from $3::uuid and resolved_at is null returning message_id`,
  [thread.id,orderId,deliveryId,teamId||actor]);
  const reportIds=rows.map(r=>r.message_id);
- if(reportIds.length)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp()
+ if(reportIds.length&&deliveryId)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp()
     where id=any($1::uuid[]) and status<>'resolved'`,[reportIds]);
  await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details)
   select $1,'working-account',$2,'Hesab işləyir',jsonb_build_object('orderId',$3::uuid,'orderCode',
    (select order_code from public.payment_orders where id=$3),'deliveryId',$4::uuid,'threadId',$5::uuid,'teamActorId',$6::text)
   where $7::boolean or not exists(select 1 from ${S}community_audit where action='working-account'
-   and details->>'threadId'=$5::uuid::text and details->>'deliveryId'=$4::uuid::text)`,
+   and details->>'threadId'=$5::uuid::text and details->>'orderId'=$3::uuid::text and details->>'deliveryId' is not distinct from $4::uuid::text)`,
  [actor,thread.user_id,orderId,deliveryId,thread.id,teamId,reportIds.length>0]);
  if(reportIds.length){
   await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);

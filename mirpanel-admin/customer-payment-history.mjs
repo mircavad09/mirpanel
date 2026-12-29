@@ -7,18 +7,45 @@ export async function customerPaymentHistory(pool,userId,query,{numbered,finalOn
  const aliases={approved:'success',reviewing:'pending',rejected:'failed'},status=aliases[query.get('status')]||query.get('status')||'all',purpose=query.get('purpose')||'all',q=(query.get('q')||'').trim().toLocaleLowerCase('az-AZ'),page=Number(query.get('page')||1),target=query.get('topup')||'';
  if(!['all','success','pending','failed','cancelled'].includes(status)||!['all','topup','purchase'].includes(purpose)||q.length>120||!Number.isSafeInteger(page)||page<1||page>10000||target&&!/^[a-f0-9-]{36}$/i.test(target))throw Object.assign(Error('Ödəniş filtri düzgün deyil.'),{status:400});
  const items=await readPaymentHistoryItems(pool,userId,{numbered,financialStatus:finalOnly});
- if(finalOnly){
+ if(finalOnly)items.push(...await walletPurchases(pool,userId));
+ const result=projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
+ if(finalOnly)await markCancelledOrders(pool,userId,result.items);
+ return result;
+}
+async function walletPurchases(pool,userId){
   const {rows}=await pool.query(`select g.id::text,o.id::text order_id,coalesce((select r.cents from ${S}community_refunds r where r.order_id=o.id),0)::text refunded_cents,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
    from ${S}shop_checkouts g join public.payment_orders o on o.id=g.order_id
    join ${S}wallet_ledger l on l.request_id=g.id and l.user_id=g.user_id and l.kind='purchase_debit' and l.cents=-g.total_cents
    where g.user_id=$1 and g.mode='wallet' and g.state='submitted' and o.payment_confirmed`,[userId]);
-  for(const row of rows)items.push({kind:'order',purpose:'purchase',id:row.id,orderId:row.order_id,orderCode:row.order_code,title:row.product_title,
+  return rows.map(row=>({kind:'order',purpose:'purchase',id:row.id,orderId:row.order_id,orderCode:row.order_code,title:row.product_title,
    method:'wallet',cents:row.total_cents,status:'success',submitted_at:row.created_at,operation_at:row.paid_at,...(Number(row.refunded_cents)>0?{refundedCents:Number(row.refunded_cents)}:{}),
-   orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.order_code)});
- }
- const result=projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
- if(finalOnly)await markCancelledOrders(pool,userId,result.items);
- return result;
+   orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.order_code)}));
+}
+const LINK_LIFE=3600000;
+// The support profile: the same rows as the customer's own payments, only grouped for staff.
+// Success is the customer's own number; failed plus "left the payment" is the customer's failed number.
+export async function supportPaymentHistory(pool,userId,{status='all',page=1}={}){
+ page=Number(page);
+ if(!['all','success','failed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw Object.assign(Error('Ödəniş filtri düzgün deyil.'),{status:400});
+ const items=[...await readPaymentHistoryItems(pool,userId,{financialStatus:true}),...await walletPurchases(pool,userId)];
+ const {rows:[tables]}=await pool.query(`select to_regclass('${S}epoint_checkout_requests') requests,to_regclass('${S}epoint_identifiers') identifiers`);
+ const attempts=new Map(tables.requests?(await pool.query(`select id::text,candidate_transaction,abandoned_at,customer_left_at from ${S}epoint_checkout_requests where user_id=$1`,[userId])).rows.map(row=>[row.id,row]):[]);
+ const failed=items.filter(item=>item.status==='failed'&&attempts.has(item.id)).map(item=>item.id);
+ const bank=new Map(tables.identifiers&&failed.length?(await pool.query(`select id::text,evidence->>'message' message from ${S}epoint_identifiers where id=any($1::uuid[])`,[failed])).rows.map(row=>[row.id,row.message]):[]);
+ const left=item=>{
+  if(item.status==='success')return false;
+  if(item.closedByCustomer||item.linkExpired||item.status==='cancelled')return true;
+  if(item.status!=='pending'||item.channel==='manual'||item.reviewRequired)return false;
+  // An opened payment page without any bank transaction: left, or its time is over.
+  const attempt=attempts.get(item.id);
+  return !attempt?.candidate_transaction&&(!!attempt?.abandoned_at||!!attempt?.customer_left_at||Date.now()-Date.parse(item.submitted_at)>LINK_LIFE);
+ };
+ const rows=items.map(item=>({id:item.id,title:item.title,orderId:item.orderId||null,orderCode:item.orderCode||null,at:item.submitted_at,method:item.method,cents:Number(item.cents),
+  status:left(item)?'left':item.status,reason:item.status==='failed'&&!left(item)?item.rejection_reason||bank.get(item.id)||null:null,...(item.excessPayment?{excessPayment:true}:{})}))
+  .sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||b.id.localeCompare(a.id));
+ const listed=rows.filter(row=>row.status!=='left'),selected=listed.filter(row=>status==='all'||row.status===status),gone=rows.filter(row=>row.status==='left');
+ return {page,status,counts:{all:listed.length,success:listed.filter(row=>row.status==='success').length,failed:listed.filter(row=>row.status==='failed').length,left:gone.length},
+  items:selected.slice((page-1)*20,page*20),more:selected.length>page*20,...(page===1?{left:gone.slice(0,50)}:{})};
 }
 // A payment keeps its own outcome; the order behind it may have been cancelled.
 // A return is shown only from the wallet ledger, never from the cancellation text.

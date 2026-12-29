@@ -7,8 +7,8 @@ test('support balance reads are available to staff, wallet writes are owner-only
  for(const role of ['staff','seller']){
   for(const operation of ['credit','debit'])assert.equal(teamRule(role,'POST',prefix+'wallet/'+operation,{},[]).allow,false);
  }
- for(const action of ['profile','balance'])assert.equal(teamRule('staff','GET',prefix+'support/'+action,{},[]).allow,true);
- assert.equal(teamRule('seller','GET',prefix+'support/balance',{},[]).allow,false);
+ for(const action of ['profile','balance','payments'])assert.equal(teamRule('staff','GET',prefix+'support/'+action,{},[]).allow,true);
+ for(const action of ['profile','balance','payments'])assert.equal(teamRule('seller','GET',prefix+'support/'+action,{},[]).allow,false);
 });
 import {readFile} from 'node:fs/promises';
 import {mkdirSync} from 'node:fs';
@@ -57,13 +57,14 @@ test('profile drawer and balance workflow at 1280, 1600, 820 and 390 px',{timeou
  const id='00000000-0000-4000-8000-000000000001',staff=location.search==='?staff';
  if(staff)window.MirpanelTeam={role:'staff'};
  let cents=0;window.writes=[];
- const rows=[{id:'1',kind:'purchase_debit',at:'2026-12-18T13:00:00Z',orderCode:'100',product:'Sınaq məhsulu',cents:'-2500'},
-  {id:'2',kind:'topup_credit',title:'Balans artırma',at:'2026-12-18T12:00:00Z',method:'Sınaq bankı',cents:'2500'}];
+ const rows=[{id:'1',kind:'purchase_debit',title:'Sifariş № 100',at:'2026-12-18T13:00:00Z',orderCode:'100',product:'Sınaq məhsulu',cents:'-2500'},
+  {id:'2',kind:'topup_credit',title:'Balans artırıldı',at:'2026-12-18T12:00:00Z',method:'Sınaq bankı',cents:'2500'}];
  mountSupportDesk(document.querySelector('main'),{admin:true,api:async(action,_body,query='')=>{
   if(action==='list')return {owner:!staff,threads:[{id,customer:'Sınaq Müştəri',last_message:'Sınaq mesajı'}]};
   if(action==='thread')return {thread:{id,status:'new'},customerId:'fixture',customerName:'Sınaq Müştəri',canReply:true,
    customerPresence:{online:true},overview:{balanceCents:cents,orderCount:0},messages:[]};
   if(action==='profile')return {name:'Sınaq Müştəri',email:'numune@example.com',memberNumber:'1000',balanceCents:cents,spentCents:0,orderCount:0,registeredAt:'2026-12-18T12:00:00Z',specialPrices:[],orders:[]};
+  if(action==='orders')return {orders:[],counts:{all:0,active:0},more:false};
   if(action==='balance'){
    const page=Number(new URLSearchParams(query).get('page'));return {id:'fixture',name:'Sınaq Müştəri',cents,
     items:page===1?rows:[{kind:'topup_credit',title:'Əvvəlki əməliyyat',at:'2026-12-16T12:00:00Z',cents:'500'}],more:page===1};
@@ -71,7 +72,7 @@ test('profile drawer and balance workflow at 1280, 1600, 820 and 390 px',{timeou
   return {};
  },mutateWallet:staff?undefined:async(kind,b)=>{
   writes.push({kind,requestId:b.requestId});const delta=Number(b.amount)*100*(kind==='credit'?1:-1);
-  cents+=delta;rows.unshift({kind:'admin_'+kind,title:kind==='credit'?'Əl ilə əlavə':'Əl ilə çıxarış',cents:delta,
+  cents+=delta;rows.unshift({kind:'admin_'+kind,title:kind==='credit'?'Balansa əlavə edildi':'Balansdan çıxıldı',cents:delta,
    actor_name:'Sınaq admini',reason:b.reason,at:'2026-12-20T12:00:00Z'});
  }});
  </script>`;
@@ -97,32 +98,41 @@ test('profile drawer and balance workflow at 1280, 1600, 820 and 390 px',{timeou
    const profile=page.getByRole('dialog',{name:'Müştəri profili'});
    await profile.getByText('numune@example.com').waitFor();
    const box=await profile.boundingBox();
-   assert.equal(box.x,width===390?0:width-380);
+   assert.equal(box.x,width===390?0:width-400);
    assert.equal(box.y,0);assert.equal(box.height,850);
-   assert.equal(await profile.getByText('Hələ sifariş yoxdur',{exact:true}).count(),1);
+   await profile.getByRole('tab',{name:'Sifarişlər',exact:true}).click();
+   await profile.getByText('Hələ sifariş yoxdur',{exact:true}).waitFor();
    if(shots)await profile.screenshot({path:join(shots,'profile-'+width+'.png')});
-   await profile.getByRole('button',{name:/^Balans/}).click();
-   const balance=page.getByRole('dialog',{name:'Balans',exact:true});
-   await balance.getByText('Sifariş №100').waitFor();
+   // Desktop checks the balance inside the profile, the phone and tablet the window opened from the chat: one shared part.
+   const inside=width>=1280;let balance=profile;
+   if(inside)await profile.getByRole('tab',{name:'Balans',exact:true}).click();
+   else{
+    await profile.getByRole('button',{name:'Müştəri profilini bağla'}).click();
+    await page.locator('.ps-chat-overview').getByRole('button',{name:'Balans',exact:true}).click();
+    balance=page.getByRole('dialog',{name:'Balans',exact:true});
+   }
+   await balance.getByText('Sifariş № 100').waitFor();
    if(width===390){const b=await balance.boundingBox();assert.equal(b.x,0);assert.equal(Math.round(b.y+b.height),850);}
    if(shots)await balance.screenshot({path:join(shots,'balance-'+width+'.png')});
    await balance.getByRole('button',{name:'Daha çox'}).click();
    await balance.getByText('Əvvəlki əməliyyat').waitFor();
-   if(staff)assert.equal(await balance.getByRole('button',{name:'＋ Əlavə et'}).count(),0);
+   if(staff)assert.equal(await balance.getByRole('button',{name:'Əlavə et'}).count(),0);
    else{
-    for(const [label,reason,next] of [['＋ Əlavə et','Sınaq əlavəsi','5,00'],['− Çıx','Sınaq çıxarışı','0,00']]){
+    for(const [label,reason,next] of [['Əlavə et','Sınaq əlavəsi','5,00'],['Çıx','Sınaq çıxarışı','0,00']]){
      await balance.getByRole('button',{name:label,exact:true}).click();
      await balance.getByRole('textbox',{name:'Məbləğ'}).fill('5,00');
      await balance.getByRole('textbox',{name:'Səbəb'}).fill(reason);
-     const submit=balance.getByRole('button',{name:new RegExp('yeni balans '+next)});
+     await balance.getByText(new RegExp('Yeni balans '+next)).waitFor();
+     const submit=balance.locator('.ps-confirm');assert.equal(await submit.textContent(),label);
      if(shots&&label.includes('Əlavə'))await balance.screenshot({path:join(shots,'form-'+width+'.png')});
      await submit.click();
-     await balance.getByText(new RegExp(reason)).waitFor();
+     const entry=balance.locator('.ps-balance-entry').first();await balance.locator('.ps-balance-actions').waitFor();
+     // The reason is hidden until the row is opened.
+     assert.equal(await balance.getByText(reason).count(),0);await entry.click();await balance.getByText(reason).waitFor();
     }
     assert.equal(await page.evaluate(()=>writes.length),2);
    }
-   await balance.getByRole('button',{name:'Balansı bağla'}).click();
-   await profile.getByRole('button',{name:width===390?'Söhbətə qayıt':'Müştəri profilini bağla'}).click();
+   if(inside)await profile.getByRole('button',{name:'Müştəri profilini bağla'}).click();else{await balance.getByRole('button',{name:'Balansı bağla'}).click();assert.equal(await balance.count(),0);}
    assert.equal(await profile.count(),0);
    assert.deepEqual(errors,[]);
    await page.close();

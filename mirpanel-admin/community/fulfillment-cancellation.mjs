@@ -1,3 +1,4 @@
+import {notifyOrderCustomers} from './chat-notices.mjs';
 import {createHash} from 'node:crypto';
 import {adminPendingDeliveries,deliveryLines,deliveryRecords,queueFulfillmentCancellation} from './order-delivery.mjs';
 import {postLedger} from '../shop.mjs';
@@ -111,6 +112,7 @@ export async function cancelFulfillment(pool,actor,id,input,{by=cancelledBy(acto
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.fulfillment_cancelled','order',$2,$3)",[actor,id,{...preview,...presentation,reason,reasonOmitted:!reason}]);
   await queueFulfillmentCancellation(c,id);
   await c.query('commit');
+  await notifyOrderCustomers(c,[id]);
   return {ok:true,refundStatus:preview.refundStatus};
  }catch(e){
   await c.query('rollback');
