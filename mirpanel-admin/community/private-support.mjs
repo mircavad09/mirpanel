@@ -545,7 +545,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const notifySender="(m.sender='customer' or ($1::boolean and m.sender='system' and m.body=$3 and t.assigned_to=$2))";
   const summary=(await c.query(`select count(distinct ${identity}) filter(where exists${unread})::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
   result={...summary,actor,owner:role.owner};
-  if(action==='summary'&&q.after!==undefined){
+  // An open panel asks for the list and the new events in one read.
+  if(q.after!==undefined){
    const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,(m.sender='customer' and m.problem_payload->>'kind'='report') problem_report,left(m.body,160) body,left(m.body,480) notice_body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer,
     coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq') notice_name,
     m.problem_payload->>'orderCode' notice_order_code,case when m.problem_payload->>'kind'='report' then left(m.problem_payload->>'description',160) end report_text,

@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';import {fileURLToPath} from 'node:url';import crypto from 'node:crypto';
+import {withChildTurn,trackChild} from './child-queue.mjs';
 import {receiptShape,SHAPE_ERROR} from './receipt-shape.mjs';
 let child=null,ready=null,current=null,output='',warmed=false;const queue=[];
 export const receiptAnalysisState=()=>({runtime:'warm-pool-v1',warm:warmed});
@@ -9,7 +10,7 @@ export function closeReceiptAnalysis(){reset();}
 export function warmReceiptAnalysis(){
  if(ready)return ready;
  ready=new Promise((resolve,reject)=>{
-  const worker=child=spawn(process.execPath,['--max-old-space-size=192',fileURLToPath(new URL('../receipt-worker/presence-job.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore'],env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,RECEIPT_MODEL_PATH:fileURLToPath(new URL('../receipt-worker/models/',import.meta.url)),OMP_THREAD_LIMIT:'1',UV_THREADPOOL_SIZE:'1',NODE_ENV:'production'}});
+  const worker=child=spawn(process.execPath,['--max-old-space-size=192',fileURLToPath(new URL('../receipt-worker/presence-job.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore'],env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,RECEIPT_MODEL_PATH:fileURLToPath(new URL('../receipt-worker/models/',import.meta.url)),OMP_THREAD_LIMIT:'1',UV_THREADPOOL_SIZE:'1',NODE_ENV:'production'}});trackChild(worker);
   const timer=setTimeout(()=>{reject(unavailable());if(child===worker)reset();},15000);
   worker.on('error',()=>{clearTimeout(timer);reject(unavailable());if(child===worker)reset();});worker.on('close',()=>{clearTimeout(timer);reject(unavailable());if(child===worker)reset();});worker.stdin.on('error',()=>{});
   worker.stdout.on('data',chunk=>{if(child!==worker)return;output+=chunk;if(output.length>600000){if(child===worker)reset();return;}let end;while((end=output.indexOf('\n'))>=0){const line=output.slice(0,end);output=output.slice(end+1);let v;try{v=JSON.parse(line);}catch{reset();return;}if(v.ready){warmed=true;clearTimeout(timer);resolve();pump();continue;}if(!current){reset();return;}const task=current;current=null;clearTimeout(task.timer);v.ok?task.resolve({...v.analysis,timings:{...v.analysis.timings,queueMs:task.began-task.queued}}):task.reject(Object.assign(Error(SHAPE_ERROR),{status:422,code:'RECEIPT_UNSAFE'}));pump();}});
@@ -21,7 +22,7 @@ export async function localReceiptAnalysis(receipt){
  // Await readiness before enqueueing: no task is sent to an uninitialised engine.
  const started=performance.now();await warmReceiptAnalysis();
  if(queue.length+(current?1:0)>=4)throw Object.assign(Error('Çek yoxlama xidməti məşğuldur. Yenidən cəhd edin.'),{status:503,code:'RECEIPT_VALIDATOR_BUSY'});
- return new Promise((resolve,reject)=>{const task={receipt,queued:started,resolve,reject};task.timer=setTimeout(()=>{if(current===task)reset();else{const i=queue.indexOf(task);if(i>=0)queue.splice(i,1);reject(unavailable());}},25000);queue.push(task);pump();});
+ return withChildTurn(()=>new Promise((resolve,reject)=>{const task={receipt,queued:started,resolve,reject};task.timer=setTimeout(()=>{if(current===task)reset();else{const i=queue.indexOf(task);if(i>=0)queue.splice(i,1);reject(unavailable());}},25000);queue.push(task);pump();}),{first:true,busy:unavailable});
 }
 export function createReceiptShapeInspector({analyze=localReceiptAnalysis,prewarm=true}={}){
  if(prewarm&&analyze===localReceiptAnalysis)void warmReceiptAnalysis().catch(()=>{});

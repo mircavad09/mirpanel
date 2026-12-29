@@ -3,6 +3,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import pg from 'pg';
 import {guardPoolErrors} from './pool-recovery.mjs';
 import {instrumentPg} from './egress-stats.mjs';
+import {routeTemplate,countRoute,countWait} from './route-stats.mjs';
 
 // One pool per process. The session-mode pooler grants 15 connections to the whole project and a deploy runs
 // the old and the new server together for one to two minutes, so one process may hold at most 6: 6 + 6 = 12,
@@ -17,7 +18,8 @@ export const runInBackground=(work,name)=>background.run({kind:'background',name
 export function runForRoute(path,work){
  const customer=/^\/api\/(?:auth\/|payments\/(?:shop\/|epoint\/|(?:my-orders|panel|inventory|storefront|orders|receipts)(?:\/|$))|community\/(?!staff\/|support-workspace\/|order-mail-webhook)|webhooks\/epinby$)/.test(path);
  const name=path==='/api/team/seller-orders'?'seller-orders':undefined;
- return background.run({kind:customer?'customer':'panel',name},work);
+ const route=routeTemplate(path);countRoute(route);
+ return background.run({kind:customer?'customer':'panel',name,route},work);
 }
 export function poolOperation(name,work){
  const scope=background.getStore();
@@ -81,15 +83,16 @@ function turn(entry,kind){
  });
 }
 async function acquire(entry,connect){
- const kind=background.getStore()?.kind??'panel';
+ const scope=background.getStore(),kind=scope?.kind??'panel';
  const limited=kind==='background';
  if(!background.getStore()&&!entry.unknown){entry.unknown=true;entry.log.warn('DATABASE_UNCLASSIFIED','panel');}
  const observe=observeHold(entry,limited);
  let held=false;
  const free=()=>{if(!held)return;held=false;entry.borrowed--;if(limited)entry.background--;if(kind==='customer')entry.customers--;entry.next();};
  try{
-  const waitingSince=performance.now();
-  await turn(entry,kind);held=true;
+  const waitingSince=performance.now(),label=scope?.route??(limited?'(background)':'(other)');
+  try{await turn(entry,kind);}catch(error){countWait(label,performance.now()-waitingSince,true);throw error;}
+  held=true;countWait(label,performance.now()-waitingSince);
   if(kind==='customer')entry.customerWait?.(performance.now()-waitingSince);
   for(let attempt=0;;attempt++){
    try{
