@@ -2,7 +2,7 @@ const UPSTREAM='https://mirpanel-frankfurt.onrender.com';
 const pagePaths=['/qrup','/hesab','/profil','/owner-login','/sebet','/balans','/odenis','/isci','/satici','/canli-destek','/destek-isci'];
 const emojiAsset=p=>/^\/community-assets\/vendor\/emoji\/(?:data\.json|(?:DATA-LICENSE|NOTO-GRAPHICS-LICENSE|SVGMOJI-LICENSE|OFL\.txt)|svg\/[a-f0-9-]+\.svg)$/.test(p);
 const teamAvatar=p=>/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)$/.test(p);
-const allowedPath=p=>emojiAsset(p)||teamAvatar(p)||/^\/(?:isci-baxis|api\/community\/support-view)\/[a-f0-9-]{36}$/.test(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/[a-z.-]+$/.test(p);
+const allowedPath=p=>emojiAsset(p)||teamAvatar(p)||/^\/(?:isci-baxis|api\/community\/support-view)\/[a-f0-9-]{36}$/.test(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/(?:[a-z.-]+|team-i18n\.js)$/.test(p);
 const jsonUnavailable=()=>Response.json({error:'Hesab xidməti müvəqqəti açıla bilmir. Yenidən cəhd edin.',code:'COMMUNITY_UPSTREAM_RESPONSE'},{status:503,headers:{'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
 // Browser navigations get a page with a retry button; only API/asset requests get JSON.
 const wantsPage=(request,path)=>!path.startsWith('/api/')&&!path.startsWith('/community-assets/')&&(request.headers.get('Accept')||'').includes('text/html');
