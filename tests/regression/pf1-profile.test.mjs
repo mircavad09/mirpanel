@@ -27,7 +27,7 @@ test('profile fields, private text and covers',{timeout:110000},async()=>{
   assert.equal((await save({phone:'0501234567'},'Yeni Ad')).status,200,'a page that does not know the field');
   assert.equal((await state()).about,html);assert.equal((await row()).whatsapp,'+994551112233');
   const page=await c.newPage();await page.goto(O+'/profil');
-  const about=page.locator('.account-tab-content textarea');await page.locator('.mpa-list').waitFor();assert.equal(await about.isVisible(),false,'the form waits for the one edit button');await page.getByRole('button',{name:'Redaktə et'}).click();await about.waitFor();assert.equal(await about.inputValue(),html);
+  const about=page.locator('.account-tab-content textarea');await page.locator('.mpa-list').first().waitFor();assert.equal(await about.isVisible(),false,'the form waits for the one edit button');await page.getByRole('button',{name:'Redaktə et'}).click();await about.waitFor();assert.equal(await about.inputValue(),html);
   assert.equal(await page.evaluate(()=>window.hacked),undefined);assert.equal(await page.getByText('WhatsApp').count(),0);
   assert.equal(await page.locator('.account-tab-content input[type=tel]').inputValue(),'50 123 45 67');
   await addCustomer(pool,{id:'p2',email:'basqa@example.com',password:'Test-Pass-123',name:'Başqa Müştəri'});
