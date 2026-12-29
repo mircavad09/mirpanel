@@ -7,6 +7,8 @@ import {orderPlayer} from '../order-player.mjs';
 import {deliveryLines,deliveryRecords,customerStatus,paid} from './order-delivery.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
 import {legacyOrders,withLegacyHistory} from './netflix-room-legacy.mjs';
+import {readyAssignments} from './ready-stock-management.mjs';
+import {publicOrderCode} from './support-customer-orders.mjs';
 import {roomCredentialData,projectRoomCredentials} from './netflix-room-password.mjs';
 import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {orderPresentation} from '../../order-card-presentation.mjs';
@@ -66,9 +68,23 @@ export async function supportReplacementHistory(c,security,userId,orderId){
 }
 const fieldsForDelivery=[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]];
 const stockFields=(value,limited=false)=>fieldsForDelivery.filter(([key])=>(!limited||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}));
+// An account bound from the stock: its own saved login, never a payment order.
+async function adminAssignedOrder(c,security,userId,orderId){
+ const [o]=await readyAssignments(c,userId,{ids:[orderId]});
+ if(!o)return null;
+ const saved=(await c.query('select message_cipher,unit_id from mirpanel_community.ready_stock_management where assignment_id=$1 and user_id=$2',[orderId,userId])).rows[0];
+ let fields=[],message=null,unavailable=true;
+ try{const value=JSON.parse(security.decryptSecret(saved.message_cipher));if(value.id===orderId){fields=stockFields(value);message=typeof value.message==='string'?value.message:null;unavailable=false;}}catch{}
+ const customer=(await c.query(`select u.name,n.member_number::text as "memberNumber" from mirpanel_community."user" u
+  left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id=$1`,[userId])).rows[0];
+ const summary=adminOrderSummary(o,[{id:o.id,order_id:o.id,line_index:0,quantity:1}]);
+ return {...summary,order_code:null,adminAssigned:true,customer,items:summary.items.map(x=>({...x,delivered:1})),
+  payment:{confirmed:false,status:'Admin bağlayıb · yeni ödəniş yoxdur'},dates:{created:o.created_at},customerFields:[],
+  deliveries:[{id:o.id,line:0,quantity:1,at:o.created_at,message,fields,...(unavailable?{unavailable:true}:{})}],cancellation:null,refundedCents:null};
+}
 async function adminLegacyOrder(c,security,userId,orderId){
  const [o]=await legacyOrders(c,userId,{ids:[orderId]});
- if(!o)return null;
+ if(!o)return adminAssignedOrder(c,security,userId,orderId);
  const [r]=await withLegacyHistory(c,userId,{codes:async()=>[]}).codes(orderId);
  const customer=(await c.query(`select u.name,n.member_number::text as "memberNumber" from mirpanel_community."user" u
   left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id=$1`,[userId])).rows[0];
@@ -82,7 +98,7 @@ async function adminLegacyOrder(c,security,userId,orderId){
    room_group_id:r.group_id,room_pin_cipher:r.pin_cipher,room_id:r.room_id,room_name:r.room_name},value);
   deliveries=[{id:r.id,line:0,quantity:1,message:live.message,fields:stockFields(live)}];
  }
- return {...summary,customer,items:summary.items.map(x=>({...x,delivered:1})),
+ return {...summary,order_code:publicOrderCode(o.order_code),adminAssigned:true,customer,items:summary.items.map(x=>({...x,delivered:1})),
   payment:{confirmed:false,status:'Əvvəlki satış · yeni ödəniş yoxdur'},dates:{created:o.created_at},
   customerFields:[],deliveries,cancellation:null,refundedCents:null};
 }

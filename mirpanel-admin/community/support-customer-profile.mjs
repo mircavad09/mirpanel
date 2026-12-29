@@ -2,6 +2,7 @@ import {adminPurchaseEligible,adminPurchaseTotals} from './admin-customer-totals
 import {deliveryRecords} from './order-delivery.mjs';
 import {supportOrderSummary} from './admin-customer-order.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
+import {customerOrderBook} from './support-customer-orders.mjs';
 
 const threadUuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -10,7 +11,7 @@ export async function supportCustomerProfile(pool,threadId){
  if(!threadUuid.test(threadId||''))throw fail(400,'Yazışma seçin.');
  const {rows:[profile]}=await pool.query(`select u.id,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,
   u.email,u."createdAt" as "registeredAt",a.last_seen as "lastSeen",n.member_number::text as "memberNumber",
-  coalesce(w.cents,0)::text as "balanceCents",s.orders as "orderCount",s.spent as "spentCents",
+  coalesce(w.cents,0)::text as "balanceCents",s.spent as "spentCents",
   case when not p.blocked then p.avatar_path end as avatar_path,
   to_regclass('mirpanel_community.user_referral_settings') is not null as has_referrals
   from mirpanel_community.support_threads t join mirpanel_community."user" u on u.id=t.user_id
@@ -23,7 +24,8 @@ export async function supportCustomerProfile(pool,threadId){
    left join mirpanel_community.community_refunds f on f.order_id=o.id
    where l.user_id=u.id and ${adminPurchaseEligible}) s where t.id=$1`,[threadId]);
  if(!profile)throw fail(404,'Bu söhbət üçün müştəri profili tapılmadı.');
- const {avatar_path,has_referrals,...identity}=profile;
+ const {avatar_path,has_referrals,...identity}=profile,{counts}=await customerOrderBook(pool,profile.id);
+ identity.orderCount=counts.all;identity.activeCount=counts.active;
  const [orders,prices,referral]=await Promise.all([
   pool.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
    o.created_at,o.completed_at,o.status,o.checkout_snapshot,o.payment_confirmed,o.payment_source,

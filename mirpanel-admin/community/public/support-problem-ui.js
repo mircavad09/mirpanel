@@ -5,6 +5,7 @@ const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noy
 const statusText=o=>o.state==='preparing'?'Hazırlanır':o.state==='expired'&&o.expiresOn?
  Number(o.expiresOn.slice(8))+' '+months[Number(o.expiresOn.slice(5,7))-1]+(o.expiresOn.slice(5,7)==='04'?'də':'da')+' bitib':o.expiresOn?
  (o.days>0?o.days+' gün qalıb':o.days===0?'Bu gün bitir':'Bitir: '+o.expiresOn.split('-').reverse().join('.')):'Təhvil verilib';
+const orderNumber=order=>order.orderCode?'№'+order.orderCode:'';
 const cleanPlan=s=>String(s||'').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu,'').replace(/endirim(?:li)?/giu,'').replace(/\s{2,}/g,' ').trim();
 function product(order,picker=false,selected=false){
  const row=el('div',null,'mp-problem-product'),img=el('img'),info=el('div');
@@ -16,10 +17,10 @@ function product(order,picker=false,selected=false){
   }
  }catch{}}
  if(picker){
-  const meta=el('small',[cleanPlan(order.plan),'№'+order.orderCode].filter(Boolean).join(' · ')+(selected?'':' · '));
+  const meta=el('small',[cleanPlan(order.plan),orderNumber(order)].filter(Boolean).join(' · ')+(selected?'':' · '));
   if(!selected){const state=el('em',statusText(order));state.dataset.state=order.state||'active';meta.append(state);}
   info.append(el('strong',order.title),meta);
- }else info.append(el('strong',[order.title,order.plan].filter(Boolean).join(' · ')),el('small','№'+order.orderCode+' · '+(order.state==='expired'?'Müddəti bitib':statusText(order))));
+ }else info.append(el('strong',[order.title,order.plan].filter(Boolean).join(' · ')),el('small',[orderNumber(order),order.state==='expired'?'Müddəti bitib':statusText(order)].filter(Boolean).join(' · ')));
  row.append(mark,info);return row;
 }
 export async function openProblemForm({api,threadId,promptId,valid,complete}){

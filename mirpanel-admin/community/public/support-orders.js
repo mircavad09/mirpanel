@@ -92,12 +92,13 @@ function renderDetail(data,body){
  const facts=el('dl',null,'ps-sheet-facts'),fact=(name,value,action)=>{const row=el('div'),detail=el('dd',value);if(action)detail.append(action);row.append(el('dt',name),detail);return row;};
  const lines=orderLines(data);
  const dates=el('span',null,'ps-sheet-dates');
- dates.append(sheetDate(data.dates?.created),icon('M4 12h15m-5-5 5 5-5 5'),data.dates?.cancelled?'ləğv: '+sheetDate(data.dates.cancelled):
+ if(data.adminAssigned)dates.append(sheetDate(data.dates?.created));
+ else dates.append(sheetDate(data.dates?.created),icon('M4 12h15m-5-5 5 5-5 5'),data.dates?.cancelled?'ləğv: '+sheetDate(data.dates.cancelled):
   data.dates?.delivered?sheetDate(data.dates.delivered):'gözlənilir');
  facts.append(fact('Alınıb / Təhvil',null,dates));
  const evidence=data.epointEvidence;
  const method=epointEvidenceText({method:evidence?.method});
- facts.append(fact('Ödəniş',method||supportPaymentText(data.payment)));
+ facts.append(fact('Ödəniş',data.adminAssigned?'Admin bağlayıb':method||supportPaymentText(data.payment)));
  if(evidence?.rrn)facts.append(fact('RRN',evidence.rrn,copyControl(evidence.rrn,'RRN kopyala')));
  const failure=epointFailureText(evidence||{});
  if(failure)facts.append(fact('Ödəniş nəticəsi',failure));
@@ -196,13 +197,14 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
     const lines=orderLines(order),line=lines[0],label=el('span',null,'ps-order-accordion-label');
     const product=line.product||order.product_title||'—';
     label.append(el('strong',product+(lines.length>1?' +'+(lines.length-1):'')),
-     el('small',[line.package||order.plan_name,money(order.amount,order.currency)].filter(Boolean).join(' · ')));
+     el('small',[line.package||order.plan_name,order.adminAssigned&&order.amount==null?null:money(order.amount,order.currency)].filter(Boolean).join(' · ')));
+    if(order.adminAssigned)label.append(el('small','Admin bağlayıb','ps-admin-tag'));
     if(order.hasReplacement)label.append(el('small','↻ Əvəzləmə','ps-replacement-new'));
     const chip=statusChip(order);
     if(order.completedBy)chip.textContent+=' · '+order.completedBy;
     card.append(artwork(line,product),label,chip);
     const ref=el('span',null,'ps-sheet-order-ref');
-    ref.append(el('span','№'+order.order_code),copyControl(String(order.order_code),'Sifariş nömrəsini kopyala'));
+    if(order.order_code)ref.append(el('span','№'+order.order_code),copyControl(String(order.order_code),'Sifariş nömrəsini kopyala'));
     const summary=el('div',null,'ps-sheet-row-head');summary.append(card,ref);
     row.append(summary,panel);body.append(row);if(order.id===orderId&&!card.disabled){orderId=null;queueMicrotask(()=>void detail(order,card,panel));}
    }
@@ -221,7 +223,7 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
 
   card.setAttribute('aria-expanded','true');panel.hidden=false;panel.append(el('p','Sifariş məlumatları yüklənir…'));
   try{const data=await api('order',null,'?'+new URLSearchParams({id:threadId,order:o.id}));
-   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel);if(admin&&!window.MirpanelTeam){const link=el('a','Admin kartında aç','mp-problem-button');link.href='/admin.html?paymentOrder='+encodeURIComponent(o.order_code)+'&orderId='+encodeURIComponent(o.id)+'#paymentOrders';panel.append(link);}
+   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel);if(admin&&!window.MirpanelTeam&&!o.adminAssigned){const link=el('a','Admin kartında aç','mp-problem-button');link.href='/admin.html?paymentOrder='+encodeURIComponent(o.order_code)+'&orderId='+encodeURIComponent(o.id)+'#paymentOrders';panel.append(link);}
   }catch{if(current(turn))panel.replaceChildren(el('p','Sifariş məlumatları yüklənmədi.'),button('Yenidən cəhd et',()=>{panel.hidden=true;void detail(o,card,panel);}));}
  }
  void list();return dialog;

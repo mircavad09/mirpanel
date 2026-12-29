@@ -7,12 +7,12 @@ import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount,problemThanks} from "./support-problem-form.mjs";
 import {adminOrderChatTimeline,resolveOrderChatReply,noticeTexts,orderReceiptChanges} from './order-chat.mjs';
 import {ensureChatNotices,latestNoticeSql} from './chat-notices.mjs';
+import {customerOrderBook} from './support-customer-orders.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
 import {adminCustomerOrder,adminOrderSummary,supportOrderSummary} from './admin-customer-order.mjs';
 import {deliveryRecords,deliveryLines,paid} from './order-delivery.mjs';
-import {liveDeliverySQL} from './delivery-credentials.mjs';
-import {supportCurrentTerms,supportCompletionNames} from './support-order-facts.mjs';
+import {supportCompletionNames} from './support-order-facts.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {supportFile} from './support-media.mjs';
 import {readFile} from 'node:fs/promises';
@@ -171,7 +171,7 @@ async function transcript(c,t,q={},v={},targets=null){
   m.own=owns(m,t,v,team);
   if(m.reply?.sender==='staff'&&!team.has(m.reply.id)&&m.reply.name===null)m.reply.name='Əməkdaş';
   if(m.reply&&team.has(m.reply.id))m.reply.name=team.get(m.reply.id).name;
-  if(!v.staff&&m.problemPayload?.kind==='report')delete m.problemPayload.replacementSource;
+  if(!v.staff&&m.problemPayload?.kind==='report'){delete m.problemPayload.replacementSource;delete m.problemPayload.assignment;}
   delete m.actor_id;
   if(!v.staff)delete m.team_author_id;
  }
@@ -372,7 +372,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   }
   else if(action==='typing'){if(!aiReady)throw fail(503,'Yazma göstəricisi əlçatan deyil.');await requireAllowed(c,identity.userId);result=await supportTyping(c,t,'customer',b.active);}
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
-  else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:await problemChoices(c,identity.userId,loadCatalog)};}
+  else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:(await problemChoices(c,identity.userId,loadCatalog)).map(({assignment,...choice})=>choice)};}
   else if(action==='thread')result=await transcript(c,t,q,viewer);
   else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,customerReadSeq:String(t.customer_read_seq),unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
@@ -645,11 +645,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='thread'){
    const profile=t.user_id?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,case when p.blocked=false then p.avatar_path end avatar_path,u."createdAt" registered_at from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.user_id])).rows[0]:null;
    const canViewOrders=!!t.user_id&&(role.owner||role.orders);
-   const overview=canViewOrders&&!q.after&&!q.before&&q.overview==='1'?(await c.query(`select
-    (select cents::text from ${S}wallet_accounts where user_id=$1) "balanceCents",
-    count(*)::int "orderCount"
-    from ${S}community_order_owners own join public.payment_orders o on o.id=own.order_id
-    where own.user_id=$1`,[t.user_id])).rows[0]:null;
+   const overview=canViewOrders&&!q.after&&!q.before&&q.overview==='1'?{balanceCents:(await c.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[t.user_id])).rows[0]?.cents??null}:null;
+   if(overview){const {counts}=await customerOrderBook(c,t.user_id);overview.orderCount=counts.all;overview.activeCount=counts.active;}
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
    result.viewers=t.status==='closed'?[]:supportViewers.snapshot([t.id])[t.id]||[];
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
@@ -658,37 +655,33 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    else if(!adminTimeline&&canViewOrders)result.readOrderEvents=await orderReceiptChanges(c,t.user_id);
   }
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
-   const {activeIds}=await supportCurrentTerms(c,t.user_id);
+   const {entries,counts}=await customerOrderBook(c,t.user_id);
    const filter=['all','active','ended','cancelled'].includes(q.filter)?q.filter:'all';
-   const scope=`select o.id,case
-    when o.status in ('cancelled','canceled','rejected','expired','failed','refunded','returned') or o.fulfillment_cancellation->>'full'='true' then 'cancelled'
-    when not(o.id=any($2::uuid[])) and (o.status='completed' or o.completed_at is not null or
-     (o.payment_confirmed and o.status in ('approved','reviewing') and
-      (select coalesce(sum(d.quantity),0) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')})>=coalesce(o.quantity,1))) then 'ended'
-    else 'active' end bucket from public.payment_orders o
-    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1`;
-   const counts=(await c.query(`with scoped as (${scope})
-    select count(*)::int "all",count(*) filter(where bucket='active')::int active,
-    count(*) filter(where bucket='ended')::int ended,count(*) filter(where bucket='cancelled')::int cancelled from scoped`,[t.user_id,activeIds])).rows[0];
-   const orders=(await c.query(`with scoped as (${scope})
-    select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
+   const shown=entries.filter(x=>filter==='all'||x.bucket===filter);
+   if(q.focus)shown.sort((a,b)=>(b.id===q.focus)-(a.id===q.focus));
+   const pageEntries=shown.slice((page-1)*20,page*20),more=shown.length>page*20,bound=new Map(pageEntries.filter(x=>x.assigned).map(x=>[x.id,x.assigned]));
+   const loaded=new Map((await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
     o.created_at,o.status,o.completed_at,o.payment_confirmed,o.checkout_snapshot,o.fulfillment_cancellation,
     to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->>'plan_stopped_at' plan_stopped_at
-    from scoped join public.payment_orders o on o.id=scoped.id where ($4='all' or scoped.bucket=$4)
-    order by (o.id::text=$5) desc,(o.id=any($2::uuid[])) desc,o.created_at desc,o.id desc limit 21 offset $3`,[t.user_id,activeIds,(page-1)*20,filter,q.focus||''])).rows;
-   const ids=orders.slice(0,20).map(x=>x.id);
+    from public.payment_orders o where o.id=any($1::uuid[])`,[pageEntries.filter(x=>!x.assigned).map(x=>x.id)])).rows.map(x=>[x.id,x]));
+   const orders=pageEntries.map(x=>loaded.get(x.id)||bound.get(x.id)?.row).filter(Boolean);
+   const ids=[...loaded.keys()];
    const records=await deliveryRecords(c,ids),completers=await supportCompletionNames(c,ids),replaced=new Set();
    const catalog=ids.length&&loadCatalog?await loadCatalog().catch(()=>null):null;
    const artwork=new Map((catalog?.products||[]).map(p=>[p.id,p.image]));
    if(role.owner&&!teamId&&ids.length&&(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
     for(const row of (await c.query(`select distinct order_id from ${S}problem_stock_deliveries where user_id=$1 and order_id=any($2::uuid[])`,[t.user_id,ids])).rows)replaced.add(row.order_id);
    }
-   result={readOnly:true,canViewDetails:role.owner||role.credentials,page,counts,total:counts[filter],more:orders.length>20,
-    orders:orders.slice(0,20).map(o=>{
-     const summary=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));
+   result={readOnly:true,canViewDetails:role.owner||role.credentials,page,counts,total:counts[filter],more,
+    orders:orders.map(o=>{
+     const account=bound.get(o.id);
+     const summary=supportOrderSummary(o,account?[{order_id:o.id,line_index:0,quantity:1}]:records.filter(r=>r.order_id===o.id));
      const items=summary.items.map((item,i)=>({...item,product:item.product||deliveryLines(o)[i]?.title||o.product_title,
       image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
      const completedBy=summary.presentation.state==='completed'?[...completers.get(o.id)||[]].join(', '):null;
+     if(account)return {...summary,items,order_code:account.code,expiresOn:account.until,adminAssigned:true,bucket:account.bucket,completedBy:null,
+      presentation:{state:account.bucket==='active'?'completed':account.bucket==='cancelled'?'cancelled':'subscription_ended',label:account.bucket==='active'?'Aktiv':account.bucket==='cancelled'?'Ləğv edildi':account.released?'Geri alınıb':'Bitib'},
+      hasReplacement:false,canViewDetails:role.owner,paymentConfirmed:false};
      return {...summary,items,completedBy,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
     })};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}

@@ -311,7 +311,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    line.append(el('strong',name),viewerStack(t.id));sub.append(preview,time);
    if(t.unread){const count=el('b',t.unread,'ps-unread-count');count.setAttribute('aria-label',t.unread+' oxunmamış mesaj');sub.append(count);}
    body.append(line,sub);
-   if(t.problem)body.append(el('small','⚠ '+t.problem.product+' · №'+t.problem.orderCode,'ps-problem-badge'));
+   if(t.problem)body.append(el('small','⚠ '+t.problem.product+(t.problem.orderCode?' · №'+t.problem.orderCode:''),'ps-problem-badge'));
    b.append(listAvatar(name,t.listAvatarUrl||t.avatarUrl,t.online),body);
    if((scoped||t.redirected&&!data.owner)&&t.assigned_to&&t.assigned_to!==data.actor)b.disabled=true;
    if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;paintSendIndicator(b);nextRows.push(b);
@@ -323,26 +323,36 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  }
  const canAutoOpen=()=>alive&&admin&&!document.hidden&&
   !detail.querySelector('.ps-compose textarea')?.value.trim()&&!composer?.state?.file&&!document.querySelector('dialog[open]');
+ async function adminRequest(path,options){
+  const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
+  if(!session.ok)throw Error('Admin sessiyası bitib.');
+  const csrf=(await session.json()).csrfToken;
+  const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}});
+  const result=await response.json();
+  if(!response.ok)throw Object.assign(Error(result.error||'Əvəzləmə açıla bilmədi.'),{status:response.status});
+  return result;
+ }
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
-  if(data.canViewOrderDetails&&(admin||report.deliveryId&&!['expired','preparing'].includes(report.state))){
+  if(report.assignment&&data.canViewOrderDetails&&report.state!=='expired'){
+   if(automatic&&!canAutoOpen())return;
+   try{
+    const {openAssignedProblem}=await import('./support-assigned-problem.js?v=ds-1');
+    openAssignedProblem({report,customer:data.customerName,button:trigger,
+     // Only the owner changes accounts; everyone else keeps "Hesab işləyir".
+     swap:admin&&!window.MirpanelTeam?input=>adminRequest('/api/admin/payment-ready-stock',{method:'POST',body:JSON.stringify({assignedStock:input})}):null,
+     resolveWorking:()=>api('problem-account-works',{threadId,assignmentId:report.assignment.id}),openDraft:openProblemDraft,onSent:load});return;
+   }catch(error){say(error);}
+  }
+  if(!report.assignment&&data.canViewOrderDetails&&(admin||report.deliveryId&&!['expired','preparing'].includes(report.state))){
    try{
     const {openProblemStock}=await import('./problem-stock-admin.js?v=sx-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
-    const requestAdmin=async(path,options)=>{
-     const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
-     if(!session.ok)throw Error('Admin sessiyası bitib.');
-     const csrf=(await session.json()).csrfToken;
-     const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}});
-     const result=await response.json();
-     if(!response.ok)throw Object.assign(Error(result.error||'Əvəzləmə açıla bilmədi.'),{status:response.status});
-     return result;
-    };
-    await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,
+    await openProblemStock({api:adminRequest,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,
      ownerAnchor:admin?{orderId:report.orderId,deliveryId:report.deliveryId,productLineId:report.productLineId,productId:report.productId}:null,
      productName:report.title,translate:x=>x,deliveryId:report.deliveryId,report:{...report,code:report.orderCode,customer:data.customerName},
      readCurrent:(row,reveal)=>{
       const query=new URLSearchParams({problemDelivery:row.deliveryId,reveal:reveal?'1':'0'});
-      return window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts?'+query):
+      return window.MirpanelTeam?.role==='staff'?adminRequest('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts?'+query):
        api('order',null,'?'+new URLSearchParams({id:threadId,order:report.orderId,delivered:'1',...Object.fromEntries(query)}));
      },
      resolveWorking:row=>api('problem-account-works',{threadId,orderId:report.orderId,deliveryId:row.deliveryId}),
@@ -566,13 +576,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   title.append(first,tools);append(title);
   const viewerWarning=el('div',null,'ps-viewer-warning');viewerWarning.hidden=true;append(viewerWarning);paintViewers();
   if(canOrders||thread.overview){
-   const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,registeredAt}=thread.overview||{};
+   const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,activeCount,registeredAt}=thread.overview||{};
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
    summary.setAttribute('aria-label','Söhbət məlumatları');
    const wallet=profile&&canOrders?btn('',()=>profile.showBalance(id,wallet,name)):el('span');
    wallet.setAttribute('aria-label','Balans');wallet.append(smallIcon('M4 7l12-3v3M3 7h18v13H3zM15 11h6v5h-6z'),el('b',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'));
    const orders=btn('',()=>showOrders(id,orders));orders.className='ps-orders-open';
-   orders.setAttribute('aria-label',orderCount==null?'Sifarişləri aç':orderCount+' sifariş');orders.append(smallIcon('M5 8h14v13H5zM9 8V6a3 3 0 0 1 6 0v2'),el('b',orderCount??'—'),el('span','sifariş','ps-overview-label'));
+   orders.setAttribute('aria-label',orderCount==null?'Sifarişləri aç':orderCount+' sifariş'+(activeCount?' · '+activeCount+' aktiv':''));orders.append(smallIcon('M5 8h14v13H5zM9 8V6a3 3 0 0 1 6 0v2'),el('b',orderCount??'—'),el('span','sifariş','ps-overview-label'));if(activeCount)orders.append(el('span','· '+activeCount+' aktiv','ps-overview-active'));
    const customer=el('span');customer.append(smallIcon('M4 6h16v15H4zM8 3v5m8-5v5M4 11h16'),el('b',age===null?'—':age>=30?Math.floor(age/30)+' ay':age+' gün'),el('span','müştəri','ps-overview-label'));
    summary.append(wallet,orders,customer);append(summary);
   }

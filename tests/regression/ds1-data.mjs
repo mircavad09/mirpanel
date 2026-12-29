@@ -1,9 +1,16 @@
 // DS-1 fixtures: synthetic customers, orders and admin-bound accounts. Never a real person or account.
 import {randomUUID,randomBytes} from 'node:crypto';
+import {ensureReadyStockManagement} from '../../mirpanel-admin/community/ready-stock-management.mjs';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
 const S='mirpanel_community.';
 export const day=n=>new Date(Date.now()+4*3600000+n*86400000).toISOString().slice(0,10);
+export async function stockTables({db,pool}){
+ await pool.query('alter table mirpanel_community.shop_checkouts add column if not exists order_id uuid;create table if not exists mirpanel_community.shop_drafts(id uuid primary key);create table if not exists mirpanel_community.shop_lines(checkout_id uuid,draft_id uuid,reservation_id uuid,product_id text,quantity integer,snapshot jsonb)');
+ for(const name of ['ready-stock-migration.sql','ready-stock-product-messages-migration.sql','netflix-room-stock.sql','netflix-room-restock.sql','netflix-room-sheets.sql','subscriptions-migration.sql','netflix-room-renewal.sql','netflix-room-legacy.sql','netflix-room-sale.sql','customer-activity-migration.sql'])
+  await db.exec(db.read('mirpanel-admin/community/'+name));
+ await ensureReadyStockManagement(pool);
+}
 export function data(pool,security){
  // Seeded history does not go through checkout, so the stock triggers of a live sale stay out of it.
  async function seed(sql,values){const c=await pool.connect();try{await c.query('begin');await c.query('set local session_replication_role=replica');await c.query(sql,values);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
