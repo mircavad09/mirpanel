@@ -55,9 +55,37 @@
  const mobileProfile=matchMedia('(max-width: 767px)');
  const mobileChat=matchMedia('(max-width: 850px)');
  function dockProfile(slot=document.querySelector('.profile-support-slot')){
-  const target=!opened&&!pageLock&&mobileProfile.matches&&slot?.isConnected?slot:document.body;
+  // An open cart window makes the rest of the page inert, so the button lives inside it meanwhile.
+  const target=cartLayer()||(!opened&&!pageLock&&mobileProfile.matches&&slot?.isConnected?slot:document.body);
   if(host.parentElement!==target)target.append(host);
+  scheduleClear();
  }
+ const cartLayer=()=>document.querySelector('dialog.mir-cart-modal-layer[open]');
+ // Cart and checkout: the button stands clear of the pay button, every price and the bottom menu.
+ const checkout=()=>[cartLayer()].filter(Boolean).concat(cartLayer()?[]:[...document.querySelectorAll('#shopApp,#modal.paymentFlowOpen')]);
+ let clearFrame=0;
+ function scheduleClear(){if(!clearFrame)clearFrame=requestAnimationFrame(()=>{clearFrame=0;keepClear();});}
+ function keepClear(){
+  const roots=opened?[]:checkout();
+  if(!roots.length){if(host.dataset.supportClear!==undefined){delete host.dataset.supportClear;host.style.removeProperty('--support-base');}return;}
+  const size=56,gap=8,height=window.visualViewport?.height||innerHeight,right=innerWidth-toggle.getBoundingClientRect().right,left=innerWidth-(right>=0&&right<60?right:16)-size;
+  const nav=document.querySelector('.browser-bottom-nav'),navBox=cartLayer()?null:nav?.getBoundingClientRect(),hard=[],soft=[];
+  const near=n=>{const r=n.getBoundingClientRect();return r.width&&r.height&&r.right>left-gap&&r.left<left+size+gap&&r.bottom>0&&r.top<height?r:null;};
+  for(const root of roots)for(const n of root.querySelectorAll('button,a,input,select,textarea,footer,strong,b,span,s,del,small')){
+   if(host.contains(n))continue;
+   const pay=n.matches('.mir-cart-modal-layer .mir-cart-drawer>footer,.mir-cart-next,.checkout-final-submit,.paymentSubmitActions button,#paymentFlowFooter button,button[type=submit]'),price=!n.childElementCount&&n.textContent.length<24&&n.textContent.includes('₼'),control=n.matches('button,a,input,select,textarea');
+   if(!pay&&!price&&!control)continue;
+   const r=near(n);if(r)(pay||price?hard:soft).push(r);
+  }
+  const floor=navBox?.height&&navBox.top<height?height-navBox.top+12:20,hits=(list,bottom)=>list.some(r=>r.bottom>height-bottom-size-gap&&r.top<height-bottom+gap);
+  let best=floor,cost=Infinity;
+  for(let bottom=floor;bottom<height-size-90;bottom+=8){const c=(hits(hard,bottom)?1e6:0)+(hits(soft,bottom)?1e4:0)+bottom;if(c<cost){cost=c;best=bottom;}}
+  host.dataset.supportClear='';host.style.setProperty('--support-base',Math.round(best+innerHeight-height)+'px','important');
+ }
+ window.addEventListener('mirpanel:modal-layer',()=>dockProfile());
+ for(const name of ['scroll','resize'])window.addEventListener(name,()=>{if(checkout().length||host.dataset.supportClear!==undefined)scheduleClear();},{passive:true,capture:true});
+ for(const name of ['mirpanel:route-ready','mirpanel:navigated'])window.addEventListener(name,scheduleClear);
+ new MutationObserver(records=>{if((checkout().length||host.dataset.supportClear!==undefined)&&records.some(r=>!host.contains(r.target)))scheduleClear();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
  dockProfile();
  mobileProfile.addEventListener('change',()=>dockProfile());
  window.addEventListener('mirpanel:profile-support-slot',e=>dockProfile(e.detail));

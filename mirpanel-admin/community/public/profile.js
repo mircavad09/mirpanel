@@ -59,7 +59,7 @@ export async function renderProfile({app,state,api,readOnly=false,overview,logou
   node('div',{class:'mpa-st mpa-bal'},node('a',{class:'mpa-bal-link',href:'/profil?tab=odenislerim','aria-label':'Balans, ödənişlərə bax'},node('span',{class:'mpa-q'},glyph('wal',20)),node('span',{class:'mpa-x'},node('span',{class:'mpa-m'},'Balans'),balance)),
    locked(linkTo('Artır','/balans','mpa-b y','plus'))),orders.card,active.card,month.card);
 
- /* Editor: open by default, inside the page */
+ /* Editor: inside the page, opened by the button in the header card */
  const field=(title,control,...more)=>node('label',{class:'mpa-fl'},title,control,...more);
  const input=attrs=>node('input',{class:'mpa-in',...attrs});
  const box=(...parts)=>node('span',{class:'mpa-ip'},...parts);
@@ -83,17 +83,17 @@ export async function renderProfile({app,state,api,readOnly=false,overview,logou
  async function confirmEmail(){const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=code-queue-20261130');if(!signal.aborted)await requestEmailConfirmation();}
  if(p.emailVerified===false){verify.setAttribute('aria-label','E-poçtu təsdiqlə');verify.textContent='E-poçtu təsdiqlə';verified.append(readOnly?node('em',{class:'mpa-yellow'},'Təsdiqlənməyib'):verify);}
  else verified.append(node('em',{class:'mpa-green'},glyph('ok',15),'Təsdiqlənib'));
- const save=node('button',{type:'submit',class:'mpa-b y'},'Yadda saxla'),cancel=pill('Ləğv et',()=>{if(!busy){reset();editor.open=false;}});
+ const save=node('button',{type:'submit',class:'mpa-b y'},'Yadda saxla'),cancel=pill('Ləğv et',()=>{if(!busy){reset();editor.hidden=true;}});
  const form=node('form',{class:'mpa-ob',novalidate:true},
   node('div',{class:'mpa-n2 pair'},field('Adınız',box(first)),field('Soyadınız',box(last))),
   node('div',{class:'mpa-n2'},field('E-poçt',box(email,verified)),field('Telefon nömrəsi',box(prefix,phone))),
   node('div',{class:'mpa-fl'},'Sosial şəbəkələr',node('div',{class:'mpa-n3'},socials.map(([key,icon])=>box(glyph(icon,17),link[key])))),
   hasAbout?field('Haqqınızda',node('span',{class:'mpa-area'},about),count):null,error,say,
   readOnly?null:sheetActions(cancel,save));
- const summary=node('summary',{class:'mpa-oh'},node('span',{class:'mpa-yellow'},glyph('pen')),node('span',{class:'mpa-x'},node('b',{},readOnly?'Profil məlumatları':'Profili redaktə et')),node('span',{class:'mpa-arr'},glyph('dn')));
- const editor=node('details',{class:'mpa-c mpa-editor',open:true},summary,form);
+ // Closed until the one "Redaktə et" above is pressed; a reader's view has no such button and shows the data.
+ const editor=node('section',{class:'mpa-c mpa-editor','aria-label':readOnly?'Profil məlumatları':'Profili redaktə et'},form);editor.hidden=!readOnly;
  if(readOnly)for(const control of form.querySelectorAll('input,textarea'))control.readOnly=true;
- function showEditor(focus){editor.open=true;if(focus===true){editor.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});first.focus({preventScroll:true});}}
+ function showEditor(focus){editor.hidden=false;if(focus===true){editor.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});first.focus({preventScroll:true});}}
  form.addEventListener('input',e=>{if(e.target===phone)paintPrefix();if(e.target===about)countAbout();say.textContent='';dirty=values()!==saved;guard();});
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(busy||readOnly)return;error.textContent='';say.textContent='';

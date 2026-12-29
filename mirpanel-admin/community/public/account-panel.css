@@ -34,7 +34,9 @@ body.profile-screen #communityApp{min-block-size:calc(100vh - 6rem);min-block-si
  body.profile-screen .community-shell{margin-top:0}
  .account-panel{display:block}
  .account-sidebar{display:contents}
- .account-tabs{position:sticky;top:var(--account-top,0px);z-index:20;display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;margin:0 -12px 2px;padding:8px 12px 9px;background:#0b0c0ef2;touch-action:pan-x pan-y}
+ .account-tabs{position:sticky;top:var(--account-top,0px);z-index:20;display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;margin:0 -12px 2px;padding:8px 12px 9px;background:#0b0c0ef2;touch-action:pan-x pan-y;transition:transform .24s ease,visibility .24s}
+ body.mpa-tabs-away .account-tabs{transform:translateY(-101%);visibility:hidden}
+ @media(prefers-reduced-motion:reduce){.account-tabs{transition:none}}
  .account-tabs[data-dragging=true]{cursor:grabbing}
  .account-panel .account-tabs .account-tab{height:38px;min-height:38px;gap:7px;padding:0 14px;border:1px solid #2b2e36;border-radius:19px;background:#17181c;color:#c6cad2;font:600 13.5px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif}
  .account-tab svg{width:16px;height:16px}

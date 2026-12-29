@@ -157,7 +157,6 @@ html body.home-page #homeHero.no-main-banner{grid-template-columns:minmax(0,1fr)
  .home-page .home-trending-all{padding-inline:8px}
  .home-page .home-trending h2{font-size:16px}
  .home-page #aiSupportToggle[aria-expanded="false"]{bottom:calc(82px + env(safe-area-inset-bottom))}
- .home-page.home-support-scroll-down #aiSupportToggle[aria-expanded="false"]:not(:focus-visible){opacity:0;visibility:hidden;pointer-events:none}
 }
 @media(max-width:767px){
  html body.home-page #homeHero .desktop-home-highlight small{display:block}

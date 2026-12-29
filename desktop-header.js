@@ -28,8 +28,7 @@
   let strip=header.querySelector('.desktop-service-strip');
   if(!strip){
    strip=document.createElement('div');strip.className='desktop-service-strip';
-   strip.innerHTML='<div class="desktop-service-inner"><div class="desktop-service-info">'+svg('M13 2 4 14h7l-1 8 10-12h-7l1-8')+'<span><b>Anında təhvil</b> · 7/24 avtomatik</span><button type="button" data-desktop-support-status><i></i><b>Canlı dəstək</b><span></span></button></div><nav aria-label="Məlumat"><a href="/haqqimizda">Haqqımızda</a><a href="/sertler">Şərtlər</a><a href="/elaqe">Əlaqə</a></nav></div>';
-   strip.querySelector('button').onclick=()=>header.querySelector('.desktop-support-link')?.click();
+   strip.innerHTML='<div class="desktop-service-inner"><div class="desktop-service-info">'+svg('M13 2 4 14h7l-1 8 10-12h-7l1-8')+'<span><b>Anında təhvil</b> · 7/24 avtomatik</span><span data-desktop-support-status><i></i><b>Canlı dəstək</b><span></span></span></div><nav aria-label="Məlumat"><a href="/haqqimizda">Haqqımızda</a><a href="/sertler">Şərtlər</a><a href="/elaqe">Əlaqə</a></nav></div>';
    header.insertBefore(strip,inner);
   }
   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(new Date()));

@@ -28,11 +28,14 @@ button.support-faq-question::after{content:'⌄';flex:none;color:#e4c743;font-si
 .support-faq-answer{margin:5px 0 4px;padding:12px;border:1px solid #5d563333;border-radius:12px;background:#0d110f}.support-faq-answer small{color:#d8bd54;font-size:11px;font-weight:650}.support-faq-answer p{margin:7px 0 0;font-size:14px;line-height:1.65;color:#dbe0d9;overflow-wrap:anywhere}
 .support-history-link{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;margin-top:10px;padding:8px 12px;border:1px solid #83722e;border-radius:10px;color:#ffdf55;text-decoration:none;font-size:14px;font-weight:650}
 .support-faq-operator{border-color:#2d684a;color:#8be9b2;background:#17342566}.support-faq-question:hover{filter:brightness(1.12)}
-body:has(.modal.show) #supportWidget,body.paymentCheckoutOpen #supportWidget,body:has(dialog[open]) #supportWidget,body.spotifyConfirmationActive #supportWidget,body.orderConfirmationActive #supportWidget,body.spotifyLoginFormActive #supportWidget,body.netflixOrderModalActive #supportWidget{visibility:hidden;pointer-events:none}
+body:has(.modal.show:not(.paymentFlowOpen)) #supportWidget,body:has(dialog[open]:not(.mir-cart-drawer,.mir-cart-modal-layer)) #supportWidget,body.spotifyConfirmationActive #supportWidget,body.orderConfirmationActive #supportWidget,body.spotifyLoginFormActive #supportWidget,body.netflixOrderModalActive #supportWidget{visibility:hidden;pointer-events:none}
 @media(max-width:850px){body.has-bottom-nav:not(.paymentCheckoutOpen){padding-bottom:calc(var(--browser-nav-height,64px) + env(safe-area-inset-bottom,0px) + 82px)!important}html.community-chat-screen body.has-bottom-nav{padding-bottom:0!important}}
 @media(max-width:850px){body.has-bottom-nav #supportWidget{--support-base:calc(var(--browser-nav-height,64px) + env(safe-area-inset-bottom,0px) + 12px)}body #supportWidget .support-fab{height:46px;padding:0 12px;font-size:13px!important;border-radius:14px}#supportWidget .support-ai{right:10px}#aiSupportPanel{right:10px;width:calc(100vw - 20px);max-width:390px;max-height:min(var(--support-panel-limit,100dvh),calc(100dvh - var(--support-base) - 76px))}}
 @media(prefers-reduced-motion:reduce){#supportWidget *,#supportWidget *::before,#supportWidget *::after{transition:none!important;animation:none!important}}
-body:has([data-shop-checkout],.mir-cart-drawer[open]) #supportWidget{display:none!important;pointer-events:none!important}
+body.paymentCheckoutOpen #supportWidget .support-fab{z-index:10001}body.paymentCheckoutOpen :is(#supportBackdrop,#aiSupportPanel){z-index:10002}
+#supportWidget[data-support-clear] .support-fab{transition:bottom .18s ease,background .18s;z-index:2147483646}
+body:has(.mir-cart-drawer[open]) #supportWidget :is(#supportBackdrop,#aiSupportPanel){z-index:2147483646}
+@media(max-width:767px){.mir-cart-modal-layer>#supportWidget .support-ai.support-fab{right:24px}}
 @media(max-width:850px){
 }
 /* Compact support launchers; existing dialogs and safe-area offsets stay unchanged. */

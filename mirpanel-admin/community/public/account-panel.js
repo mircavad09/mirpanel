@@ -27,7 +27,7 @@ export function renderAccountPanel(ctx){
   if(persist&&location.pathname==='/profil'&&selected===accountTab(location.search))try{history.replaceState({...history.state,profileScroll:scrollY},'');}catch{/* Browser may already be closing the document. */}
  }
  window.addEventListener('pagehide',()=>rememberScroll(true),{capture:true,signal:life.signal});
- const dispose=()=>{if(stopped)return;rememberScroll();stopped=true;load++;life.abort();if(window.mirpanelAccountNavigate===navigate)window.mirpanelAccountNavigate=null;disposeChild?.();document.body.classList.remove('mpa-fab-away');app.replaceChildren();};
+ const dispose=()=>{if(stopped)return;rememberScroll();stopped=true;load++;life.abort();if(window.mirpanelAccountNavigate===navigate)window.mirpanelAccountNavigate=null;disposeChild?.();document.body.classList.remove('mpa-tabs-away');app.replaceChildren();};
  const nav=el('nav',{class:'account-tabs','aria-label':'Hesab bölmələri'}),sidebar=el('aside',{class:'account-sidebar'},nav),content=el('section',{class:'account-tab-content mpa'}),shell=el('div',{class:'account-panel'},sidebar,content);app.replaceChildren(shell);
  nav.innerHTML=accountMenu(accountTab(location.search));watchPictures(content,life.signal);
  // The tabs stay right under the site's own header, whose height differs per page and width.
@@ -36,9 +36,11 @@ export function renderAccountPanel(ctx){
   const place=()=>shell.style.setProperty('--account-top',(getComputedStyle(header).position==='sticky'||getComputedStyle(header).position==='fixed'?header.offsetHeight:0)+'px');
   const watch=new ResizeObserver(place);watch.observe(header);place();life.signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
  }
- // On a phone the support button steps aside while reading down and returns on the way up.
+ // On a phone the row of sections slides under the header while reading down and returns on the way up.
+ // It only moves by transform, so nothing below it shifts. A bounce at the end of the page is not "up".
  let lastY=scrollY;
- window.addEventListener('scroll',()=>{const y=Math.max(0,scrollY),d=y-lastY;if(Math.abs(d)<8)return;lastY=y;document.body.classList.toggle('mpa-fab-away',d>0&&y>60);},{passive:true,signal:life.signal});
+ window.addEventListener('scroll',()=>{const end=document.documentElement.scrollHeight-innerHeight,y=Math.min(Math.max(0,scrollY),Math.max(0,end)),d=y-lastY;if(Math.abs(d)<8&&y>60)return;lastY=y;document.body.classList.toggle('mpa-tabs-away',d>0&&y>60);},{passive:true,signal:life.signal});
+ nav.addEventListener('focusin',()=>document.body.classList.remove('mpa-tabs-away'),{signal:life.signal});
  let pressed=null;
  const releasePress=()=>{pressed?.removeAttribute('data-pressed');pressed=null;};
  nav.addEventListener('pointerdown',e=>{

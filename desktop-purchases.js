@@ -86,14 +86,6 @@ document.addEventListener('click',event=>{
  if(document.getElementById('aiSupportToggle'))open();
  else document.querySelector('script[data-support-loader]')?.addEventListener('load',open,{once:true});
 });
-let lastHomeScroll=0;
-window.addEventListener('scroll',()=>{
- const top=Math.max(0,window.scrollY);
- if(document.body.classList.contains('home-page')&&top!==lastHomeScroll){
-  document.body.classList.toggle('home-support-scroll-down',top>lastHomeScroll&&top>48);
- }
- lastHomeScroll=top;
-},{passive:true});
 
 function updateSupportHours(root=document.querySelector('#homeHero .desktop-home-highlights')){
  if(!root || document.hidden)return;
