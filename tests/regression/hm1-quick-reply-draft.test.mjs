@@ -14,10 +14,16 @@ test.after(async()=>{await p?.close();},{timeout:20000});
 test.afterEach(()=>{assert.deepEqual(p.errors.splice(0),[]);});
 const editor=page=>page.locator('.sc-template-editor textarea'),save=page=>page.locator('.sc-template-save');
 const problem=async(page,text)=>{const e=page.locator('.sc-template-error:not([hidden])');await e.waitFor();assert.equal(await e.textContent(),text);};
+// The sign-in ends for good: a background write already on its way would bring a renewed cookie back.
+const endSignIn=async(c,page,keep)=>{await page.route('**/api/**',route=>keep(route.request())?route.fallback():route.abort());await page.waitForTimeout(500);await c.clearCookies({name:'mirpanel_session'});};
+// The page's own 15-second check also notices the end of the sign-in and closes the chat (the text is kept for the
+// next sign-in). Whether it falls on the measured step was chance; only this check is held back.
+const quiet=page=>page.addInitScript(()=>{const real=window.setTimeout;window.setTimeout=(f,ms,...a)=>real(f,ms===15000?3600000:ms,...a);});
 const REPLIES='**/api/{admin/,}team/personal-replies*';
 
 test('every failure keeps the text and names its cause; one message is created',{timeout:90000},async()=>{
  const c=await p.context();await p.login(c);const page=await c.newPage();
+ await quiet(page);
  await p.chat(page,'/admin.html');await p.list(page);await page.locator('.sc-template-add').click();
  const text='Bir dəfə yazılan mətn',count=async()=>(await p.rows('owner')).filter(x=>x===text).length;
  await editor(page).fill(text);
@@ -46,17 +52,20 @@ test('every failure keeps the text and names its cause; one message is created',
  await editor(page).fill('Əlli birinci');await save(page).click();await problem(page,'Ən çox 50 hazır mesaj saxlamaq olar. Əvvəl birini silin.');
  assert.equal((await p.rows('owner')).length,50);
  // The sign-in really ended.
- await c.clearCookies({name:'mirpanel_session'});await save(page).click();await problem(page,'Sessiya bitib. Yenidən daxil ol.');
+ await endSignIn(c,page,q=>q.method()==='GET'||q.url().includes('personal-replies'));await save(page).click();await problem(page,'Sessiya bitib. Yenidən daxil ol.');
  assert.equal(await editor(page).inputValue(),'Əlli birinci');
  await c.close();
 });
 
 test('a live conversation event after the sign-in ended does not close the window with the unsaved text',{timeout:60000},async()=>{
  const c=await p.context();await p.login(c);const page=await c.newPage();
+ await quiet(page);
  await p.chat(page,'/admin.html');await p.list(page);await page.locator('.sc-template-add').click();
  await editor(page).fill('Yarımçıq mətn');
  await page.waitForFunction(()=>window.mirpanelSupportStreamReady===true);
- await c.clearCookies({name:'mirpanel_session'});
+ // Reads started by opening the chat finish first; only the event below meets the ended sign-in.
+ await page.waitForTimeout(1500);
+ await endSignIn(c,page,q=>q.method()==='GET'||q.url().includes('personal-replies'));
  const refused=page.waitForResponse(r=>/\/support\/(?:list|summary)/.test(r.url())&&[401,403].includes(r.status()));
  await supportCustomer(p.h.pool,{userId:'a'},'send',{threadId:p.threadId,clientId:randomUUID(),body:'Yeni sınaq mesajı'});
  await refused;await page.waitForTimeout(300);
