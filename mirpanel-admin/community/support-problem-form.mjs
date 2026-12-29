@@ -7,7 +7,7 @@ import {liveDeliverySQL} from './delivery-credentials.mjs';
 import {assignedAccounts} from './support-customer-orders.mjs';
 const S='mirpanel_community.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
-export const problemPrompt='Zəhmət olmasa, problem olan məhsulu seçin.';
+export {supportProblemPrompt as problemPrompt} from './public/support-staff-display.js';
 export {supportProblemConfirmation as problemThanks} from './public/support-staff-display.js';
 import {supportProblemConfirmation as problemThanks} from './public/support-staff-display.js';
 export const problemId=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);

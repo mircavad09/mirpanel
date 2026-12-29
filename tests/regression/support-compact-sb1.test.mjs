@@ -12,7 +12,7 @@ test('compact support notices, inline decision and link-only affordances are wir
  assert.match(staff,/mp-topup-inline/);
  assert.match(chat,/sc-link-only/);
  assert.match(chat,/m\.reactions\.length===1.*m\.myReaction/);
- assert.match(customer,/away\?'Operatorlar 10:00-da qayıdır'/);
+ assert.match(customer,/away\?'10:00-da cavab verəcəyik'/);
 });
 
 test('real chat message renderer keeps link-only bubbles clear and reactions compact',{timeout:60000},async()=>{
@@ -44,8 +44,9 @@ test('real chat message renderer keeps link-only bubbles clear and reactions com
    assert.equal(Math.round(tag.height),23);assert(tag.y>=row.y+row.height-16&&tag.y+tag.height<=next.y);
    await badge.click();assert.deepEqual(await page.evaluate(()=>window.mutations),['💛']);
    for(const id of ['link','last']){
-    const row=page.locator('[data-message-id='+id+']');await row.hover();await row.locator('.sc-menu-trigger').click();
-    assert.equal(await row.locator('.sc-message-actions button:visible').count(),2);
+    const row=page.locator('[data-message-id='+id+']');if(width<768){await row.locator('.sc-bubble').dispatchEvent('contextmenu');}else{await row.hover();await row.locator('.sc-menu-trigger').click();}
+    // MS-1 (11): one quiet button for the mouse, press and hold for the finger.
+    assert.equal(await row.locator('.sc-message-actions button:visible').count(),1);
     const menu=row.locator('.sc-message-menu');assert.deepEqual(await menu.locator('.sc-menu-reactions button').allTextContents(),['👍','💛']);
     const rect=await menu.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=width&&rect.y+rect.height<=844);
     assert.deepEqual(await menu.locator('.sc-menu-items button svg').count(),2);

@@ -196,7 +196,7 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
    assert.equal(await page.locator('.mp-problem-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
    if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-picker-'+engine.name()+'-'+width+'.png'});
    await page.getByRole('button',{name:/Netflix Şəxsi/}).click();
-   await page.getByRole('heading',{name:'Problemi yazın'}).waitFor();
+   await page.getByRole('heading',{name:'Nə ilə bağlı kömək edək?'}).waitFor();
    await page.getByRole('button',{name:'Göndər',exact:true}).click();
    await page.getByText('Ən azı 1 ekran şəkli əlavə edin',{exact:true}).waitFor();
    await page.locator('.mp-problem-dialog textarea').fill('Şifrə yanlışdır');

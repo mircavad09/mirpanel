@@ -10,8 +10,8 @@ test('staff problem template is a draft until send, cancel or clearing removes i
  const output=process.env.MIRPANEL_PROBLEM_SCREENSHOTS;
  if(output)await mkdir(output,{recursive:true});
  const id='00000000-0000-4000-8000-000000000001';
- const prompt='Zəhmət olmasa, problem olan məhsulu seçin.';
- const note='🛠 Məhsulu seçin düyməsi əlavə olunacaq';
+ const prompt='Salam, hansı məhsulla bağlı kömək edək?';
+ const note='“Məhsullarıma bax” düyməsi əlavə olunacaq';
  const sends=[],messages=[];
  const thread={id,status:'in_progress',mode:'agent',assigned:true,staffReadSeq:'0',customerReadSeq:'0'};
  const snapshot=()=>({thread,messages,customerName:'Sınaq müştəri',canReply:true,canViewOrders:true,needsClaim:false,me:{team_author_id:'owner',name:'Sınaq admin'}});

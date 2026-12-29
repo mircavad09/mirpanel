@@ -76,9 +76,9 @@ try{
   page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base+'/customer');
   await page.getByText(welcome,{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Sifariş və təhvil',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Sifarişim haqqında',exact:true}).waitFor();
   assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
-  assert.equal(await page.locator('.support-faq button').count(),6);
+  assert.equal(await page.locator('.support-faq button').count(),4);
   await page.reload();
   await page.getByText(welcome,{exact:true}).waitFor();
   assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
@@ -107,7 +107,7 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:output+'/support-intake-'+width+'.png'});
   await input.fill('Spotify şifrəm işləmir');await page.getByRole('button',{name:'Mesajı göndər'}).click();
-  await page.getByText('🎧 Operator gözlənilir',{exact:true}).waitFor();
+  await page.getByText('Operator gözlənilir',{exact:true}).waitFor();
   const waiting=page.locator('.support-waiting');
   assert((await waiting.boundingBox()).height<=36);
   assert.equal(await waiting.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
@@ -166,35 +166,36 @@ try{
   await page.evaluate(()=>sessionStorage.removeItem('mirpanel.support.view.v1'));
   await page.reload();
   const status=page.locator('#supportLiveState'),title=page.locator('#aiSupportTitle');
-  await status.filter({hasText:'Operatora yönləndirilir…'}).waitFor();
+  await status.filter({hasText:'Onlayn'}).waitFor();
   assert.equal(await title.textContent(),'MirPanel dəstək');
   await page.waitForFunction(()=>{const img=document.querySelector('.support-heading .support-bot-logo');return img?.getAttribute('src')==='/assets/logo.png'&&img.naturalWidth>0;});
   await page.screenshot({path:output+'/support-header-waiting-'+width+'.png'});
   lastStaffMessage={name:'Səmayə',avatarUrl:'/api/team/avatar/owner?v=1',createdAt:now.toISOString()};
   messages.push({id:'staff-fixture',seq:'100',sender:'staff',name:'Səmayə',body:'Salam, sizə necə kömək edə bilərəm?',created_at:now.toISOString()});
   await page.reload();
-  await title.filter({hasText:'Səmayə'}).waitFor();
+  // The header is the same for everyone; the operator's name and picture stand in the conversation.
+  await page.locator('.support-private-message.is-staff .sc-author').filter({hasText:'Səmayə'}).last().waitFor();
+  assert.equal(await title.textContent(),'MirPanel dəstək');assert.equal(await page.locator('.support-operator-photo').count(),0);
   assert.equal(await status.textContent(),'Onlayn');
-  await page.waitForFunction(()=>{const img=document.querySelector('.support-operator-photo img');return img?.getAttribute('src')==='/api/team/avatar/owner?v=1'&&img.naturalWidth>0;});
-  await page.locator('.mp-chat-order-reply').waitFor();
-  for(const selector of ['.sc-reply','.sc-menu-trigger','.mp-chat-order-reply']){
+  await page.locator('.mp-chat-order-message .sc-menu-trigger').waitFor({state:'attached'});
+  assert.equal(await page.locator('.sc-reply:visible,.mp-chat-order-reply:visible').count(),0);
+  for(const selector of ['.support-private-message .sc-menu-trigger','.mp-chat-order-message .sc-menu-trigger']){
    const button=page.locator(selector).first();
    const style=await button.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.borderTopWidth,s.boxShadow,el.offsetWidth,el.offsetHeight];});
    assert.deepEqual(style.slice(0,3),['rgba(0, 0, 0, 0)','0px','none']);
    assert(style[3]>=28&&style[4]>=28);
   }
-  assert.equal(await page.locator('.mp-chat-order-reply svg').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
   await page.screenshot({path:output+'/support-header-online-'+width+'.png'});
   await page.clock.fastForward(300001);
-  await status.filter({hasText:'Operatorlar cavab verəcək'}).waitFor();
+  await status.filter({hasText:'Onlayn'}).waitFor();
   assert.equal(await title.textContent(),'MirPanel dəstək');
   await page.screenshot({path:output+'/support-header-idle-'+width+'.png'});
   lastCustomerAt=new Date(+now+300002).toISOString();
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
-  await status.filter({hasText:'Operatora yönləndirilir…'}).waitFor();
+  await status.filter({hasText:'Onlayn'}).waitFor();
   lastStaffMessage={name:'Rizvan',createdAt:lastCustomerAt};
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
-  await title.filter({hasText:'Rizvan'}).waitFor();
+  await status.filter({hasText:'Onlayn'}).waitFor();
   lastStaffMessage=lastCustomerAt=null;
   settings.enabled=true;typingOperator=null;typingUntil=null;
   await page.close();
