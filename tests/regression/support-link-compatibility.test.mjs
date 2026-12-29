@@ -124,8 +124,9 @@ test('staff send to real customer transcript: link versions, retry and navigatio
      await picker.locator('button[data-link-id="'+item.id+'"]').click();
     }
     const receipt=staff.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/support/send')&&r.request().postDataJSON()?.links?.length===count);
-    await staff.waitForFunction(()=>document.querySelector('.ps-compose button[type=submit]')?.disabled===false);
-    await staff.locator('.ps-compose').evaluate(form=>form.requestSubmit());
+    // A live refresh redraws the form: found in one step and submitted in the next, it could already be off the page,
+    // where a submit is silently dropped. Finding the enabled button and submitting are one step in the page.
+    await staff.waitForFunction(()=>{const form=document.querySelector('.ps-compose');if(form?.querySelector('button[type=submit]')?.disabled!==false)return false;form.requestSubmit();return true;});
     const result=await receipt.catch(async error=>{
      console.log('Synthetic send diagnostics',width,requests,await staff.locator('.ps-status,.ps-send-state').allTextContents());
      throw error;
