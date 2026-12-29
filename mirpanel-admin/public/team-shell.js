@@ -129,27 +129,7 @@
   }
  }
  let pending=false;
- function styleStaffOrders(){
-  if(team.role!=='staff')return;
-  for(const card of document.querySelectorAll('#paymentOrdersView .paymentOrderAdminCard[data-payment-order-id]:not([data-team-compact])')){
-   const toggle=card.querySelector('.paymentOrderCardToggle'),title=toggle?.querySelector('span.paymentOrderCardPreview');
-   if(!title)continue;
-   card.dataset.teamCompact='';
-   const art=document.createElement('span');art.className='teamOrderArt';
-   const source=card.querySelector('.paymentOrderCardDetails dt img');
-   if(source){const img=source.cloneNode();img.alt='';img.onerror=()=>art.replaceChildren(title.textContent.trim()[0]||'?');art.append(img);}
-   else art.textContent=title.textContent.trim()[0]||'?';
-   const meta=toggle.querySelector('.paymentOrderCardMeta'),identity=document.createElement('span');
-   identity.className='teamStaffOrderIdentity';identity.append(title);if(meta)identity.append(meta);
-   const strip=document.createElement('span');strip.className='sellerCompactMeta';
-   const plan=card.querySelector('.paymentOrderPackage'),customer=card.querySelector('.paymentOrderCustomer');
-   if(plan){const label=plan.cloneNode(true);label.dataset.teamDisplay='';strip.append(label);}
-   if(customer){const label=document.createElement('span');label.dataset.i18nSkip='';label.textContent=' · 👤 '+customer.textContent;strip.append(label);}
-   if(strip.childNodes.length)identity.append(strip);
-   toggle.prepend(art,identity);
-  }
- }
- const sweep=()=>{pending=false;decorate();addControls();styleStaffOrders();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
+ const sweep=()=>{pending=false;decorate();addControls();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(sweep);}};
  // Header: AZ / EN switch (saved on the account, used at the next sign-in) and Tənzimləmələr.
  function addControls(){

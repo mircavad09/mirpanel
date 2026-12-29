@@ -157,61 +157,75 @@
  async function refreshStates(){
   const ids=[...new Set(cards().map(c=>c.dataset.paymentOrderId).filter(Boolean))].slice(0,60),key=ids.join(',');
   if(!ids.length||key===loadingIds)return paintCards();loadingIds=key;
-  try{const d=await api('/api/team/info-requests?ids='+encodeURIComponent(key));const next=d.requests||{};
+  try{const d=await api('/api/team/info-requests?ids='+encodeURIComponent(key));if(key!==loadingIds)return;const next=d.requests||{};
    // Panel notice when a customer sent new details since the last check.
    for(const [id,x] of Object.entries(next))if(x.reason!=='password'&&x.customerUpdated&&states[id]&&!states[id].customerUpdated)toast(t('problem.customerUpdated')+' · №'+(document.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"] .paymentOrderCardNumber')?.textContent?.replace(/\D+/g,'')||''),'ok');
    states=next;}catch{}
   // Who completed / reported (team_audit_log; owner = "Admin").
-  try{actors=(await api('/api/team/order-actors?ids='+encodeURIComponent(key))).actors||{};}catch{}
+  try{const next=(await api('/api/team/order-actors?ids='+encodeURIComponent(key))).actors||{};if(key!==loadingIds)return;actors=next;}catch{}
   paintCards();
+ }
+ const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const stamp=at=>orderDate(at)+', '+clock.format(new Date(at));
+ const claimLabels={received:'Sifariş gəldi','priority-ended':'5 dəqiqəlik üstünlük bitdi',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi','deliver-unit':'bir ədəd təhvil verdi'};
+ function paintSteps(host,{claim,reportedBy,record,state}){
+  const problems=record?.history||(state?.createdAt?[state]:[]);
+  const left=claim?.handler?claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi'):'';
+  const version=JSON.stringify([claim,left,reportedBy,problems,state?.readAt,state?.customerUpdated,state?.updatedAt]);
+  if(host.dataset.version===version&&host.querySelector('[data-step]'))return;
+  host.dataset.version=version;host.querySelectorAll('[data-step]').forEach(node=>node.remove());
+  const add=(at,text,cls,extra)=>{const row=el('div',{'data-step':'',class:cls,'data-team-no-translate':''},el('time',{},at?stamp(at):''),el('span',{},text));if(extra)row.append(extra);host.append(row);};
+  // The recorded seller steps already hold the arrival and the delivery.
+  host.classList.toggle('hasClaim',!!claim?.history?.length);
+  for(const e of claim?.history||[])add(e.at,[e.actor,claimLabels[e.action]||e.action,e.other].filter(Boolean).join(' '),'spotifyClaimHistory');
+  if(left&&!/verildi$/.test(left))add(null,left,'spotifyClaimHistory');
+  if(reportedBy)add(null,t('actor.reported')+': '+reportedBy,'teamProblemHistory');
+  for(const x of problems){
+   const mail=({sent:'məktub getdi',failed:'məktub getmədi',pending:'məktub növbədədir'})[x.state];
+   let retry;
+   if(x.retryKey&&!team){retry=el('button',{type:'button',class:'btn compact'},'Yenidən göndər');retry.onclick=async()=>{retry.disabled=true;try{await api('/api/admin/community/mail-monitor/retry',{method:'POST',body:{source:'customer',id:x.retryKey,confirm:true}});toast('Məktub yenidən növbəyə alındı.','ok');loadingIds='';void refreshStates();}catch(e){toast(e.message,'error');retry.disabled=false;}};}
+   add(x.createdAt,[(x.by?x.by+' ':'')+problemText(x.by?'problem bildirdi':'Problem bildirildi',x.by?'reported a problem':'Problem reported'),mail].filter(Boolean).join(' · '),'teamProblemHistory',retry);
+  }
+  if(state?.readAt)add(state.readAt,problemText('Müştəri oxudu','Seen by customer'),'teamProblemHistory');
+  if(state?.customerUpdated&&state.updatedAt)add(state.updatedAt,problemText('Müştəri cavab verdi','Customer replied'),'teamProblemHistory');
+ }
+ // What the customer was asked, only from the saved request; an unknown sender is not shown.
+ function paintRequest(host,s){
+  const reasons={password:'Şifrə səhvdir',email:'E-poçt səhvdir',no_access:'Hesaba giriş yoxdur',code:'2FA/kod lazımdır',other:'Digər'};
+  const sender=s.history?.find(x=>x.id===s.id)?.by||s.history?.[0]?.by;
+  const values=[['Səbəb',s.reason==='other'&&s.note?s.note:reasons[s.reason]||s.reasonLabel?.az||'Digər'],['Göndərilib',stamp(s.createdAt)],
+   ...(sender?[['Göndərən',sender]]:[]),['Müştəri oxuyub',s.readAt?stamp(s.readAt):'Xeyr']];
+  const version=JSON.stringify(values);if(host.dataset.version===version&&host.firstElementChild)return;host.dataset.version=version;
+  host.replaceChildren(el('dl',{class:'moRows','data-team-no-translate':''},...values.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value)))));
  }
  function paintCards(){
   for(const card of cards()){
    if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){if(!card.classList.contains('spotifyClaimCard'))paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
-   const id=card.dataset.paymentOrderId,terminal=card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired)'),record=states[id],s=terminal||record?.historyOnly?null:record,actions=card.querySelector('.paymentOrderActions');
+   const id=card.dataset.paymentOrderId,renewalRow=card.classList.contains('renewalCard'),terminal=!renewalRow&&card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired,.status-ended)'),record=states[id],s=terminal||record?.historyOnly?null:record,actions=card.querySelector('.paymentOrderActions');
+   const by=card.querySelector('[data-order-by]'),steps=card.querySelector('[data-order-steps]'),who=actors[id];
    let badge=card.querySelector('.teamInfoBadge');
-   if(s?.customerUpdated){const label=s.reason==='password'?t('seller.orders.passwordUpdated'):t('status.updatedBadge');
-    // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
-    if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
-    const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
-    const host=s.customerUpdated?(card.querySelector('.paymentOrderCardMeta')||card):product||details||card;if(badge.parentElement!==host)host.append(badge);
-    if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
-   else badge?.remove();
-   const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
-   let spotifyHistory=card.querySelector('.spotifyClaimHistory');
-   if(who?.spotifyClaim){const claim=who.spotifyClaim;if(!spotifyHistory){spotifyHistory=el('div',{class:'spotifyClaimHistory'});meta.after(spotifyHistory);}
-    const fmt=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
-    const labels={received:'Sifariş gəldi','priority-ended':'5 dəqiqəlik üstünlük bitdi',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi','deliver-unit':'bir ədəd təhvil verdi'};
-    const stamp=at=>orderDate(at)+' · '+fmt.format(new Date(at));
-    const content=[claim.handler?(claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi')):'',...claim.history.map(e=>[stamp(e.at),e.actor,labels[e.action]||e.action,e.other].filter(Boolean).join(' '))].filter(Boolean).join('\n');
-    if(spotifyHistory.textContent!==content)spotifyHistory.textContent=content;
-   }else spotifyHistory?.remove();
-   const label=who?[who.completedBy?'Completed by: '+who.completedBy:'',who.reportedBy&&!s?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
-   if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
-   // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
-   const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=(lang()==='az'?s.presentation?.label:s.presentation?.en)||(s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Sizdən cavab gözlənilir','Waiting for customer response'));if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
-    else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
-   let timeline=card.querySelector('.teamProblemHistory');
-   if((s?.createdAt||record?.history?.length)&&actions){
-    if(!timeline){timeline=el('div',{class:'teamProblemHistory'});actions.append(timeline);}
-    const time=value=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
-    const entries=record.history||[s],key=JSON.stringify([entries,s?.readAt,s?.customerUpdated,s?.updatedAt]);
-    if(timeline.dataset.version!==key){timeline.dataset.version=key;timeline.replaceChildren();
-     for(const x of entries){const result=({sent:'Mail göndərildi',failed:'Mail getmədi',pending:'Mail növbədədir',unknown:'Mail statusu məlum deyil'})[x.state];
-      const row=el('div',{},[problemText('✓ Problem göndərildi','✓ Problem sent'),orderDate(x.createdAt),time(x.createdAt),x.by,result].filter(Boolean).join(' · '));
-      if(x.retryKey&&!team){const retry=el('button',{type:'button',class:'btn compact'},'Yenidən göndər');retry.onclick=async()=>{retry.disabled=true;try{await api('/api/admin/community/mail-monitor/retry',{method:'POST',body:{source:'customer',id:x.retryKey,confirm:true}});toast('Məktub yenidən növbəyə alındı.','ok');loadingIds='';void refreshStates();}catch(e){toast(e.message,'error');retry.disabled=false;}};row.append(' ',retry);}
-      timeline.append(row);
-     }
-     if(s?.readAt)timeline.append(el('div',{},problemText('Müştəri gördü','Seen by customer')+' · '+time(s.readAt)));
-     if(s?.customerUpdated&&s.updatedAt)timeline.append(el('div',{},problemText('Müştəri şifrəni yenilədi','Customer updated the password')+' · '+time(s.updatedAt)));
-    }
-   }else timeline?.remove();
+   if(s?.customerUpdated&&by){const label=s.reason==='password'?t('seller.orders.passwordUpdated'):t('status.updatedBadge');
+    if(!badge){badge=el('span',{class:'teamInfoBadge isUpdated','data-team-no-translate':''});by.after(badge);}
+    if(badge.textContent!==label)badge.textContent=label;
+   }else badge?.remove();
+   // Who finished the order: one short line in the closed row.
+   if(by&&!by.querySelector('[data-since]')&&!card.hasAttribute('data-order-cancelled')){
+    const label=who?.automatic?problemText('Avtomatik təhvil','Automatic delivery'):who?.completedBy?problemText('Tamamladı','Completed by')+': '+who.completedBy:'';
+    by.dataset.teamNoTranslate='';
+    if(by.textContent!==label)by.textContent=label;
+   }
+   // The story of the order lives inside the card and never stretches the closed row.
+   if(steps)paintSteps(steps,{claim:who?.spotifyClaim,reportedBy:s?null:who?.reportedBy,record,state:s});
+   const request=card.querySelector('[data-order-request]');
+   if(request&&s?.createdAt)paintRequest(request,s);
+   const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
+   if(pill&&!renewalRow){if(s&&!s.customerUpdated){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=problemText('Cavab gözlənilir','Waiting for reply');if(pill.textContent!==want)pill.textContent=want;pill.classList.add('status-info-waiting');}
+    else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting');}}
    // Waiting orders cannot be delivered until the requested information arrives.
    for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}
    if(actions&&card.querySelector('[data-order-delivery],[data-renewal-complete]')){
     let b=actions.querySelector('[data-team-problem]');
-    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id,card.hasAttribute('data-renewal-order')||!!card.querySelector('[data-renewal-complete]'));actions.prepend(b);}
+    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id,card.hasAttribute('data-renewal-order')||!!card.querySelector('[data-renewal-complete]'));const primary=[...actions.querySelectorAll('.btn.primary')].at(-1);primary?primary.after(b):actions.prepend(b);}
     const label=s?t('seller.orders.problemAgain'):t('problem.open');
     if(b.textContent!==label)b.textContent=label;
    }

@@ -67,18 +67,10 @@
 .sellerOrders .sellerOrderMetrics{background:#101215;border:1px solid #262a30;border-radius:12px}
 .sellerOrders .sellerOrderGain{color:#4ade80}
 .sellerOrders .paymentOrderActions{margin-block-start:6px}
-html[data-team-role=staff] #paymentOrdersView .paymentOrderAdminCard{border-radius:14px;background:#141619;border-color:#262a30}
-html[data-team-role=staff] #paymentOrdersView .paymentOrderAdminCard:has(.status-preparing){border-inline-start:4px solid #ffd84d}
-html[data-team-role=staff] #paymentOrdersView .paymentOrderCardDetails img{width:64px;height:64px;object-fit:cover;border-radius:12px}
 @media(max-width:720px){
  .sellerOrders .sellerOrderBody{grid-template-columns:64px minmax(0,1fr)}
  .sellerOrders .sellerOrderBody>div:last-child{grid-column:1/-1}
 }
-html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderCardToggle{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:10px}
-html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderCardToggle>b.paymentOrderCardPreview,
-html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderMoney{display:none}
-.teamStaffOrderIdentity{display:grid;min-width:0;gap:4px;text-align:start}
-.teamStaffOrderIdentity .paymentOrderCardMeta{justify-content:start}
 .sellerOrders .sellerOrderFilters{display:grid;gap:8px;margin-block:10px}
 .sellerOrderFilters input{width:100%;min-width:0;box-sizing:border-box}
 .sellerProductChips{display:flex;gap:6px;overflow-x:auto;padding-block:2px}
@@ -167,8 +159,6 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .paymentDeliveryDialog.sellerDeliverySheet form{max-width:100%;box-sizing:border-box}
 .teamDeliveryTitle{display:flex;justify-content:space-between;align-items:center}
 [data-team-role=staff] .paymentOrderLineFields:has(.sellerCredentialRow){display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
-[data-team-role=staff] .paymentOrderCardPreview:first-of-type,[data-team-role=staff] .paymentOrderProductName{white-space:normal;overflow-wrap:anywhere}
-[data-team-role=staff] .paymentOrderCardHeader .statusPill{font-size:10.5px;white-space:nowrap}
 @media(max-width:768px){
  .sellerDeliverySheet,.paymentDeliveryDialog.sellerDeliverySheet{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;border-radius:18px 18px 0 0}
 }

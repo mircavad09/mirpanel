@@ -22,23 +22,8 @@
 .deliveredAccountBody>p{padding:8px;font-size:12px}
 @media(min-width:769px){
  .deliveredAccountHeading{display:none}
- .paymentOrderCardDetails>.deliveredAccountHost{grid-column:2}
- .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,360px)}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance{grid-column:2}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>dl:not(.paymentCancellationArchive){grid-column:1}
  .sellerOrderDetails:has(>.deliveredAccountHost){display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,40%);gap:8px}
  .sellerOrderDetails>.deliveredAccountHost{grid-column:2;grid-row:1/span 4}
-}
-@container (min-width:840px){
- .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,280px) minmax(0,1fr);gap:10px}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>.deliveredAccountHost{grid-column:3}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>dl:not(.paymentCancellationArchive){grid-column:1}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance{grid-column:2}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance .paymentOrderActions{flex-wrap:wrap!important}
-}
-@container (max-width:650px){
- .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr)}
- .paymentOrderCardDetails:has(>.deliveredAccountHost)>:is(.paymentOrderFinance,.deliveredAccountHost){grid-column:1}
 }
 .deliveredAccountMobileTrigger{display:none!important}
 @media(max-width:768px){
@@ -47,54 +32,19 @@
  .deliveredAccountSummary{font-size:11px;padding:4px 8px;min-height:21px}
  .deliveredAccountField{grid-template-columns:56px minmax(0,1fr) auto}
  .deliveredAccountHost[data-inline-mobile]:not(:has(.deliveredAccountPanel[open])){display:none}
- #paymentOrdersList .deliveredAccountHost[data-inline-mobile] .deliveredAccountPanel>.deliveredAccountSummary{display:none!important}
- #paymentOrdersList .deliveredAccountHost{margin:0}
- #paymentOrdersList .deliveredAccountPanel{margin:0;padding:0}
- #paymentOrdersList .mpCompactOrder:has(.deliveredAccountHost){padding-block:4px!important}
- #paymentOrdersList .mpCompactOrder .paymentOrderCardDetails:has(>.deliveredAccountHost){gap:2px!important;padding-top:2px!important}
- #paymentOrdersList .mpCompactOrder .paymentOrderCardDetails:has(>.deliveredAccountHost) .paymentOrderActions{margin-top:2px!important}
- #paymentOrdersList .mpCompactOrder .paymentOrderActions>.deliveredAccountMobileTrigger{
-  display:inline-flex!important;align-items:center;justify-content:center;white-space:nowrap;
-  font-size:11px!important;min-height:32px!important;min-width:0;padding:4px 6px!important;flex:1 1 auto
- }
- #paymentOrdersList .mpCompactOrder .paymentOrderActions:has(>.deliveredAccountMobileTrigger)>:is([data-order-status-share],[data-open-receipt]){
-  min-width:0;font-size:11px!important;padding-inline:5px!important
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions:has(>.deliveredAccountMobileTrigger){
-  flex-wrap:nowrap!important
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions>:is([data-order-status-share],.deliveredAccountMobileTrigger){
-  flex:1 1 0;min-width:0;min-height:32px!important;font-size:11px!important;line-height:1.15
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions>[data-order-status-share]{white-space:normal}
- #paymentOrdersList .mpCompactOrder:has(.isCompactCompleted>.deliveredAccountHost) .paymentOrderCardToggle{
-  padding-block:0!important
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted:has(>.deliveredAccountHost)>dl{
-  gap:2px 6px!important
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted:has(>.deliveredAccountHost)>dl :is(dt,dd,li){
-  line-height:1.15
- }
- #paymentOrdersList .mpCompactOrder .isCompactCompleted:has(>.deliveredAccountHost) .paymentOrderLineFields{
-  margin-block:0!important
- }
- #paymentOrdersList .mpTerminalOrder .paymentOrderFinance:has(.deliveredAccountMobileTrigger) .paymentOrderActions{
-  flex:0 0 auto;flex-wrap:nowrap!important;gap:3px!important
- }
- #paymentOrdersList .paymentOrderAdminCard.mpCompactOrder.mpTerminalOrder:has(.deliveredAccountHost){
-  padding-block:4px!important
- }
- #paymentOrdersList .mpTerminalOrder .paymentOrderFinance:has(.deliveredAccountMobileTrigger) .paymentOrderMoney{
-  flex:1 1 0;min-width:0
- }
- #paymentOrdersList .mpTerminalOrder .paymentOrderActions>.deliveredAccountMobileTrigger{flex:0 0 auto}
-}
-.renewalRows{container-type:inline-size}
-.renewalRows .renewalCard>.deliveredAccountHost{grid-column:1/-1}
-@container (min-width:760px){
- .renewalRows .renewalCard:has(>.deliveredAccountHost){grid-template-columns:minmax(0,1fr) minmax(240px,38%)}
- .renewalRows .renewalCard.hasExpiry:has(>.deliveredAccountHost){grid-template-columns:minmax(0,1fr) minmax(185px,225px) minmax(240px,38%)}
- .renewalRows .renewalCard>.deliveredAccountHost{grid-column:auto}
 }
 .deliveredAccountValue.deliveredAccountLink{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Inside an order card the account is plain rows, without its own box or button. */
+.moAccount .deliveredAccountPanel{border:0;background:none;border-radius:0;margin:0;overflow:visible}
+.moAccount .deliveredAccountSummary{display:none}
+.moAccount .deliveredAccountContent,.moAccount .deliveredAccountBody{padding:0;display:grid;gap:7px}
+.moAccount .deliveredAccountUnit{padding:0;border:0;background:none;gap:7px}
+.moAccount .deliveredAccountUnit+.deliveredAccountUnit{border-top:1px solid #23272e;border-radius:0;padding-top:9px}
+.moAccount .deliveredAccountField{grid-template-columns:auto minmax(0,1fr) auto;gap:7px 12px;font-size:14px}
+.moAccount .deliveredAccountField>span:first-child{color:#a7adb7}
+.moAccount .deliveredAccountValue{color:#fff;font-weight:500;text-align:right}
+.moAccount .deliveredAccountFrom .deliveredAccountValue{grid-column:2/-1}
+.moAccount .deliveredAccountMessage{font-size:13px;color:#c5cad2}
+.moAccount :is(.deliveredAccountBody,.deliveredAccountProduct)>p{margin:0;padding:0;font-size:13px;color:#949aa4}
+.moAccount .deliveredAccountOld{border-top-color:#30353d;font-size:12.5px}
+.deliveredAccountPanel .deliveredAccountCopy.moCopy{min-height:0!important;padding:2px!important}

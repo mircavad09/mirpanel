@@ -429,6 +429,7 @@ export function createScheduledRenewalWorker(pool,loadCatalog,securityFactory,{o
  function wake(){if(stopped)return Promise.resolve();if(running)return running;return running=run().finally(()=>{running=null;});}
  return {wake,start(){if(timer)return;stopped=false;void wake().catch(()=>console.warn('SCHEDULED_RENEWAL_RETRY'));timer=setInterval(()=>void wake().catch(()=>console.warn('SCHEDULED_RENEWAL_RETRY')),pollMs);timer.unref?.();},async stop(){stopped=true;clearInterval(timer);timer=null;await running;}};
 }
+const PAID_WITH={'apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',card:'Bank kartı',m10:'m10'};
 export async function adminScheduledRenewals(pool,catalog,input={},actor,{products=null,privateRead=false}={}){
  await ensureScheduledRenewals(pool);
  if(privateRead&&input.action)throw fail(403,'Yalnız sahib üçün.');
@@ -452,7 +453,7 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
   count(*) filter(where r.state='paid_waiting')::int paid,count(*) filter(where ${waiting} and ${week})::int week,
   count(*) filter(where ${waiting} and ${tomorrow})::int tomorrow from ${T} r where ${allowed}`,[products])).rows[0];
  if(input.countOnly==='true')return {counts};
- const sourceRows=(await pool.query(`select r.*,o.order_code new_order_code${privateRead?'':',u.name customer,p.member_number'}
+ const sourceRows=(await pool.query(`select r.*,o.order_code new_order_code${privateRead?'':",u.name customer,p.member_number,o.payment_source,to_jsonb(o)->>'method_name_snapshot' method_name_snapshot,to_jsonb(o)->>'epoint_rrn' epoint_rrn,to_jsonb(o)->>'epoint_transaction' epoint_transaction,to_jsonb(o)->>'epoint_payment_method' epoint_payment_method"}
   from ${T} r ${privateRead?'':'join mirpanel_community."user" u on u.id=r.user_id left join mirpanel_community.community_member_numbers p on p.user_id=r.user_id'}
   left join public.payment_orders o on o.id=r.new_order_id where ${condition} and ${allowed}
   order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $2`,[products,(page-1)*20])).rows;
@@ -465,7 +466,8 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
    stockAvailable:r.method==='new_account'&&index>=0&&Number(stock.get(r.product_id)?.[index]?.ready)>0};
   return privateRead?privateRenewalRow({productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
    dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count,...metadata}):
-   {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id,...metadata};
+   {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id,...metadata,
+    ...(r.new_order_id?{payment:{method:r.payment_source==='wallet'?'MirPanel balansı':r.payment_source==='epoint'?PAID_WITH[r.epoint_payment_method]||'Bank kartı':r.method_name_snapshot||'Bank kartı',rrn:r.epoint_rrn||null,transaction:r.epoint_transaction||null}}:{})};
  });
  let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition} and ${allowed}`,[products])).rows[0].n);
  if(filter==='unrenewed'){

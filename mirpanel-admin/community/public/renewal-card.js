@@ -9,7 +9,14 @@ export function renewalDate(value){
  const p=Object.fromEntries(dateParts.formatToParts(end).map(x=>[x.type,x.value]));
  return {end,date:`${p.day}.${p.month}.${p.year}`,time:`${p.hour}:${p.minute}`};
 }
-export function renewalCard(row,now=Date.now()){
+const months=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
+const dayText=value=>{const d=renewalDate(value);if(!d)return '';const [day,month]=d.date.split('.');return Number(day)+' '+months[Number(month)-1];};
+const copyIcon='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const copy=(value,label)=>`<button type="button" class="moCopy" data-copy-value="${esc(value)}" aria-label="${esc(label)} kopyala" title="${esc(label)} kopyala">${copyIcon}</button>`;
+const rows=list=>`<dl class="moRows">${list.filter(Boolean).map(([label,value,extra=''])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}${extra}</dd></div>`).join('')}</dl>`;
+const column=(title,body,cls='')=>`<section class="moCol${cls}"><h4>${title}</h4>${body}</section>`;
+// One closed line, opened with a press: the same card as every other order.
+export function renewalCard(row,now=Date.now(),{open=false,key=''}={}){
  const end=renewalDate(row.dueAt),paid=renewalDate(row.paidAt);
  const confirmed=!!paid||['paid_waiting','awaiting_delivery','delivered'].includes(row.state);
  const automatic=row.method==='new_account';
@@ -17,33 +24,47 @@ export function renewalCard(row,now=Date.now()){
  const midnight=end&&(end.end+14400000)%86400000===0;
  const lastPaid=midnight?renewalDate(end.end-1):end;
  const days=lastPaid?dayNumber(lastPaid.end)-dayNumber(now):null;
- const remain=days===null?'':end.end<=now?'Bitdi':days===0?'Bu gün bitir':days===1?'Sabah bitir · 1 gün':days+' gün qalıb';
- const daysInPeriod=Math.max(1,(row.periodCount||1)*(row.periodUnit==='months'?30:1));
- const progress=end?Math.round(Math.min(100,Math.max(0,100-100*(end.end-now)/(daysInPeriod*86400000)))):0;
+ const over=!!end&&end.end<=now;
+ const remain=days===null?'':over?'Bitdi':days===0?'Bu gün bitir':days===1?'Sabah bitir':days+' gün qalıb';
  const waiting=row.state==='paid_waiting'||['authorized','needs_funds','blocked'].includes(row.state);
+ // Uploaded pictures live on the public site, not on the panel's own address.
  let image='';
- try{const u=new URL(row.image||'',location.origin);if(row.image&&['http:','https:'].includes(u.protocol))image=`<img src="${esc(u.href)}" width="36" height="36" alt="" loading="lazy">`;}catch{}
+ try{const u=new URL(row.image||'','https://mirpanel.com/');if(row.image&&u.protocol==='https:'&&!u.username&&!u.password)image=`<img src="${esc(u.href)}" alt="" width="72" height="41" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;}catch{}
  const problemOrderId=['paid_waiting','awaiting_delivery'].includes(row.state)&&(row.orderId||(!Object.hasOwn(row,'orderId')&&row.orderCode));
- return `<article class="renewalCard${end?' hasExpiry':''}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
-  <div class="renewalRowDetails"><div class="renewalCardTop">
-   ${row.orderCode?`<strong>№ ${esc(row.orderCode)}</strong>`:''}
-   ${confirmed?`<span class="renewalTag">${renewalIcon()} Yenilənib</span>`:''}
+ const number=row.orderCode||row.sourceOrderCode,id='renewalDetails-'+esc(key||number||'');
+ const status=confirmed?(row.state==='awaiting_delivery'?'Təhvil gözləyir':'Yenilənib'):row.state==='unrenewed'||over?'Bitib':row.status||'';
+ const amount=Number.isSafeInteger(row.cents)?(row.cents/100).toFixed(2).replace('.',',')+' ₼':'';
+ const next=waiting&&row.method?automatic?(row.stockAvailable===true?'Stok var → avtomatik təhvil':'Stok yoxdur → Gözləyənlərə keçir'):'Gözləyənlərə keçir':'';
+ const actions=[
+  problemOrderId?`<button type="button" class="btn teamProblemButton" data-renewal-problem="${esc(problemOrderId)}">Problem bildir</button>`:'',
+  row.state==='paid_waiting'&&row.orderId?`<button type="button" class="btn danger" data-renewal-cancel="${esc(row.orderId)}">Ləğv et</button>`:''].join('');
+ const payment=row.payment;
+ return `<article class="moCard renewalCard" data-renewal-key="${esc(key)}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
+  <div class="moRow">
+   <div class="paymentOrderArtwork"><div class="paymentOrderArtworkFrame"><span aria-hidden="true">${esc(String(row.title||'?').trim().charAt(0))}</span>${image}</div></div>
+   <div class="moCell moName"><b>${esc(row.title)}</b><small>${esc(row.plan)}</small></div>
+   <div class="moCell moWho">${row.customer?`<b>${esc(row.customer)}</b>`:''}<small>${number?`<span class="paymentOrderCardNumber">№ ${esc(number)}</span>${copy(number,'Sifariş nömrəsini')}`:''}</small></div>
+   <div class="moCell moWhen"><b class="renewalDays"${days!==null&&days<=1&&!over?' data-urgency="high"':''}>${esc(remain)}</b><small>${end?`<time datetime="${esc(row.dueAt)}">${esc(dayText(row.dueAt))}, ${end.time}</time>`:''}</small></div>
+   <div class="moCell moSum"><b>${esc(amount)}</b><small class="renewalMethod">${row.method?automatic?'avtomatik təhvil':'əl ilə təhvil':''}</small></div>
+   <div class="paymentOrderCardMeta"><span class="statusPill status-${confirmed?row.state==='awaiting_delivery'?'preparing':'completed':'ended'}">${esc(status)}</span></div>
+   <button type="button" class="paymentOrderCardToggle" data-renewal-toggle aria-label="Sifariş № ${esc(number||'')}" aria-expanded="${open}" aria-controls="${id}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
-  ${confirmed?`<small>${paid?'Ödənilib · '+esc(paid.date):'Ödənilib'}</small>`:row.status?`<small>${esc(row.status)}</small>`:''}
-  <div class="renewalCardProduct">${image}<div><strong>${esc(row.title)}</strong><small>${esc(row.plan)}</small></div></div>
-  ${row.sourceOrderCode?`<small>Köhnə sifariş № ${esc(row.sourceOrderCode)}</small>`:''}
-  ${row.customer?`<small>${esc(row.customer)}${row.customerId?' · ID '+esc(row.customerId):''}</small>`:''}
-  ${row.method?`<span class="renewalTag renewalTagMethod">${renewalIcon(automatic?'bolt':'hand')} ${automatic?'Avtomatik təhvil':'Əl ilə'}</span>`:''}
-  ${problemOrderId?`<button type="button" class="btn teamProblemButton" data-renewal-problem="${esc(problemOrderId)}">Problem bildir</button>`:''}</div>
-  ${end?`<aside class="renewalExpiry"><span>Hesabın bitmə vaxtı</span><time datetime="${esc(row.dueAt)}">${lastPaid.date}<small>${midnight?'Ertəsi gün 00:00':end.time}, Bakı vaxtı</small></time>
-   <strong class="renewalDays" data-urgency="${days<=1?'high':days<=5?'soon':'normal'}">${remain}</strong>
-   <progress max="100" value="${progress}" aria-label="Abunəliyin keçən müddəti"></progress>
-   ${waiting&&row.method?`<small class="renewalStock"${automatic?` data-stock="${row.stockAvailable===true?'yes':'no'}"`:''}>${automatic?(row.stockAvailable===true?'Stok var → avtomatik təhvil':'Stok yoxdur → Gözləyən sifarişlər'):'Bitəndə → Gözləyən sifarişlər'}</small>`:''}
-   ${row.state==='paid_waiting'&&row.orderId?`<button class="btn danger" data-renewal-cancel="${esc(row.orderId)}">Ləğv et</button>`:''}</aside>`:''}</article>`;
+  <div class="moDetails" id="${id}"${open?'':' hidden'}>
+   ${column('Yenilənmə',rows([
+    ['Ödənilib',paid?dayText(row.paidAt):confirmed?'Bəli':'Xeyr'],
+    row.sourceOrderCode?['Köhnə sifariş','№ '+row.sourceOrderCode,copy(row.sourceOrderCode,'Köhnə sifariş nömrəsini')]:null,
+    next?['Bitəndə',next]:null,
+    lastPaid?['Son gün',dayText(lastPaid.end)]:null,
+    row.customerId?['Müştəri ID',row.customerId]:null]),automatic?` renewalStock" data-stock="${row.stockAvailable===true?'yes':'no'}`:'')}
+   ${payment?column('Ödəniş',rows([['Üsul',payment.method],payment.rrn?['RRN',payment.rrn,copy(payment.rrn,'RRN')]:null,payment.transaction?['Əməliyyat',payment.transaction,copy(payment.transaction,'Əməliyyat')]:null])):''}
+   ${row.state==='delivered'&&row.orderId?column('Verilən hesab',`<div class="deliveredAccountHost moAccount" data-delivered-account-id="${esc(row.orderId)}"></div>`):
+    column('Təhvil',`<p class="moText">${row.state==='delivered'?esc(row.status||'Təhvil verilib.'):row.state==='unrenewed'||row.state==='cancelled'?'Yenilənməyib.':'Hələ təhvil verilməyib.'}</p>`)}
+   ${actions?`<div class="paymentOrderActions moActions">${actions}</div>`:''}
+  </div></article>`;
 }
 
 export function ensureRenewalCardStyle(){
- const href='/community-assets/renewal-card.css?v=renewal-deferred-1';
+ const href='/community-assets/renewal-card.css?v=ms-1';
  if(!document.querySelector('link[data-renewal-card-style]')){
   const link=document.createElement('link');
   link.rel='stylesheet';link.href=href;link.dataset.renewalCardStyle='';document.head.append(link);

@@ -10,7 +10,8 @@ import {ensureSpotifyClaims} from '../../mirpanel-admin/team/spotify-two-sellers
 import {failureReason,logFailure} from '../../mirpanel-admin/failure-log.mjs';
 
 test('Yenilənənlər: real server gives the list to staff and the owner’s sellers, refuses everyone else',{timeout:110000},async t=>{
- const h=await overlapHarness({customers:1});t.after(()=>h.close());
+ const cart=process.env.MIRPANEL_CART_V2_TEST,h=await overlapHarness({customers:1});
+ t.after(async()=>{await h.close();if(cart===undefined)delete process.env.MIRPANEL_CART_V2_TEST;else process.env.MIRPANEL_CART_V2_TEST=cart;});
  await createTeamStore(async()=>h.pool).create({login:'owner',role:'owner'},{login:'qa.seller',password:'Test-Pass-123',role:'seller',products:['spotify']});
  for(const product of ['spotify','netflix'])await h.pool.query(`insert into mirpanel_community.scheduled_renewals(id,user_id,request_id,source_id,source_order_code,source_line,source_unit,consent_at,plan_index,product_id,plan_key,plan_signature,snapshot,cents,mode,method,period_unit,period_count,due_at,expires_at,state,paid_at,base_expires_on)
   values($1,$2,$3,$4,'9001',1,1,now(),0,$5,'k','s',$6,549,'prepaid','operator','months',1,now()+interval '1 day',now()+interval '31 days','paid_waiting',now(),current_date)`,
