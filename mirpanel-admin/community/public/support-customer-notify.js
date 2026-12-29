@@ -1,6 +1,6 @@
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {pushSupported,pushObstacle,currentSubscription,subscribeDevice,pushChanged} from './push-device.js?v=pf-1';
-import {supportQuickQuestions} from './support-faq-ui.js?v=chat-faq-2';
+import {supportQuickQuestions} from './support-faq-ui.js?v=ms-1';
 export function customerNotifications(host,{call,start,getData,open,askQuestion,openHelp}){
  const panel=host.querySelector('#aiSupportPanel'),bar=document.createElement('div');bar.className='support-notification-options';
  const sound=document.createElement('button'),test=document.createElement('button'),push=document.createElement('button'),status=document.createElement('small'),alert=document.createElement('button');

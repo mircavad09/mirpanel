@@ -1,4 +1,4 @@
-import {tokenStyle,tokenApi} from './token-ui.js?v=tokens-1';
+import {tokenStyle,tokenApi} from './token-ui.js?v=ms-1';
 import {chatElement as el,chatButton as button,chatModal} from './chat-components.js?v=tokens-1';
 const key='mirpanel.influencer-gift.v1',money=c=>(Number(c)/100).toFixed(2).replace('.',',')+' ₼';
 let open=false,activeGift=null;

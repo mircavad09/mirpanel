@@ -1,14 +1,14 @@
-import {openProblemForm} from './support-problem-ui.js?v=ds-1';
+import {openProblemForm} from './support-problem-ui.js?v=ms-1';
 import {supportLiveFeed} from './support-live-client.js?v=ds-1';
-import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ds-1';
-import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ds-1';
+import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-1';
+import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
-import {customerNotifications} from './support-customer-notify.js?v=pf-1';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ds-1';
+import {customerNotifications} from './support-customer-notify.js?v=ms-1';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ms-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=ds-1';
+import {mountSupportFaq} from './support-faq-ui.js?v=ms-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=ms-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -19,7 +19,7 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=sb-1';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=ms-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');

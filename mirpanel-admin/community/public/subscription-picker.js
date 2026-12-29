@@ -51,7 +51,7 @@ export function openSubscriptionPicker({root,row,api:request,balance,onDone,onCl
  async function select(o){
   if(sheet.busy)return;lock(true);say('Paket səbətə əlavə olunur…');
   try{
-   const {ensureCart}=await import('/cart-ready.js?v=v3a-efab4782db7cb3fd');
+   const {ensureCart}=await import('/cart-ready.js?v=ms-1');
    const cart=await ensureCart(),saved=await api('/api/payments/shop/renewal',{action:'cart-select',sourceId:source.id,productId:source.productId,expiresOn:source.expiresOn,planIndex:o.index,...(o.termsVersion?{termsVersion:o.termsVersion}:{})});
    if(!alive())return;
    cart.commitDraft(saved,{productId:saved.productId,planIndex:saved.planIndex,quantity:1});

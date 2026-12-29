@@ -16,7 +16,7 @@
   let modalSession = 0;
   let cartOpening, cartModule, cartModuleRetry = 0, silentOpening=false;
   function entryModule() {
-    if (!cartModule) cartModule = import("/community-assets/cart-entry.js?v=draft-recovery-20261210" + (cartModuleRetry ? "&retry=" + cartModuleRetry : ""))
+    if (!cartModule) cartModule = import("/community-assets/cart-entry.js?v=ms-1" + (cartModuleRetry ? "&retry=" + cartModuleRetry : ""))
       .catch(error => {cartModule = null; cartModuleRetry++; throw error;});
     return cartModule;
   }
@@ -1879,7 +1879,7 @@
   async function runOrderFlow(product, plan, buying=true) {
     if(buying){
       if(checkoutAccessPending)return;checkoutAccessPending=true;
-      try{const {checkoutAccess}=await import("/community-assets/checkout-access.js?v=1");
+      try{const {checkoutAccess}=await import("/community-assets/checkout-access.js?v=ms-1");
         const path=location.pathname;
         if(!await checkoutAccess({returnTo:path,preserve:()=>sessionStorage.setItem(directReturnKey,JSON.stringify({path,productId:product.id,planIndex:product.plans.indexOf(plan)}))}))return;
       }catch(e){toastMessage(e.message);return;}finally{checkoutAccessPending=false;}
@@ -1902,7 +1902,7 @@
     }
 
     if(!isSpotifyProduct(product)&&!activeFields(product).some(f=>f.type==='password')){
-      if(!window.MirpanelCart?.open){void import('/cart-store.js?v=v3a-efab4782db7cb3fd').then(()=>{if(window.MirpanelCart?.open)runOrderFlow(product,plan);else toastMessage('Səbət hazırda açılmır.');}).catch(()=>toastMessage('Səbət hazırda açılmır.'));return;}
+      if(!window.MirpanelCart?.open){void import('/cart-store.js?v=ms-1').then(()=>{if(window.MirpanelCart?.open)runOrderFlow(product,plan);else toastMessage('Səbət hazırda açılmır.');}).catch(()=>toastMessage('Səbət hazırda açılmır.'));return;}
       const index=product.plans.indexOf(plan);
       openBaseModal(product,plan);const session=modalSession;
       const add=(values,quote)=>{
@@ -2105,7 +2105,7 @@
         if(add.disabled)return;
         if(add.closest('[data-product-id="mirpanel-token"]')){
           const item=window.MirpanelCart?.read().find(row=>row.productId==='mirpanel-token');
-          void import('/community-assets/token-ui.js?v=token-cart-1')
+          void import('/community-assets/token-ui.js?v=ms-1')
             .then(module=>module.confirmTokenPurchase(item?.tokenCount??50,true))
             .catch(()=>location.assign('/mehsul/mirpanel-token'));
           return;

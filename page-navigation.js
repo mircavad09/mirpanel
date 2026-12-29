@@ -1,5 +1,5 @@
 /* Progressive customer router. HTML shells contain no private account data. */
-(async()=>{'use strict';if(!window.MirpanelRecovery)await import('/request-recovery.js?v=bounded-1');const recovery=window.MirpanelRecovery;if(window.mirpanelPageNavigation)return;window.mirpanelPageNavigation=true;
+(async()=>{'use strict';if(!window.MirpanelRecovery)await import('/request-recovery.js?v=ms-1');const recovery=window.MirpanelRecovery;if(window.mirpanelPageNavigation)return;window.mirpanelPageNavigation=true;
  const profileSlugs={profile:'profilim',orders:'sifarislerim',codes:'kodlarim',subscriptions:'abuneliklerim',payments:'odenislerim',expenses:'xerclerim'};
  function profileAddress(url){
   if(url.pathname==='/profil'){
@@ -107,8 +107,8 @@
   requestIdleCallback(()=>{if(location.pathname==='/'&&!document.hidden)void prepareListing();},{timeout:1200});
  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/page-navigation.css?v=tokens-1';document.head.append(sheet);
  const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
- const authModule='/community-assets/auth-forms.js?v=support-return-20261128';
- const profileModule='/community-assets/profile-entry.js?v=pf-1';
+ const authModule='/community-assets/auth-forms.js?v=ms-1';
+ const profileModule='/community-assets/profile-entry.js?v=ms-1';
  let profileReady;
  const prepareProfile=()=>profileReady??=(moduleWithin(profileModule).catch(e=>{profileReady=null;throw e;}));
  window.addEventListener('mirpanel:account',e=>{if(e.detail)void prepareProfile().catch(()=>{});});
@@ -116,7 +116,7 @@
  void recovery.module(authModule).catch(()=>{});
  function emptyStatus(){const app=root.querySelector('#shopApp:empty,#communityApp:empty:not([data-profile-entry])');if(app){const p=document.createElement('div');p.setAttribute('role','status');p.setAttribute('aria-label','Məlumat hazırlanır');p.className='site-route-placeholder';app.append(p);}}emptyStatus();
  function moduleWithin(url){return recovery.module(url,{signal:controller?.signal});}
- const shopModule='/community-assets/shop-ui.js?v=pf-1',groupModule='/community-assets/community.js?v=shell-tokens-1';
+ const shopModule='/community-assets/shop-ui.js?v=ms-1',groupModule='/community-assets/community.js?v=ms-1';
  function active(){window.dispatchEvent(new Event('mirpanel:route-change'));if(window.mirpanelSharedNav)return;for(const a of document.querySelectorAll('.site-header a[href]')){const u=new URL(a.href);if(u.origin===location.origin&&((u.pathname===location.pathname&&(a.dataset.browserNav!=='orders'||u.searchParams.get('tab')===new URLSearchParams(location.search).get('tab')))||u.pathname==='/mehsul'&&isProduct(location.pathname)))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}}
  function guard(){const e=new Event('mirpanel:before-navigate',{cancelable:true});window.dispatchEvent(e);if(e.defaultPrevented)return false;if(document.body.classList.contains('paymentCheckoutOpen')||document.querySelector('.paymentFlow')&&document.querySelector('.modal.show')){window.alert('Aktiv ödənişi tamamlayın və ya pəncərədə “Ləğv et” seçin. Seçilmiş çek qorunur.');return false;}return true;}
  function leave(){window.dispatchEvent(new CustomEvent('mirpanel:route-leave',{detail:{from:current}}));const profile=new URL(current,location.origin).pathname==='/profil';((profile&&window.mirpanelPageDispose)||dispose||window.mirpanelPageDispose)?.();dispose=null;window.mirpanelPageDispose=null;
@@ -178,7 +178,7 @@
   dispose=m.mountShop();
  }
  else if(document.getElementById('communityApp')){const m=await(preparedModule||moduleWithin(groupModule));if(run!==generation)return;dispose=m.mountCommunity();}
- else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=pf-1',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
+ else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=ms-1',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
  else if(!v.started){
   // Fetch together but execute in document order. A superseded route may
   // finish downloading; its scripts must never execute over the new view.
@@ -205,7 +205,7 @@
  finishHomeCatalog();
  }finally{window.mirpanelNavigationMounting=false;}}
  async function mountProfileRoute(u,run){
-  const css='/community-assets/account-panel.css?v=pf-1';
+  const css='/community-assets/account-panel.css?v=ms-1';
   if(!document.querySelector('link[href="'+css+'"]')){const style=document.createElement('link');style.rel='stylesheet';style.setAttribute('href',css);style.dataset.shellPersistent='';document.head.append(style);}
   const app=document.createElement('main');app.id='communityApp';app.className='community-shell';root.replaceChildren(app);mounted=true;
   routeClasses.add('community-page');document.body.classList.add('community-page','profile-screen');
@@ -215,7 +215,7 @@
   const section=document.createElement('section');section.className='site-route-loading';section.append(heading,card);app.append(section);
   for(const n of styles.values())if(!n.hasAttribute('data-shell-persistent')&&!n.hasAttribute('data-cart-entry-css')){if(n.tagName==='LINK'){if(new URL(n.href).origin===location.origin)n.disabled=true;}else n.media='not all';}
   window.scrollTo(0,0);
-  const mod=prepareProfile();void import('/session-state.js?v=auth-recovery-20261107').then(m=>run===generation?m.getCommunityState():null).catch(()=>{});
+  const mod=prepareProfile();void import('/session-state.js?v=ms-1').then(m=>run===generation?m.getCommunityState():null).catch(()=>{});
   try{
    const m=await mod;if(run!==generation)return false;
    dispose=m.mountProfile(app);loading=false;active();
@@ -243,7 +243,7 @@
  skeleton(u);window.scrollTo(0,0);
  const sectionType=templateKey(u.pathname),preparedModule=sectionType?moduleWithin(sectionType==='shop'?shopModule:groupModule):null;
  void preparedModule?.catch(()=>{});
- if(u.pathname==='/qrup')void import('/session-state.js?v=latency-1').then(m=>run===generation?m.getCommunityState({group:true}):null).catch(()=>{});
+ if(u.pathname==='/qrup')void import('/session-state.js?v=ms-1').then(m=>run===generation?m.getCommunityState({group:true}):null).catch(()=>{});
  try{let next=isStatic(u.pathname)?cache.get(u.pathname):null;const detail=productTemplates.get(u.pathname);if(!next&&detail)next={...detail,fragment:detail.fragment.cloneNode(true)};const savedTemplate=templates.get(templateKey(u.pathname));if(!next&&savedTemplate)next={...savedTemplate,fragment:savedTemplate.fragment.cloneNode(true),html:u.pathname==='/qrup'?'community-chat-screen':''};
  if(!next){const prepared=u.pathname==='/mehsul'&&listingRequest&&Date.now()-listingAt<30000?await listingRequest:null;if(run!==generation)return false;
  const r=prepared?null:await recovery.read(u.href,{signal:controller.signal,credentials:'same-origin',cache:isStatic(u.pathname)?'default':'no-store',headers:{Accept:'text/html','X-Mirpanel-Navigation':'content'}});

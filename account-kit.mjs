@@ -174,7 +174,7 @@ export function openSupport(note){
  else if(window.MirpanelNavigation)void window.MirpanelNavigation.go('/canli-destek');
  else location.assign('/canli-destek');
 }
-export function ensureDesign(href='/community-assets/account-design.css?v=pf-1'){
+export function ensureDesign(href='/community-assets/account-design.css?v=ms-1'){
  let sheet=document.querySelector('link[data-account-design]');
  if(!sheet){sheet=node('link',{rel:'stylesheet',href,'data-account-design':'','data-shell-persistent':''});document.head.append(sheet);}
  sheet.disabled=false;return sheet;

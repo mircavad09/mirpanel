@@ -48,7 +48,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
-  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=ds-1');
+  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=ms-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
   const code=(await h.pool.query('select order_code from public.payment_orders where id=$1',[h.orders.ordinary])).rows[0].order_code;
   const card=(await orderChatHistory(h.pool,'a',{focus:String(code)})).items.find(x=>x.kind==='paid');

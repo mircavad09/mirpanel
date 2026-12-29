@@ -1,13 +1,13 @@
 (function () {
   "use strict";
-  if(!window.MirpanelMarketingLoader){window.MirpanelMarketingLoader=true;import('/community-assets/marketing-preferences.js?v=consent-1').then(m=>m.initMarketingPreferences()).catch(()=>{window.MirpanelMarketingLoader=false;});}
+  if(!window.MirpanelMarketingLoader){window.MirpanelMarketingLoader=true;import('/community-assets/marketing-preferences.js?v=ms-1').then(m=>m.initMarketingPreferences()).catch(()=>{window.MirpanelMarketingLoader=false;});}
   // Desktop header is a shell dependency, independent of account/bottom navigation.
   if(!window.MirpanelDesktopBootstrap){
-    const version='v3a-efab4782db7cb3fd';let pending,attempts=0;
+    const version='ms-1';let pending,attempts=0;
     const start=()=>{
       if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
       if(pending||attempts>=2)return;
-      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v=as-2'+(attempts?'&retry='+attempts:'');attempts++;
+      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v=ms-1'+(attempts?'&retry='+attempts:'');attempts++;
       script.dataset.desktopHeaderLoader=version;script.dataset.shellPersistent='';
       script.onload=()=>{pending=false;};script.onerror=()=>{pending=false;script.remove();if(attempts<2)setTimeout(start,250);};document.head.append(script);
     };
@@ -37,7 +37,7 @@
   try {
     const pending = JSON.parse(sessionStorage.getItem('mirpanel:signup-confirmation'));
     if (pending?.path === location.pathname) {
-      import('/community-assets/auth-forms.js?v=code-queue-20261130')
+      import('/community-assets/auth-forms.js?v=ms-1')
         .then(module => module.resumeSignupConfirmation())
         .catch(() => {
           const notice = document.createElement('p');
@@ -52,7 +52,7 @@
         });
     }
   } catch {}
-  if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=v3a-efab4782db7cb3fd';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
+  if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=ms-1';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
   if(!document.querySelector('script[data-decorations-loader]')){const s=document.createElement('script');s.src='/decorative-backgrounds.js?v=plain-header-20261103';s.dataset.decorationsLoader='true';document.head.append(s);}
   // Every "#chat" link on the site opens the existing live support window. A press before the
   // widget has loaded is remembered; "#chat" in the address works even before this file runs.
@@ -66,8 +66,8 @@
     },true);
     window.addEventListener('hashchange',fromAddress);window.addEventListener('mirpanel:route-ready',fromAddress);fromAddress();
   }
-  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=sr1-1';script.dataset.supportLoader='true';document.head.append(script);}
-  if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=v3a-efab4782db7cb3fd';script.dataset.browserNavLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=ms-1';script.dataset.supportLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=ms-1';script.dataset.browserNavLoader='true';document.head.append(script);}
 
   function normalize(value) {
     return String(value || "").toLocaleLowerCase("az").trim();
@@ -141,7 +141,7 @@
 
   function initHeader(header) {
     if(header.dataset.headerMounted)return;header.dataset.headerMounted='true';
-    let menuLoading,menuAttempts=0;const mountMenu=()=>{if(menuLoading||header.dataset.mobileDrawerMounted)return;menuLoading=import('/mobile-menu.mjs?v=v3a-efab4782db7cb3fd'+(menuAttempts++?'&retry='+menuAttempts:'')).then(m=>m.mountMobileMenu(header)).catch(()=>{menuLoading=null;});};
+    let menuLoading,menuAttempts=0;const mountMenu=()=>{if(menuLoading||header.dataset.mobileDrawerMounted)return;menuLoading=import('/mobile-menu.mjs?v=ms-1'+(menuAttempts++?'&retry='+menuAttempts:'')).then(m=>m.mountMobileMenu(header)).catch(()=>{menuLoading=null;});};
     header.querySelector('.site-header-menu-button')?.addEventListener('click',()=>{if(!header.dataset.mobileDrawerMounted)mountMenu();});mountMenu();
 
     header.querySelectorAll("[data-site-header-search]").forEach((form) => {

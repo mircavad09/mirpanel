@@ -163,5 +163,5 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
  setLabels();
 }
 
-export {showEpointReturn} from './epoint-return.js?v=payment-return-1';
-if(typeof document!=='undefined'&&document.querySelector('[data-epoint-return]'))void import('./epoint-return.js?v=payment-return-1').then(m=>m.showEpointReturn());
+export {showEpointReturn} from './epoint-return.js?v=ms-1';
+if(typeof document!=='undefined'&&document.querySelector('[data-epoint-return]'))void import('./epoint-return.js?v=ms-1').then(m=>m.showEpointReturn());

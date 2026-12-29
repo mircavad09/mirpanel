@@ -1,11 +1,11 @@
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
-import {renderUserOrders} from '/admin-user-orders.js?v=support-q-1';
+import {renderUserOrders} from '/admin-user-orders.js?v=ms-1';
 import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=profile-s-1';
-import {renderControlsTab} from '/admin-user-controls.js?v=profile-s2-1';
+import {renderControlsTab} from '/admin-user-controls.js?v=ms-1';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const dayNumber=value=>Math.floor((Date.parse(value)+14400000)/86400000);
-import {bakuDayText} from '/admin-user-controls.js?v=profile-s2-1';
+import {bakuDayText} from '/admin-user-controls.js?v=ms-1';
 const dayLabel=(value,today=Date.now())=>{
  const difference=dayNumber(new Date(today).toISOString())-dayNumber(value);
  return difference===0?'Bu gün':difference===1?'Dünən':Number.isFinite(difference)?bakuDayText(value):'Tarix məlum deyil';

@@ -110,7 +110,7 @@ test('SR-1.8: a press survives an account refresh that replaces its session requ
   stateDelay=600;
   const asked=page.waitForRequest(r=>r.url().endsWith('/api/community/state'));
   await page.locator('#pp-order-btn').click();await asked;
-  await page.evaluate(()=>import('/session-state.js?v=bounded-1').then(m=>m.invalidateCommunityState()));
+  await page.evaluate(()=>import('/session-state.js?v=ms-1').then(m=>m.invalidateCommunityState()));
   await page.locator('dialog.cart-entry[open] .cart-entry-terms').waitFor({timeout:8000});
  }finally{stateDelay=0;await context.close();}
 });

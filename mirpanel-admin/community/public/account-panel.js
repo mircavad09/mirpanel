@@ -1,5 +1,5 @@
-import '/request-recovery.js?v=bounded-1';
-import {accountLabels,accountTab,accountMenu,accountSlugs,designCSS,ordersLoader,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=pf-1';
+import '/request-recovery.js?v=ms-1';
+import {accountLabels,accountTab,accountMenu,accountSlugs,designCSS,ordersLoader,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=ms-1';
 import {ensureDesign,node,sectionHead,emptyCard,button as pill,openSheet,sheetActions,money as amount,pictureNode,watchPictures} from './account-kit.js?v=pf-1';
 const heads={orders:['box','Bütün alışlarınız və hesab məlumatları'],codes:['key','Aldığınız hesablar və kodlar bir yerdə'],subscriptions:['cal','Nə vaxt bitir, bir baxışda görün'],payments:['card','Uğurlu və uğursuz bütün ödənişləriniz'],expenses:['bar','Nəyə nə qədər xərcləmisiniz']};
 const overviewPath='/api/community/account-overview';
@@ -126,7 +126,7 @@ export function renderAccountPanel(ctx){
  const readList=async()=>{const data=await api(listPath);return data;};
  const pending=listPath?(ctx.initialOrdersRequest?.path===listPath?ctx.initialOrdersRequest.promise:readList()):null;
  if(ctx.initialOrdersRequest?.path===listPath)ctx.initialOrdersRequest=null;void pending?.catch(()=>{});
- const url={profile:'./profile.js?v=pf-1',orders:'/browser-orders.js?v=pf-1',codes:'./account-codes.js?v=pf-1',payments:'./account-payments.js?v=pf-1',subscriptions:'./account-subscriptions.js?v=pf-1',expenses:'./account-expenses.js?v=pf-1'}[id];
+ const url={profile:'./profile.js?v=ms-1',orders:'/browser-orders.js?v=ms-1',codes:'./account-codes.js?v=pf-1',payments:'./account-payments.js?v=pf-1',subscriptions:'./account-subscriptions.js?v=ms-1',expenses:'./account-expenses.js?v=pf-1'}[id];
  const tabModule=url?(tabModules.get(id)||window.MirpanelRecovery.module(new URL(url,import.meta.url).href,{signal:life.signal}).then(m=>{tabModules.set(id,m);return m;})):null;
  void tabModule?.catch?.(()=>{});
  try{

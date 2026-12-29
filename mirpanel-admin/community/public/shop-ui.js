@@ -1,13 +1,13 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
-import {orderChatDestination} from './order-chat-cards.js?v=1';
+import {orderChatDestination} from './order-chat-cards.js?v=ms-1';
 import {cartIdentity,paidCartReminder} from '/bell-cart.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-purchase-flows-1';
 import {renderCartUpper} from './cart-upper.js?v=metal-1';
 import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=wallet-device-2';
-import '/request-recovery.js?v=bounded-1';
-const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=v3a-efab4782db7cb3fd');
+import '/request-recovery.js?v=ms-1';
+const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=ms-1');
 
 await ensureCart();
 import {parseTopupCents,topupAmountText} from '/community-assets/topup-amount.js?v=topup-20261104';
@@ -84,7 +84,7 @@ function checkoutLogin(){
 }
 async function checkoutVerification(){
  group=null;consentAccepted=false;paymentReady=false;
- const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=code-queue-20261130');
+ const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=ms-1');
  if(!closed)await requestEmailConfirmation({checkout:true,signal:life.signal,
   onVerified:()=>location.replace('/sebet'),onCancel:()=>location.replace('/sebet')});
 }
@@ -115,7 +115,7 @@ function refreshBasket(){
 if(route==='/odenis')on(window,'mirpanel:cart',()=>{
  if(!renewalSource&&viewCartKey&&viewCartKey!==JSON.stringify(cart.read())&&!group&&!working)void run(refreshBasket);
 });
-function editRenewalSummary(item){return run(async()=>{const m=await import('./cart-entry.js?v=separate-checkout-20261211');await m.editCartLine(cart.read().find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});});}
+function editRenewalSummary(item){return run(async()=>{const m=await import('./cart-entry.js?v=ms-1');await m.editCartLine(cart.read().find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});});}
 on(root,'mirpanel:renewal-edit',e=>{if(paymentReady&&!group)void editRenewalSummary(e.detail);});
 function checkoutLayout(q,panel){
  if(!document.querySelector('link[data-checkout-desktop-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-desktop.css?v=1';css.dataset.checkoutDesktopStyle='';css.dataset.shellPersistent='';document.head.append(css);}
@@ -774,7 +774,7 @@ function showWallet(data,{createWalletTopup,topupReviewTime}){
  const back=backFromWallet();
  if(back){const a=link(giftReturn()?'← Hədiyyəyə qayıt':'← Alışa qayıt',back);a.classList.add('shop-return');form.prepend(a);}
  app.replaceChildren(el('h1','Balansım'),hero,form,flow.element,status,error,walletQuestions(topupReviewTime));
- void import('/community-assets/epoint-wallet.js?v=payment-return-1').then(m=>{
+ void import('/community-assets/epoint-wallet.js?v=ms-1').then(m=>{
   if(!flowSignal.aborted)return m.mountEpointWallet({form:flow.digital,accountId:profile?.user_id??profile?.id,getCents:effective,signal:flowSignal,back,el,button,link,walletTile:flow.walletTile,showDigital:flow.showDigital,selectionFlow:{amountElement:form,methodElement:flow.element,select:method=>flow.selectDigital(method),lockAmount:locked=>{amount.disabled=locked;for(const p of presets.children)p.disabled=locked;},restoreCents:c=>{selectedCents=presetAmounts.includes(c/100)?c:null;amount.value=selectedCents===null?topupAmountText(c):'';for(const p of presets.children)p.setAttribute('aria-pressed',String(Number(p.dataset.cents)===selectedCents));update();}}});
  }).catch(()=>{if(!flowSignal.aborted)flow.digital.append(el('p','Ödəniş üsulları alınmadı.','shop-error'),button('Yenidən cəhd et',()=>location.reload()));});
 }
@@ -791,7 +791,7 @@ function walletQuestions(topupReviewTime){
  const historyLink=el('a','Ödənişlərim','wallet-history-link');historyLink.href='/profil?tab=odenislerim';
  section.append(title,list,historyLink);return section;
 }
-const readSession=()=>window.MirpanelRecovery.module('/session-state.js?v=bounded-1',{signal:life.signal}).then(m=>m.getCommunityState(checkoutView?{maxAge:0}:undefined));
+const readSession=()=>window.MirpanelRecovery.module('/session-state.js?v=ms-1',{signal:life.signal}).then(m=>m.getCommunityState(checkoutView?{maxAge:0}:undefined));
 function showLoadError(e,retry){
  app.replaceChildren(el('h1','Yükləmə alınmadı'),error,button('Yenidən cəhd et',retry));
  error.textContent=e.message;

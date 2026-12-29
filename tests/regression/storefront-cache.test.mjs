@@ -13,7 +13,7 @@ const assets=[
  'product-page.css','product-page.js','product-plan-scroll.mjs','product-request.js','site-header-menu.css','site-header.js','support-widget.js',
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
-const version='v3a-efab4782db7cb3fd';
+const version='ms-1';
 const profileVersion=file=>['account-panel.js','profile-entry.js','profile.js'].includes(file)?'pf-1':version;
 // PF-1 changed the navigation file: the edge writes this version into every page it serves, whatever
 // the stored page says, and the file itself is never cached.

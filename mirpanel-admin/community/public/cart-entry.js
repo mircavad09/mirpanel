@@ -1,6 +1,6 @@
 import {withRequestSignal,orderRequestMessage} from '/request-lifecycle.mjs?v=abort-compat-1';
 import {validateDetails,validateEpinbyDetails} from './checkout-fields.js?v=pu-1';
-import {ensureCart} from '/cart-ready.js?v=v3a-efab4782db7cb3fd';
+import {ensureCart} from '/cart-ready.js?v=ms-1';
 import {ensureEntryStyles} from './entry-styles.js?v=epinby-recipient-20261203';
 import {readOrderTerms} from './order-terms-read.js?v=terms-read-1';
 let current=null;

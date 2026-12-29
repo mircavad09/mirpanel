@@ -119,7 +119,7 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  addIcon(manage,'M4 21a8 8 0 0 1 16 0 M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8');
  addIcon(influencer,'M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z');
  actions.append(view,manage,influencer);
- if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));
+ if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=ms-1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));
  if(identity.password_login&&identity.emailVerified){
   const reset=button('Şifrəni sıfırla',safe(async()=>{
    if(reset.disabled)return;reset.disabled=true;

@@ -1,4 +1,4 @@
-import {supportMoney} from './support-orders.js?v=ds-1';
+import {supportMoney} from './support-orders.js?v=ms-1';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,action,cls)=>{const node=el('button',text,cls);node.type='button';if(action)node.onclick=action;return node;};

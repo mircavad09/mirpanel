@@ -1,4 +1,4 @@
-import '/request-recovery.js?v=bounded-1';
+import '/request-recovery.js?v=ms-1';
 // Private state lives only in this document's memory; concurrent readers share it.
 // Different page modules can import different versioned URLs in one document.
 // Share transport state across those imports, but never across documents.

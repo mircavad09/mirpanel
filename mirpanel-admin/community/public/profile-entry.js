@@ -1,6 +1,6 @@
-import '/request-recovery.js?v=bounded-1';
-import {profileReturn,profileCSS,designCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=pf-1';
-import {getCommunityState,invalidateCommunityState,communityJson} from '/session-state.js?v=auth-recovery-20261107';
+import '/request-recovery.js?v=ms-1';
+import {profileReturn,profileCSS,designCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=ms-1';
+import {getCommunityState,invalidateCommunityState,communityJson} from '/session-state.js?v=ms-1';
 
 export function mountProfile(app,verifiedState){
  const life=new AbortController(),signal=life.signal,state={...verifiedState},avatars=['🌙','🌟','🌿','🦁','💎','🦉','🚀','🌊'];
@@ -58,7 +58,7 @@ export function mountProfile(app,verifiedState){
  void initialOrdersRequest?.promise.catch(()=>{});
  const firstSession=verifiedState?.profile?Promise.resolve(verifiedState.profile):session();void firstSession.catch(()=>{});
  const bootOnce=async()=>{app.querySelector('[data-profile-retry]')?.remove();try{
-  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=pf-1',{signal});
+  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=ms-1',{signal});
   if(stopped||!app.isConnected)return;
   cleanup=renderAccountPanel({app,state,api,el,button,link,alert,avatars,money,firstSession,session,goLogin,initialOrdersRequest});
  }catch(error){
