@@ -5,10 +5,15 @@ on:
 permissions:
   contents: read
 jobs:
-  regression:
-    name: regression
+  # Each part has its own machine and its own database; inside a part the files run one after another.
+  part:
+    name: part ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     services:
       postgres:
         image: postgres:17
@@ -42,9 +47,52 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix mirpanel-admin --ignore-scripts
       - run: npm ci --prefix receipt-worker --ignore-scripts
+      - id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
+      # Always runs: it installs the system packages and downloads only the browsers the cache did not bring.
       - run: npx playwright install --with-deps chromium webkit
       - run: psql -h 127.0.0.1 -U shop_test -d postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
       # The synthetic panel must listen on 55464. That number is inside Linux's range for outgoing
       # connections, so without this the kernel sometimes gives it to a database client first.
       - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55464
-      - run: npm run test:regression
+      - run: npm run test:regression -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
+        env:
+          REGRESSION_RESULTS: ${{ runner.temp }}/part-${{ matrix.part }}.tsv
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/part-${{ matrix.part }}.tsv
+          overwrite: true
+          retention-days: 7
+  # The one result a merge looks at. A part that failed, was cancelled or was skipped makes it red.
+  regression:
+    name: regression
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: regression-part-*
+          path: results
+          merge-multiple: true
+      - env:
+          PARTS: ${{ needs.part.result }}
+        run: |
+          mkdir -p results
+          for file in results/*.tsv; do
+            [ -f "$file" ] || continue
+            awk -F'\t' -v part="$(basename "$file" .tsv)" '{n++; s+=$2; if ($1!="ok") f++} END {printf "%s: %d files, %d failed, %d s\n", part, n, f, s}' "$file"
+            awk -F'\t' '$1!="ok" {printf "::error title=Failed test::%s (%s s)\n", $3, $2}' "$file"
+          done
+          echo "Parts: $PARTS"
+          [ "$PARTS" = success ]
