@@ -14,7 +14,7 @@ import {createTeamChatProblems} from './team-chat-problems.mjs';
 import {customerStatus as deliveryStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
-import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim} from './spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,spotifyClaimTransition} from './spotify-two-sellers.mjs';
 import {retryAllowed} from '../community/mail-monitor.mjs';
 
 const S='mirpanel_community.';

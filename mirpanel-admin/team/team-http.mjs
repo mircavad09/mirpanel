@@ -1,5 +1,7 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
+import {logFailure} from '../failure-log.mjs';
+import {routeTemplate} from '../route-stats.mjs';
 import crypto from 'node:crypto';
 import {OWNER_NOTIFY_ID} from './team-settings.mjs';
 import {isIP} from 'node:net';
@@ -388,7 +390,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       return json(res,200,{ok:true,id:out.id,createdAt:out.createdAt,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }
      return json(res,404,{error:'Tapılmadı.'}),true;
-    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
+    }catch(e){if(!(e.status<500))logFailure(routeTemplate(pathname),e);return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
    }
    if(sellerBalance&&/^\/api\/team\/seller-balance(?:\/|$)/.test(pathname)){
     res.setHeader('Cache-Control','private, no-store');
@@ -429,7 +431,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     res.setHeader('Cache-Control','private, no-store');
     const q=new URL(req.url,'http://x').searchParams;
     try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page'),countOnly:q.get('countOnly')},member.role==='seller'?member.products||[]:null)),true;}
-    catch{return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
+    catch(e){logFailure(pathname,e);return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
    }
    const spotifyAction=pathname.match(/^\/api\/team\/spotify-orders\/([0-9a-f-]{36})\/(take|pass|free)$/i);
    if(finance&&spotifyAction){
