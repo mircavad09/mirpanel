@@ -3,7 +3,7 @@ const confirmationKey='mirpanel:signup-confirmation';
 const el=(tag,attrs={},...children)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs))if(v!==undefined)e.setAttribute(k,String(v));e.append(...children);return e;};
 const button=(label,click)=>{const b=el('button',{type:'button'},label);b.onclick=click;return b;};
 async function loadAuthStyle(){
- const cssUrl='/community-assets/auth-forms.css?v=email-confirmation-sheet-1';let css=document.querySelector('link[href="'+cssUrl+'"]');
+ const cssUrl='/community-assets/auth-forms.css?v=ms-2';let css=document.querySelector('link[href="'+cssUrl+'"]');
  // A failed preload can expose an empty sheet, or fire before this module starts.
  // Require the form rules and bind load/error before inserting a fresh retry.
  const usable=sheet=>{try{return Array.from(sheet?.sheet?.cssRules||[]).some(r=>r.selectorText?.includes('.auth-form-panel'));}catch{return false;}};

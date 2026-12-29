@@ -62,7 +62,7 @@
  }
  const cartLayer=()=>document.querySelector('dialog.mir-cart-modal-layer[open]');
  // Cart and checkout: the button stands clear of the pay button, every price and the bottom menu.
- const checkout=()=>[cartLayer()].filter(Boolean).concat(cartLayer()?[]:[...document.querySelectorAll('#shopApp,#modal.paymentFlowOpen')]);
+ const checkout=()=>[cartLayer()].filter(Boolean).concat(cartLayer()?[]:[...document.querySelectorAll('#shopApp,#modal.paymentFlowOpen,.auth-screen #communityApp')]);
  let clearFrame=0;
  // A late line in the footer or the end of the window's slide moves the pay button without touching the page tree.
  const sized=new WeakSet(),sizes=window.ResizeObserver&&new ResizeObserver(()=>scheduleClear());
