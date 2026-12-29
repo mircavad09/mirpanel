@@ -142,6 +142,7 @@ const checks=[
  ['--test','tests/regression/ds1-notices.test.mjs'],
  ['--test','tests/regression/ds1-read.test.mjs'],
  ['--test','tests/regression/ds1-assigned.test.mjs'],
+ ['--test','tests/regression/ds1-problem.test.mjs'],
  ['--test','tests/regression/ds1-profile.test.mjs'],
  ['--test','tests/regression/ds1-live.test.mjs'],
  ['--test','tests/regression/ds1-typing.test.mjs'],

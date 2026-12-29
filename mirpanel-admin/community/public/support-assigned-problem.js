@@ -48,7 +48,7 @@ export function openAssignedProblem({report,customer,button:trigger,swap,resolve
   for(const target of offered){
    const row=el('label',null,'ps-assigned-target'),radio=el('input'),text=el('span');
    radio.type='radio';radio.name='ps-assigned-target';radio.onchange=()=>{chosen=target;request=null;paint();};
-   text.append(el('strong',target.name||target.email),el('small',[target.name?target.email:null,target.endsOn?'Bitir: '+day(target.endsOn):'Bitmə tarixi yoxdur'].filter(Boolean).join(' · ')));
+   text.append(el('strong',target.email||target.name),el('small',[target.email&&target.name!=='Paket adı tapılmadı'?target.name:null,target.endsOn?'Bitir: '+day(target.endsOn):'Bitmə tarixi yoxdur'].filter(Boolean).join(' · ')));
    row.append(radio,text);list.append(row);
   }
   end.oninput=reason.oninput=()=>{request=null;paint();};
