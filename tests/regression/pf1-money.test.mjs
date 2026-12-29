@@ -57,7 +57,8 @@ test('subscriptions, payments and expenses on the real server',{timeout:115000},
   let row=await opened('18,99');assert(row.includes('Sifariş')&&row.includes('Ləğv edilib')&&/Balansa qaytarılıb:? 18,99 ₼/.test(row),row);
   row=await opened('7,77');assert(row.includes('Ləğv edilib')&&!row.includes('qaytarılıb'),row);
 
-  await go('xerclerim','.ex-metric');await noOverflow();
+  // The loading skeleton also contains .ex-metric. Wait for the rendered report.
+  await go('xerclerim','.ex-basis');await noOverflow();
   const report=await get('/api/community/expenses'),metrics=(await flat('.ex-metric')).join(' | ');
   assert.equal(report.totalCents,310+500+777,'only the proven refund is taken off');assert(metrics.includes(money(report.totalCents))&&metrics.includes(money(report.monthCents)),metrics);
   const page1=await page.locator('.account-tab-content').innerText();
