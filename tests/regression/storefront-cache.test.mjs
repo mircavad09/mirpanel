@@ -14,10 +14,10 @@ const assets=[
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
 const version='ms-1';
-const profileVersion=file=>['account-panel.js','profile-entry.js','profile.js'].includes(file)?'pf-1':version;
-// PF-1 changed the navigation file: the edge writes this version into every page it serves, whatever
+const profileVersion=file=>['account-panel.js','profile-entry.js','profile.js'].includes(file)?'ms-1':version;
+// MS-1 changed the navigation file: the edge writes this version into every page it serves, whatever
 // the stored page says, and the file itself is never cached.
-const navigationVersion='pf-1';
+const navigationVersion='ms-1';
 const designAssets=new Set(['catalog-card.css','catalog-card.js','cms-site.js','desktop-header.css','desktop-header.js','desktop-purchases.js','home-loading.css','home-sections.css','site-header.js','support-widget.js']);
 const names=assets.map(file=>file.split('/').pop().replaceAll('.','\\.')).join('|');
 
@@ -35,7 +35,7 @@ test('storefront references match the protected asset contents, including final 
   check(read(path),path);
  }
  assert.match(read('site-header.js'),new RegExp("const version='"+version+"'"));
- assert.match(read('desktop-header.js'),/const version='as-2'/);
+ assert.match(read('desktop-header.js'),/const version='ms-1'/);
  for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,file==='page-navigation.js'&&found===navigationVersion||designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(found)?found:profileVersion(file),asset+': '+file);
  const html=read('mehsul/pubg-mobile.page');
  check(stableProductActionsHTML(html),'final generated/edge product');
