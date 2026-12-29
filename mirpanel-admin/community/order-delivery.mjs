@@ -156,14 +156,15 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
  return progress?remaining:remaining.map(o=>o.id);
 }
 // A paid order is completed when its final unit is delivered.
-export async function adminDeliveryCompletions(pool,{since,ids}){
+export async function adminDeliveryCompletions(pool,{since,until,ids}){
  if(ids&&!ids.length)return [];
  const installed=(await pool.query("select exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_cancellation' and not attisdropped) installed")).rows[0].installed;
  const cancel=installed?'o.fulfillment_cancellation':'null::jsonb';
- const condition=ids?'o.id=any($1::uuid[])':`recent.last_delivery >= $1 or (${cancel}->>'at')::timestamptz >= $1`;
+ // `until` cuts on the same moment that is returned below, so a past month never reads the months after it.
+ const condition=ids?'o.id=any($1::uuid[])':`(recent.last_delivery >= $1 or (${cancel}->>'at')::timestamptz >= $1)${until?` and coalesce((${cancel}->>'at')::timestamptz,recent.last_delivery) < $2`:''}`;
  const {rows}=await pool.query(`select o.id,o.status,o.payment_confirmed,o.checkout_snapshot,o.quantity,o.product_id,o.product_title,o.plan_name,o.amount,${cancel} as fulfillment_cancellation,recent.last_delivery from public.payment_orders o
   join (select d.order_id,max(d.delivered_at) as last_delivery from ${D} d
-    group by d.order_id) recent on recent.order_id=o.id where ${condition}`,[ids||since]);
+    group by d.order_id) recent on recent.order_id=o.id where ${condition}`,ids?[ids]:until?[since,until]:[since]);
  const records=await deliveryRecords(pool,rows.map(o=>o.id));
  const grouped=new Map();
  for(const record of records){

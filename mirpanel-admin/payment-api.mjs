@@ -961,7 +961,7 @@ export function createPaymentSystem(options) {
       const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,planStopFacts:canDeliver&&options.supplierPool?async ids=>{
         if(!ids.length)return new Map();
         const pool=await options.supplierPool();
-        const {rows}=await pool.query("select id,to_jsonb(o)->'plan_stop_snapshot' plan_stop_snapshot,to_jsonb(o)->>'plan_stopped_at' plan_stopped_at,to_jsonb(o)->>'recognized_amount' recognized_amount from public.payment_orders o where id=any($1::uuid[]) and (to_jsonb(o)->>'plan_stopped_at' is not null or to_jsonb(o)->'plan_stop_snapshot'->>'kind'='netflix_monthly_conversion')",[ids]);
+        const {rows}=await pool.query("with facts as materialized (select id,to_jsonb(o)-'checkout_snapshot' j from public.payment_orders o where id=any($1::uuid[])) select id,j->'plan_stop_snapshot' plan_stop_snapshot,j->>'plan_stopped_at' plan_stopped_at,j->>'recognized_amount' recognized_amount from facts where j->>'plan_stopped_at' is not null or j->'plan_stop_snapshot'->>'kind'='netflix_monthly_conversion'",[ids]);
         return new Map(rows.map(row=>[row.id,row]));
       }:undefined,includeEpoint:options.epointEvidenceAllowed?.(request)===true,orderResponseTimes:canDeliver?options.orderResponseTimes:undefined,firstPageSelector:canDeliver&&!sellerProducts?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       if(canDeliver&&!request.adminSession?.team)for(const order of orders.orders||[]){
@@ -970,7 +970,11 @@ export function createPaymentSystem(options) {
       }
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
-      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,costReview:orders.costReview,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
+      if(query.reportOnly==='true'){
+        // The product table shows the picture the catalogue has now.
+        const pictures=orders.statistics?.products?.length?new Map(((await catalogRequest)?.products||[]).map(p=>[p.id,safeOrderImage(p.image)])):null;
+        if(pictures)orders.statistics.products=orders.statistics.products.map(row=>({...row,image:pictures.get(row.productId)||null}));
+        json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,costReview:orders.costReview,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
       const pendingCustomerView=query.tab==='pending'&&Boolean(query.pendingStage);
       const customersTask=(async()=>{
       if(canDeliver&&options.orderCustomers&&orders.orders.length&&(pendingCustomerView||query.includeCustomer==='true')){
