@@ -23,7 +23,7 @@ test('customer credentials and admin instructions use separate display controls'
  const read=file=>readFileSync(file,'utf8');
  assert.match(read('browser-orders.js'),/Sizin göndərdiyiniz/);
  assert.match(read('mirpanel-admin/public/delivered-account-panel.js'),/Təlimat \(gizli\)/);
- assert.match(read('mirpanel-admin/public/team-v2.js'),/Müştəri gördü/);
+ assert.match(read('mirpanel-admin/public/team-v2.js'),/Müştəri oxudu/);
 });
 
 test('admin radio picker and customer problem card at 390 and 1280 pixels',{timeout:60000},async()=>{
@@ -47,7 +47,7 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
    await page.route('https://orders-o.test/**',async route=>{
     const path=new URL(route.request().url()),json=data=>route.fulfill({json:data});
     if(path.pathname==='/admin')return route.fulfill({contentType:'text/html; charset=utf-8',body:markup+
-     `<link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/team-v2.css"><link rel="stylesheet" href="/team-seller-finance.css"><link rel="stylesheet" href="/admin-mobile-v2.css"><main><article data-payment-order-id="${id}"><div class="paymentOrderCardMeta"><span class="statusPill status-preparing">Hazırlanır</span></div><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button></div></article></main><script src="/team-v2.js"></script>`});
+     `<link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/team-v2.css"><link rel="stylesheet" href="/team-seller-finance.css"><link rel="stylesheet" href="/admin-mobile-v2.css"><main><article class="paymentOrderAdminCard moCard" data-payment-order-id="${id}"><div class="paymentOrderCardMeta"><span class="statusPill status-preparing">Hazırlanır</span></div><small data-order-by></small><div data-order-request></div><ol class="moSteps" data-order-steps></ol><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button></div></article></main><script src="/team-v2.js"></script>`});
     if(path.pathname==='/customer')return route.fulfill({contentType:'text/html; charset=utf-8',body:markup+
      `<link rel="stylesheet" href="/account-design.css"><link rel="stylesheet" href="/browser-orders.css"><main class="account-panel"><section id="browserOrders"></section><p id="browserOrdersError"></p><button id="browserOrdersMore"></button><dialog id="browserReceipt"><button id="browserReceiptClose">Bağla</button><div id="browserReceiptContent"></div></dialog></main><script src="/browser-orders.js"></script>`});
     if(path.pathname.endsWith('/info-requests')&&path.pathname.includes('/team/'))return json({requests:posted?{[id]:{createdAt:at,readAt:'2026-12-18T10:22:00Z',reason:'password'}}:{}});
@@ -82,7 +82,8 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
    console.log('O2_PICKER',width,dimensions);
    assert(dimensions.height.every(h=>h>=44&&h<=64));assert(dimensions.overflow<=0);assert(dimensions.radio.every(w=>w>=16&&w<=20));assert(dimensions.images.length===3&&dimensions.images.every(w=>w>0));
    await send.click();
-   await page.getByText(/Müştəri gördü · 14:22/).waitFor();
+   await page.locator('[data-order-request]').getByText('18 dekabr, 14:22',{exact:true}).waitFor();
+   assert.deepEqual(await page.locator('[data-order-request] dt').allTextContents(),['Səbəb','Göndərilib','Müştəri oxuyub'],'an unknown sender is not invented');
    assert.equal(posted,products[1].id);
    await page.getByRole('button',{name:'Yenidən problem bildir',exact:false}).click();
    await page.getByRole('radio',{name:/Spotify/}).waitFor();

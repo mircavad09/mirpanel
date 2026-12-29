@@ -54,8 +54,8 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
  if(baseline)return;
   const assertHeader=async()=>{const h=await header();assert.equal(h.bg,'rgba(0, 0, 0, 0)');assert.equal(h.border,'0px');assert.equal(h.gap,10);assert.equal(h.display,'grid');assert.equal(h.align,'left');assert(h.amountGap>=0&&!h.overflow);assert.equal(await page.locator('.mp-topup-thumb').count(),0);};
   await assertHeader();
-  const placement=await page.locator('[data-order-chat="topup:fixture"]').evaluate(n=>{const r=s=>n.querySelector(s).getBoundingClientRect();const c=r('article'),b=r('.mp-chat-order-bell'),t=r('.mp-chat-order-time'),p=r('.mp-chat-order-reply');return {bell:[b.width,b.height],reply:[p.width,p.height],under:t.top>=c.bottom,above:r('.mp-chat-order-sender').bottom<=c.top,bellLeft:b.right<=c.left,replyLeft:p.right<=c.left,center:Math.abs((p.top+p.bottom-c.top-c.bottom)/2)<=1};});
-  assert(placement.reply.every(side=>side>=40));delete placement.reply;
+  const placement=await page.locator('[data-order-chat="topup:fixture"]').evaluate(n=>{const r=s=>n.querySelector(s).getBoundingClientRect();const c=r('article'),b=r('.mp-chat-order-bell'),t=r('.mp-chat-order-time'),p=r(window.desk?'.mp-chat-order-reply':'.sc-menu-trigger');return {bell:[b.width,b.height],reply:[p.width,p.height],under:t.top>=c.bottom,above:r('.mp-chat-order-sender').bottom<=c.top,bellLeft:b.right<=c.left,replyLeft:p.right<=c.left,center:Math.abs((p.top+p.bottom-c.top-c.bottom)/2)<=1};});
+  assert(placement.reply.every(side=>side>=(admin?40:28)));delete placement.reply;
   assert.deepEqual(placement,{bell:[28,28],under:true,above:true,bellLeft:!admin,replyLeft:admin,center:true});
   assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
   const animation=await ring().evaluate(n=>{const s=getComputedStyle(n,'::after'),i=n.getBoundingClientRect(),card=n.closest('article').getBoundingClientRect();return [s.animationDuration,s.animationIterationCount,s.pointerEvents,i.left-card.left>=8&&i.top-card.top>=8];});assert.deepEqual(animation,['3s','infinite','none',true]);
@@ -87,7 +87,7 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
   await enter();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert.deepEqual(await outerStyle(),beforeOuter);
   if(!admin&&width===390)for(const [time,away] of [['09:59',true],['10:00',false],['23:59',false],['00:00',true]]){
    await page.clock.setFixedTime(new Date(`2026-12-23T${time}:00+04:00`));await enter();
-   await page.waitForFunction(away=>document.querySelector('#supportLiveState')?.textContent===(away?'Operatorlar 10:00-da qayıdır':'Operatorlar cavab verəcək'),away);
+   await page.waitForFunction(away=>document.querySelector('#supportLiveState')?.textContent===(away?'10:00-da cavab verəcəyik':'Onlayn'),away);
   }
   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await ring().evaluate(n=>getComputedStyle(n,'::after').animationName),'none');assert.equal(await ring().locator('path').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.deepEqual(errors,[]);

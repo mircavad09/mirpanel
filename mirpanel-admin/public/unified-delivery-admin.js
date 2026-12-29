@@ -11,7 +11,7 @@
   const changes=document.createElement('div');changes.className='sellerDeliveryChanges';
   const summary=document.createElement('div');summary.className='sellerDeliverySummary';
   const messageLabel=f.message.closest('label');
-  const sheetCSS='/team-seller-finance.css?v=tv-1';
+  const sheetCSS='/team-seller-finance.css?v=ms-1';
   if(!document.querySelector('link[href="'+sheetCSS+'"]')){const css=document.createElement('link');css.rel='stylesheet';css.href=sheetCSS;document.head.append(css);}
   dialog.classList.add('deliveryCompact');dialog.setAttribute('aria-label','Təhvil et');
   const head=document.createElement('header'),logo=document.createElement('img'),x=document.createElement('button');

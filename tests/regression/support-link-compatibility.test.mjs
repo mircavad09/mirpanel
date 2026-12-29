@@ -48,7 +48,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
-  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=ds-1');
+  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=ms-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
   const code=(await h.pool.query('select order_code from public.payment_orders where id=$1',[h.orders.ordinary])).rows[0].order_code;
   const card=(await orderChatHistory(h.pool,'a',{focus:String(code)})).items.find(x=>x.kind==='paid');
@@ -124,8 +124,9 @@ test('staff send to real customer transcript: link versions, retry and navigatio
      await picker.locator('button[data-link-id="'+item.id+'"]').click();
     }
     const receipt=staff.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/support/send')&&r.request().postDataJSON()?.links?.length===count);
-    await staff.waitForFunction(()=>document.querySelector('.ps-compose button[type=submit]')?.disabled===false);
-    await staff.locator('.ps-compose').evaluate(form=>form.requestSubmit());
+    // A live refresh redraws the form: found in one step and submitted in the next, it could already be off the page,
+    // where a submit is silently dropped. Finding the enabled button and submitting are one step in the page.
+    await staff.waitForFunction(()=>{const form=document.querySelector('.ps-compose');if(form?.querySelector('button[type=submit]')?.disabled!==false)return false;form.requestSubmit();return true;});
     const result=await receipt.catch(async error=>{
      console.log('Synthetic send diagnostics',width,requests,await staff.locator('.ps-status,.ps-send-state').allTextContents());
      throw error;

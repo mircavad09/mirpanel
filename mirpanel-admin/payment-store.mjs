@@ -467,7 +467,12 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rangeStart = financeScope
         ? (filters.dateFrom ? bakuDayBounds(filters.dateFrom).start : null)
         : filters.tab === "today" ? todayBounds.start : filters.tab === "all" && filters.dateFrom ? bakuDayBounds(filters.dateFrom).start : null;
-      const recent = new Map((deliveryCompletions && rangeStart && !fast ? await deliveryCompletions({since:rangeStart}) : []).map(o=>[o.id,o.completedAt]));
+      // The report reads the chosen range once: `recent` already holds the exact completion time of every order it contains.
+      const reportOnly = input.reportOnly==='true';
+      const reportEnd = reportOnly && financeScope && filters.dateTo ? bakuDayBounds(filters.dateTo).endExclusive : null;
+      const recentRequest = deliveryCompletions && rangeStart && !fast ? deliveryCompletions({since:rangeStart,...(reportEnd?{until:reportEnd}:{})}).then(rows=>new Map(rows.map(o=>[o.id,o.completedAt]))) : Promise.resolve(new Map());
+      void recentRequest.catch(() => {});
+      const recent = reportOnly && financeScope ? null : await recentRequest;
 
       const countStatus = async (statusValues, mutate = (value) => value) => {
         let countQuery = client.from("payment_orders").select("id", { count: "exact", head: true }).in("status", statusValues);
@@ -498,7 +503,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         }
       };
 
-      const deliveryProgressRequest = pendingDeliveryProgress && (!listOnly || (filters.tab==='pending' && ['delivery','customer'].includes(input.pendingStage)&&!exactSearch))
+      // A report answers no counters, so it never walks the waiting queue.
+      const deliveryProgressRequest = pendingDeliveryProgress && !(reportOnly && financeScope) && (!listOnly || (filters.tab==='pending' && ['delivery','customer'].includes(input.pendingStage)&&!exactSearch))
         ? pendingDeliveryProgress(undefined,{confirmedOnly:listOnly||input.countsOnly==='true'}).then(rows=>new Map(rows.map(({id,remaining,supplierProgress,deliveryAccess,waitingSince})=>{if(waitingSince)remaining.waitingSince=waitingSince;if(supplierProgress)remaining.supplierProgress=supplierProgress;if(deliveryAccess)remaining.deliveryAccess=deliveryAccess;return [id,remaining];})))
         : Promise.resolve(null);
       void deliveryProgressRequest.catch(() => {});
@@ -566,7 +572,10 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         if (deliveryQueue && completionIds.length) query = query.in("id", completionIds);
         if (deliveryQueue || paidView || renewalView) query = query.or(includeCancelled?"status.in.(approved,completed,cancelled),payment_confirmed.is.true":"status.in.(approved,completed),payment_confirmed.is.true");
         if (paidView && rangeStart) {
-          const lower = `completed_at.gte.${rangeStart},and(completed_at.is.null,created_at.gte.${rangeStart})`;
+          // A row past the end can still belong here only when its cancellation was earlier; the exact check stays below.
+          const lower = reportEnd
+            ? `and(completed_at.gte.${rangeStart},completed_at.lt.${reportEnd}),and(completed_at.gte.${reportEnd},status.eq.cancelled),and(completed_at.is.null,created_at.gte.${rangeStart},created_at.lt.${reportEnd})`
+            : `completed_at.gte.${rangeStart},and(completed_at.is.null,created_at.gte.${rangeStart})`;
           query = completionIds.length ? query.in("id", completionIds) : query.or(lower);
         }
         if (!exactSearch && filters.tab === "today" && !completedView) query = query.gte("completed_at", todayBounds.start).lt("completed_at", todayBounds.endExclusive);
@@ -585,14 +594,14 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         (financeScope || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeScope || sellerSet ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
-      const seenOrders = new Set();
+      const seenOrders = new Set(), scanned = new Set();
       const candidateBatches = fast ? [] : [[]];
       if (deliveryQueue && deliveryProgress) {
         candidateBatches.length=0;
         const ids=[...deliveryProgress.keys()];
         for(let i=0;i<ids.length;i+=100) candidateBatches.push(ids.slice(i,i+100));
       }
-      if (!fast && paidView && rangeStart) {
+      if (!fast && paidView && rangeStart && recent) {
         const ids = [...recent.keys()];
         for (let i=0;i<ids.length;i+=100) candidateBatches.push(ids.slice(i,i+100));
       }
@@ -604,15 +613,27 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           facetTotal = Number(result.count || 0);
           if (!result.data?.length && offset < facetTotal) throw paymentError(null, "Sifariş filtri tam yüklənmədi. Yenidən cəhd edin.");
           offset += result.data?.length || 0;
+          for (const row of result.data || []) scanned.add(row.id);
           const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)) && (!sellerSet || sellerMatch(row)));
+          if (!recent) {
+            const known=await recentRequest,rest=candidates.filter(row=>!known.has(row.id)).map(row=>row.id);
+            const [renewalStates,extra]=await Promise.all([loadRenewals(candidates),rest.length&&deliveryCompletions?deliveryCompletions({ids:rest}):[]]);
+            const completions=new Map([...known,...extra.map(o=>[o.id,o.completedAt])]);
+            // Only a row without a finished delivery can still be waiting; "Bu gün" also hides a finished one that waits again.
+            const asked=completedView?candidates:candidates.filter(row=>!completions.has(row.id)&&['approved','completed'].includes(row.status)&&row.completed_at);
+            const pending=pendingDeliveries&&paidView&&asked.length?new Set(await pendingDeliveries(asked.map(row=>row.id))):new Set();
+            keepCandidates(candidates,renewalStates,pending,completions);
+            continue;
+          }
           const loadPending = () => (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
             ? deliveryQueue&&deliveryProgress?deliveryProgress:Promise.resolve(pendingDeliveries(candidates.map(row => row.id))).then(rows=>new Set(rows)) : null;
           const loadCompletions = () => (paidView && (rangeStart || financeScope) || renewalView) && deliveryCompletions && candidates.length
             ? Promise.resolve(deliveryCompletions({ids:candidates.map(row=>row.id)})).then(rows=>new Map(rows.map(o=>[o.id,o.completedAt]))) : recent;
-          const loadRenewals = () => renewalProgress?renewalProgress(candidates.filter(x=>renewalPresentation(x.checkout_snapshot)).map(x=>x.id)):[];
-          const [renewalStates,pending,completions] = input.reportOnly==='true' && filters.tab==='all'
-            ? await Promise.all([loadRenewals(),loadPending(),loadCompletions()])
-            : [await loadRenewals(),await loadPending(),await loadCompletions()];
+          keepCandidates(candidates,await loadRenewals(candidates),await loadPending(),await loadCompletions());
+        } while (offset < facetTotal);
+      };
+      const loadRenewals = rows => {const ids=rows.filter(x=>renewalPresentation(x.checkout_snapshot)).map(x=>x.id);return renewalProgress&&ids.length?renewalProgress(ids):[];};
+      const keepCandidates = (candidates,renewalStates,pending,completions) => {
           for(const row of candidates)row.renewalLines=renewalPresentations(row.checkout_snapshot).map(r=>({...r,completed:renewalStates.some(x=>x.id===row.id&&x.line===r.line&&x.expiresOn)}));
           for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
             if(paidView&&row.renewalLines.some(r=>!r.completed)&&!completions.has(row.id))continue;
@@ -633,11 +654,16 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
                 completed_at:completed||row.status==='cancelled'?completedAt:null, ...(cart_items?{cart_items}:{})}
               : completedView||completions.has(row.id)?{...summary,status:'completed',completed_at:completedAt}:summary);
           }
-        } while (offset < facetTotal);
       };
       const facetConcurrency=input.reportOnly==='true' && filters.tab==='all' ? 3 : 1;
       for(let offset=0;offset<candidateBatches.length;offset+=facetConcurrency){
         await Promise.all(candidateBatches.slice(offset,offset+facetConcurrency).map(scanFacetBatch));
+      }
+      if (!recent && rangeStart) {
+        // Only orders the range scan could not see: approved earlier, delivered or cancelled inside the range.
+        const known=await recentRequest,ids=[...known.keys()].filter(id=>!scanned.has(id));
+        const batches=[];for(let i=0;i<ids.length;i+=100)batches.push(ids.slice(i,i+100));
+        for(let i=0;i<batches.length;i+=3)await Promise.all(batches.slice(i,i+3).map(scanFacetBatch));
       }
       if(deliveryQueue && candidateBatches.length>1){
         const direction=filters.sort==="oldest"?1:-1;

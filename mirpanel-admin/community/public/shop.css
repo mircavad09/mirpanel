@@ -40,7 +40,7 @@
 @media(max-width:480px){.shop-page.shop-wallet-page .shop-presets{gap:6px}.shop-page.shop-wallet-page .shop-topup-preview span{display:block}}
 .wallet-topup h3{font-size:15px;font-weight:600;margin:16px 0 10px}
 .wallet-topup{scroll-margin-top:125px}
-.wallet-topup-active #supportWidget{display:none!important}
+
 .shop-page .wallet-topup [hidden]{display:none!important}
 .shop-page.shop-wallet-page .wallet-custom-amount{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
 .wallet-custom-field{position:relative;min-width:0}

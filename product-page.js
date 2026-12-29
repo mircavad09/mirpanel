@@ -6,7 +6,7 @@
     // Scrolling is independent of the price/summary enhancement imports.
     const load=attempt=>{
       if(signal.aborted||!container?.isConnected)return;
-      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=v3a-efab4782db7cb3fd'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
+      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=ms-1'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
       void planScrollModule.then(m=>{if(!signal.aborted&&container.isConnected)m.mountPlanScroll(container,{signal});}).catch(()=>{
         if(!attempt&&!signal.aborted){const timer=setTimeout(()=>load(1),250);signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});}
       });
@@ -203,7 +203,7 @@
       pick.onclick=async()=>{
         choices.forEach(b=>b.disabled=true);hint.textContent='Paket yoxlanılır…';
         try{
-          const {startCartEntry}=await import('/community-assets/cart-entry.js?v=draft-recovery-20261210');
+          const {startCartEntry}=await import('/community-assets/cart-entry.js?v=ms-1');
           if(signal.aborted||!dialog.open)return;
           dialog.close();
           await startCartEntry(product,plan);

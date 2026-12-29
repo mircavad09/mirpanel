@@ -12,7 +12,7 @@ export function installPreview({api,el,button,notify}){
  };
  const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
  function close(){dialog?.close();dialog?.remove();dialog=null;}
- async function entry(item){ensureAlive();const {startCartEntry}=await import('./cart-entry.js?v=preview-20261206');const q=await api('/api/payments/shop/quote',{items:[{productId:item.productId,planIndex:item.planIndex,quantity:1,...(item.sourceId?{sourceId:item.sourceId,expiresOn:item.expiresOn}:{})}]});const quote=q.items[0],plans=[];plans[item.planIndex]={label:quote.planName};
+ async function entry(item){ensureAlive();const {startCartEntry}=await import('./cart-entry.js?v=ms-1');const q=await api('/api/payments/shop/quote',{items:[{productId:item.productId,planIndex:item.planIndex,quantity:1,...(item.sourceId?{sourceId:item.sourceId,expiresOn:item.expiresOn}:{})}]});const quote=q.items[0],plans=[];plans[item.planIndex]={label:quote.planName};
   const saved=lines.find(x=>x.productId===item.productId&&x.planIndex===item.planIndex&&(x.sourceId||null)===(item.sourceId||null));
   await startCartEntry({id:item.productId,title:quote.title,plans},plans[item.planIndex],{initialQuote:quote,initialValues:{...quote.values,...drafts.get(saved?.draftId)?.values},reviewBeforeCommit:true,...(item.sourceId?{renewalSource:{id:item.sourceId,expiresOn:item.expiresOn}}:{}),onSaved:()=>void open()});
  }

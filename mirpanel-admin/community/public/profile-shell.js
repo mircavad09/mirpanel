@@ -43,5 +43,5 @@ export function profileShell(search){
  const links=accountMenu(active);
  return '<style id="profile-loading-style" data-shell-persistent>'+profileLoadingCSS+'</style><div class="account-panel"><aside class="account-sidebar"><nav class="account-tabs" aria-label="Hesab bölmələri">'+links+'</nav></aside><section class="account-tab-content"><h1 class="account-loading-title">'+accountLabels[active]+'</h1>'+(active==='orders'?ordersLoader:profileLoader)+'</section></div>';
 }
-export const profileCSS='/community-assets/account-panel.css?v=pf-1';
-export const designCSS='/community-assets/account-design.css?v=pf-1';
+export const profileCSS='/community-assets/account-panel.css?v=ms-1';
+export const designCSS='/community-assets/account-design.css?v=ms-1';

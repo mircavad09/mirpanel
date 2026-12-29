@@ -1260,7 +1260,7 @@ function netflixScreen(animation,create){
  on(window,'pageshow',e=>{if(e.persisted){start();void load(false,true);}});
  Promise.all([presentationModule,kitModule]).then(([presentation,parts])=>{
   if(life.signal.aborted)return;
-  ({orderPresentation}=presentation);kit=parts;kit.ensureDesign('/account-design.css?v=pf-1');kit.watchPictures(root,life.signal);root.classList.add('mpa');
+  ({orderPresentation}=presentation);kit=parts;kit.ensureDesign('/account-design.css?v=ms-1');kit.watchPictures(root,life.signal);root.classList.add('mpa');
   start();if(options.initial)paint(options.initial);load(false,!!options.initial);
  }).catch(()=>{if(!life.signal.aborted){error.textContent='Sifarişlər yüklənmədi. Səhifəni yeniləyin.';error.hidden=false;}});
 // Info requests (Problem bildir) also show on /hesab → Sifarişlərim, not only on /sifarislerim.

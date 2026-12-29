@@ -18,7 +18,6 @@
 .teamToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2228;color:#fff;border:1px solid #33363d;border-radius:12px;padding:10px 14px;z-index:10000;max-width:calc(100vw - 32px)}
 .teamWaking{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#ffd400;color:#111;font-weight:700;border-radius:999px;padding:6px 14px;z-index:10001}
 .teamInfoBadge{display:block;grid-column:1;margin:8px 0 0;padding:6px 10px;border-radius:10px;background:#3a2f0a;color:#ffd866;font-size:13px;font-weight:600}
-.paymentOrderCardMeta .teamInfoBadge{margin:0;padding:3px 7px;font-size:11px;max-width:100%;white-space:normal}
 [data-order-delivery][hidden]{display:none!important}
 .teamInfoBadge.isUpdated{background:#0f3324;color:#7ee2b0}
 .teamProblemButton{border-color:#7a5b00}
@@ -40,7 +39,6 @@
 .teamProblemLogo img{width:28px;height:28px;object-fit:contain}
 .teamProblemTitle{min-width:0;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:normal;word-break:normal}
 .teamProblemProducts label:has(input:checked){border-color:#ffd84d;background:#29230e}
-.teamProblemHistory{flex:1 0 100%;margin:4px 0;padding:6px 8px;color:#a4e5b7;background:#111e16;border:1px solid #296345;border-radius:8px;font-size:11px}
 .teamDialog:has(.teamProblemForm){box-sizing:border-box;max-width:calc(100% - 16px);max-height:88dvh;overflow:auto;border-color:#c5a84c}
 .teamProblemForm{min-width:0;grid-template-columns:minmax(0,1fr)}
 .teamProblemForm textarea{box-sizing:border-box;max-width:100%}

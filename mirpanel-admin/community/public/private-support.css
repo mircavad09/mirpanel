@@ -35,7 +35,24 @@
 #supportWidget .support-private-message p,.ps-message p{font-family:system-ui,'Apple Color Emoji','MirPanel Noto Emoji','Segoe UI Emoji',sans-serif}
 
 .sc-emoji-popover{display:flex;flex-direction:column;font-family:system-ui,sans-serif}.sc-emoji-popover emoji-picker{flex:1;min-height:0;font-family:system-ui,sans-serif}.sc-emoji-recent{display:flex;flex:none;gap:1px;padding:4px 6px;border-top:1px solid #444}.sc-emoji-recent[hidden]{display:none}.sc-emoji-recent button{border:0;background:transparent;border-radius:50%;width:34px;height:38px;padding:0;cursor:pointer;font:24px 'Apple Color Emoji','MirPanel Noto Emoji','Segoe UI Emoji',sans-serif}.sc-emoji-recent button:focus-visible{outline:2px solid #ffd600}
-.ps-alerts{position:fixed;right:16px;top:max(12px,env(safe-area-inset-top));width:min(360px,calc(100vw - 24px));display:grid;gap:8px;z-index:10050;pointer-events:none}.ps-alerts .ps-alert{pointer-events:auto;display:grid;text-align:left;gap:4px;width:100%;padding:12px;background:#191b17;color:#eee;border:1px solid #aa8d36;border-radius:12px;box-shadow:0 8px 30px #0008;overflow-wrap:anywhere;cursor:pointer}.ps-alert strong{color:#ffe16c;font-size:13px}.ps-alert span{font-size:13px;white-space:pre-wrap}.ps-alert small{color:#b9b9b2;font-size:11px}.ps-alerts .ps-alert{position:relative;padding-right:44px}.ps-alerts .ps-alert .ps-alert-open{width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:#fff;font:600 14px/1.35 system-ui;text-align:left;white-space:normal;cursor:pointer}.ps-alerts .ps-alert .ps-alert-close{position:absolute;top:4px;right:4px;width:36px;min-width:0;height:36px;min-height:0;margin:0;padding:0;border:0;background:none;color:#9a9da5;font:20px/1 system-ui;cursor:pointer}.ps-alerts button:focus-visible{outline:2px solid #ffda00;outline-offset:2px}.ps-alerts .ps-alert.is-problem{border-left:3px solid #e5484d}.ps-alert .ps-alert-problem{color:#9a9da5;font-size:11px;font-style:normal}
+/* MS-1 (13): one dark card with a thin gold edge; later messages lie on top of each other. */
+.ps-alerts{position:fixed;right:16px;top:max(16px,env(safe-area-inset-top));width:min(350px,calc(100vw - 20px));height:0;z-index:10105;pointer-events:none;font-family:"Segoe UI",system-ui,sans-serif}
+.ps-alerts .ps-alert{box-sizing:border-box;position:absolute;inset:0 0 auto;display:grid;grid-template-columns:42px minmax(0,1fr) 28px;gap:0 11px;align-items:start;min-height:76px;margin:0;padding:12px 8px 12px 13px;border:1px solid #8f7415;border-radius:15px;background:linear-gradient(100deg,#1d1c12,#15171b 62%);color:#f4f5f7;box-shadow:0 16px 38px #0009;text-align:left;cursor:pointer;user-select:none;touch-action:none;pointer-events:auto;transform-origin:50% 100%;transform:translateY(calc(var(--ps-alert-depth,0)*9px)) scale(calc(1 - var(--ps-alert-depth,0)*.045));transition:transform .36s cubic-bezier(.2,.85,.25,1),opacity .24s ease}
+.ps-alerts .ps-alert *{box-sizing:border-box}
+.ps-alerts .ps-alert.is-problem{border-left:3px solid #ff5058;background:linear-gradient(100deg,#26161a,#15171b 62%)}
+.ps-alerts .ps-alert.is-entering{transform:translateY(-130px);opacity:0}.ps-alerts .ps-alert.is-leaving{transform:translateY(-130%);opacity:0;pointer-events:none}.ps-alerts .ps-alert.is-dragging{transition:none}
+.ps-alerts .ps-alert.is-behind{height:var(--ps-alert-height);overflow:hidden;pointer-events:none}.ps-alerts .ps-alert.is-behind>*{visibility:hidden}
+.ps-alerts .ps-alert .ps-avatar{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;overflow:hidden;font:700 14px/1 "Segoe UI",system-ui,sans-serif}
+.ps-alert .ps-alert-body{min-width:0}.ps-alert .ps-alert-head{display:flex;align-items:baseline;gap:8px;min-width:0}
+.ps-alerts .ps-alert .ps-alert-open{flex:0 1 auto;width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:#fff;font:700 14.5px/1.4 "Segoe UI",system-ui,sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.ps-alert .ps-alert-head time{flex:none;color:#ffd21f;font-size:12px;font-weight:600}
+.ps-alert .ps-alert-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#d5d8dd;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}.ps-alert .ps-alert-text a{color:#ffd21f}
+.ps-alert .ps-alert-problem{display:inline-flex;align-items:center;gap:4px;max-width:100%;margin-top:5px;padding:1px 7px;border-radius:6px;background:#3a1218;color:#ff8f95;font-size:11.5px;font-style:normal;white-space:nowrap;overflow:hidden}.ps-alert .ps-alert-problem svg{flex:none;width:12px;height:12px}.ps-alert .ps-alert-problem span{overflow:hidden;text-overflow:ellipsis}
+.ps-alert .ps-alert-more{display:block;margin-top:3px;color:#ffd21f;font-size:12px}.ps-alert .ps-alert-more:empty{display:none}
+.ps-alerts .ps-alert .ps-alert-close{display:grid;place-items:center;width:28px;min-width:0;height:28px;min-height:0;margin:-3px 0 0;padding:0;border:0;border-radius:50%;background:none;color:#949aa4;cursor:pointer}.ps-alerts .ps-alert .ps-alert-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.ps-alerts .ps-alert .ps-alert-close:hover{background:#ffffff14;color:#fff}
+.ps-alerts button:focus-visible{outline:2px solid #ffda00;outline-offset:2px}
+@media(max-width:767px){.ps-alerts{left:10px;right:10px;top:max(10px,env(safe-area-inset-top));width:auto}}
+@media(prefers-reduced-motion:reduce){.ps-alerts .ps-alert{transition:opacity .2s}}
 .ps-avatar{flex:none;overflow:hidden}.ps-avatar img{display:block;width:100%;height:100%;object-fit:cover}.ps-thread .ps-avatar.ps-list-avatar{position:relative;background:#f5dce6;color:#94224e}
 .ps-thread .ps-list-avatar img{position:absolute;inset:0}
 .ps-admin-thread>small{justify-self:end;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -438,10 +455,6 @@
  .ps-staff-chat .ps-queue .ps-thread{padding:10px 12px;gap:10px}
  .ps-staff-chat .ps-list-avatar{width:34px;height:34px}
  .ps-staff-chat .ps-tablet-unread-divider{display:block;align-self:stretch;text-align:center;color:#ff6b6b;font-size:11px}
- html:has(.ps-staff-chat:not(.hidden):not([hidden])) .ps-alerts{width:max-content;max-width:calc(100vw - 24px);z-index:10105}
- html:has(.ps-staff-chat:not(.hidden):not([hidden])) .ps-alerts .ps-tablet-message-toast{padding:8px 12px;background:#1f2533;border-color:#ffd84d;border-radius:10px}
- html:has(.ps-staff-chat:not(.hidden):not([hidden])) .ps-tablet-message-toast>small{display:none}
- html:has(.ps-staff-chat:not(.hidden):not([hidden])) .ps-tablet-toast-label{display:inline;font-size:inherit;color:inherit}
 }
 @media (1024px <= width < 1280px){
  .private-support-desk.ps-staff-chat>.ps-layout{grid-template-columns:280px minmax(0,1fr)}
@@ -463,7 +476,7 @@
 .ps-orders-dialog.ps-staff-orders>header{background:#171a21}
 .ps-orders-dialog .ps-order-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border-radius:10px;background:#101218}
 .ps-order-filters button{border-color:transparent;background:none;color:#a9afb8;white-space:nowrap}
-.ps-order-filters button[aria-pressed=true]{background:#ffda50;color:#15120a}
+.ps-orders-dialog .ps-order-filters button[aria-pressed=true]{background:#ffda50;color:#15120a}
 .ps-orders-dialog.ps-staff-orders{scrollbar-width:thin;scrollbar-color:#3c4148 #16181c}
 .ps-orders-dialog.ps-staff-orders{width:min(900px,calc(100vw - 24px));box-shadow:none}
 .ps-staff-orders .ps-sheet-facts,.ps-staff-orders .ps-sheet-account{margin:0;padding:4px 8px}
@@ -586,7 +599,6 @@ dialog.ps-customer-sheet[open] .ps-balance-entry:disabled{opacity:1}.ps-balance-
  .ps-profile-body{padding:13px 13px max(13px,env(safe-area-inset-bottom))}
  dialog.ps-balance-sheet[open]{inset:auto 0 0;width:100%;max-width:100%;max-height:calc(100dvh - 20px);margin:0;border-width:1px 0 0;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
-.ps-overview-active{color:#38d27a}
 .ps-orders-dialog .ps-admin-tag{display:inline-block;width:max-content;padding:1px 7px;border:1px solid #4a3f17;border-radius:6px;color:#e5c44a;font-size:11px}
 .ps-assigned-dialog{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:auto;border:1px solid #282b32;border-radius:14px;background:#15161a;color:#f4f5f7;font:14px/1.45 system-ui,sans-serif}
 .ps-assigned-dialog::backdrop{background:#0b0c0fcc}
@@ -611,3 +623,8 @@ dialog.ps-customer-sheet[open] .ps-balance-entry:disabled{opacity:1}.ps-balance-
 .ps-assigned-dialog .ps-assigned-target input[type=radio]{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:#ffd21f}
 .ps-assigned-dialog .ps-assigned-target span{flex:1;min-width:0;overflow-wrap:anywhere}
 .ps-assigned-dialog input[type=date]{color-scheme:dark}
+
+/* MS-1 (15): the real product picture, 16:9; the letter stays only where there is none. */
+.ps-order-accordion .ps-sheet-art,.ps-order-accordion-trigger .ps-sheet-art{width:64px;height:36px;aspect-ratio:16/9;border-radius:6px}
+.ps-order-accordion .ps-sheet-art.has-image{background:none;color:transparent}
+.ps-orders-dialog .ps-order-card.ps-order-accordion-trigger{grid-template-columns:64px minmax(0,1fr) minmax(64px,34%);gap:2px 10px}

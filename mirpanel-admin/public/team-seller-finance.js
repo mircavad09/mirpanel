@@ -1,4 +1,4 @@
-import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=tv-1';
+import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=ms-1';
 import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
@@ -11,7 +11,7 @@ const label=(s,n)=>{const l=el('label',s);l.append(n);return l;};
 const mounted=new WeakSet();
 let sellerOrderViewId=0;
 function stylesheet(){
- if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=tv-1';document.head.append(css);}
+ if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=ms-1';document.head.append(css);}
 }
 export function sellerCopy(value,{label='Copy',copied='Copied',failed=()=>{}}={}){
  stylesheet();
@@ -146,7 +146,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   renewalList.textContent=english()?'Loading…':'Yüklənir…';
   try{
    const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
-   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-problem-1');
+   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=ms-1');
    ensureRenewalCardStyle();
    renewalSummary.textContent='Yenilənənlər '+Number(data.counts?.paid||0);
    renewalList.innerHTML=data.rows.map(row=>renewalCard(row)).join('');

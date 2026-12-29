@@ -1,14 +1,14 @@
 import {mountSupportLinkPicker,appendSupportLinks} from './support-link-picker.js?v=support-y-3';
 import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
-import {problemMessage} from './support-problem-ui.js?v=ds-1';
-import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=ds-1';
+import {problemMessage} from './support-problem-ui.js?v=ms-1';
+import {supportAwayTitle,supportAwayText,supportProblemConfirmation,supportProblemPrompt} from './support-staff-display.js?v=ms-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=ds-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=hm-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=hm-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=ms-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=ms-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -72,7 +72,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  const links=linkCatalog?mountSupportLinkPicker({form,tools,bar,state,load:linkCatalog,changed,paint,error}):null;
  const problemNote=problemTemplate?el('div',null,'sc-quote sc-problem-note'):null;
  if(problemNote){
-  const label=el('span','🛠 Məhsulu seçin düyməsi əlavə olunacaq','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
+  const label=el('span','“Məhsullarıma bax” düyməsi əlavə olunacaq','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
   cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label','Problem formunu ləğv et');
   cancel.onclick=()=>{delete state.problemPrompt;changed();paint();text.focus({preventScroll:true});};
   problemNote.append(label,cancel);quote.after(problemNote);
@@ -278,6 +278,8 @@ export function openLightbox(url,name){
  const done=()=>{box.remove();html.style.overflow=prev;document.body.classList.remove('sc-lightbox-open');document.removeEventListener('keydown',key,true);};
  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&!String(getSelection()||'')){e.preventDefault();void doCopy();}};
  close.onclick=done;box.onclick=e=>{if(e.target===box)done();};document.addEventListener('keydown',key,true);
+ // The page never grows under two fingers, so a tap on the picture enlarges it.
+ img.onclick=()=>box.classList.toggle('is-zoomed');
  document.body.append(box);close.focus({preventScroll:true});return box;
 }
 // Team member photos: sent once per author (data:image/webp), reused for that author's later messages.
@@ -322,7 +324,10 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
   appendSupportLinks(bubble,m.orderReply.links,{staff:className?.startsWith('ps-message'),openStaffPage:staffLink,loadStaffCatalog:linkCatalog});
   if(!String(m.body||'').trim()&&!m.attachment&&!m.reply&&!m.orderReply.body){body.remove();row.classList.add('sc-link-only');}
  }
- const problem=problemMessage(m,{openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
+ const customerReport=own&&m.sender==='customer'&&m.problemPayload?.kind==='report'&&!m.deleted_at;
+ const problem=problemMessage(m,{customer:customerReport,openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
+ if(customerReport&&problem){body.remove();row.classList.add('sc-problem-row');}
+ if(m.problemPayload?.kind==='prompt'&&problemForm&&/^Zəhmət olmasa, problem olan məhsulu seçin\.$/.test(body.textContent))body.textContent=supportProblemPrompt;
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
  const stamp=meta;
@@ -362,7 +367,7 @@ const menuIcons={
  edit:'m4 16-1 5 5-1L20 8l-4-4L4 16zM13 7l4 4',
  delete:'M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 3v7m4-7v7'
 };
-function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
+export function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow,lift=false,target=()=>row.querySelector('.sc-bubble')}){
  const trigger=el('button','⋯','sc-menu-trigger'),panel=el('div',null,'sc-message-menu');
  trigger.type='button';trigger.setAttribute('aria-label',menuText('chat.messageMenu','Mesaj menyusu','Message menu'));
  panel.setAttribute('popover','auto');trigger.setAttribute('aria-expanded','false');
@@ -380,14 +385,14 @@ function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
   panel.append(reactions);
  }
  add(menuText('chat.reply','Cavab ver','Reply'),()=>reply(m),list,'reply');
- add(menuText('chat.copy','Kopyala','Copy'),()=>copy.click(),list,'copy');
+ if(copy)add(menuText('chat.copy','Kopyala','Copy'),()=>copy.click(),list,'copy');
  let editButton,remaining;
  if(staff&&m.own){
   if(!m.attachment){editButton=add(menuText('chat.edit','Düzənlə','Edit'),()=>edit(m),list,'edit');remaining=el('small');editButton.lastChild.append(remaining);}
   add(menuText('chat.delete','Sil','Delete'),async()=>{if(await confirmMessageDelete())await mutate('delete',m);},list,'delete');
  }
  panel.append(list);
- copy.classList.add('sc-copy-in-menu');actions.append(trigger);row.append(panel);
+ copy?.classList.add('sc-copy-in-menu');actions.append(trigger);row.append(panel);
  function open(){
   if(editButton){
    const mins=Math.ceil((new Date(m.created_at).getTime()+600000-Date.now())/60000);
@@ -395,11 +400,20 @@ function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
    remaining.textContent=menuText('chat.editMinutes','{n} dəq','{n} min').replace('{n}',mins);
   }
   if(!panel.matches(':popover-open'))panel.showPopover();
-  const r=row.querySelector('.sc-bubble').getBoundingClientRect();
+  const r=target().getBoundingClientRect();
   const reaction=row.querySelector('.sc-reactions')?.getBoundingClientRect();
   const below=Math.max(r.bottom,reaction?.bottom??r.bottom)+6;
   const above=Math.min(r.top,reaction?.top??r.top)-6;
   panel.style.maxHeight='';
+  const pill=panel.querySelector('.sc-menu-reactions');if(pill)pill.style.marginBottom='';
+  // The customer's menu holds the message between the reactions and the actions when both fit.
+  if(lift){
+   const pillHeight=pill?pill.offsetHeight+8:0,side=row.classList.contains('sc-own')?r.right-panel.offsetWidth:r.left;
+   if(r.top-pillHeight>=60&&below+list.offsetHeight+8<=innerHeight){
+    if(pill)pill.style.marginBottom=below-above-4+'px';
+    panel.style.left=Math.max(8,Math.min(side,innerWidth-panel.offsetWidth-8))+'px';panel.style.top=(pill?r.top-pillHeight:below)+'px';return;
+   }
+  }
   const down=innerHeight-below-8,up=above-8;
   const opensDown=panel.offsetHeight<=down||down>=up;
   panel.style.maxHeight=Math.max(0,opensDown?down:up)+'px';
@@ -410,9 +424,10 @@ function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
  }
  trigger.onclick=()=>{const r=trigger.getBoundingClientRect();open(r.left,r.bottom);};
  row.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
- let hold,start;
+ let hold,start,held=false;
  const cancel=()=>{clearTimeout(hold);hold=null;};
- row.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||e.target.closest('button,a'))return;start=[e.clientX,e.clientY];hold=setTimeout(()=>open(...start),450);});
+ row.addEventListener('pointerdown',e=>{held=false;if(e.pointerType!=='touch'||e.target.closest('button:not(.sc-image),a'))return;start=[e.clientX,e.clientY];hold=setTimeout(()=>{held=true;open(...start);},450);});
+ row.addEventListener('click',e=>{if(held){held=false;e.preventDefault();e.stopPropagation();}},true);
  row.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>9)cancel();});
  for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,cancel);
 }
@@ -457,5 +472,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;};
+ return Object.assign(version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;},{stale:()=>!button.hidden&&!hasPending()});
 }

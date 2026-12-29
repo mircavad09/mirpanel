@@ -1,6 +1,6 @@
 import {node,glyph,button,linkTo,pictureNode,watchPictures,sectionHead,emptyCard,money,dayName,dayOf,when,openSheet,sheetActions} from './account-kit.js?v=pf-1';
 import {subscriptionEnded as expired,activeSubscriptions,knownPrice,summarize} from './subscription-state.js?v=pf-1';
-import {openSubscriptionPicker} from './subscription-picker.js?v=pf-1';
+import {openSubscriptionPicker} from './subscription-picker.js?v=ms-1';
 const validDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'');
 export const urgency=days=>days>7?'g':days>3?'y':'r';
 // An unpaid bank attempt never locks a renewal: opening the packages closes it.

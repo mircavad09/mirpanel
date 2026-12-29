@@ -71,7 +71,7 @@ for(const width of [390,1280])test('problem conversation, notice card and refund
   await until(()=>preview.innerText(),'İkinci mesajım budur','the last message is visible while the problem is open');
   await until(()=>cards.count(),1,'one card');
   await notify();await page.waitForTimeout(700);assert.equal(await cards.count(),1,'one message, one card');
-  assert.match(await cards.innerText(),/İkinci mesajım budur/);assert.match(await cards.innerText(),new RegExp('Problem · №'+code));assert.match(await cards.innerText(),/Sintetik Müştəri/);
+  assert.match(await cards.innerText(),/İkinci mesajım budur/);assert.match(await cards.innerText(),new RegExp('Sınaq məhsulu · №'+code));assert.match(await cards.innerText(),/Sintetik Müştəri/);
   const count=row.locator('.ps-unread-count');
   assert.equal(await count.innerText(),'1');
   assert.equal(await count.evaluate(el=>getComputedStyle(el).backgroundColor),green);

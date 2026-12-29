@@ -1,5 +1,7 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
+import {logFailure} from '../failure-log.mjs';
+import {routeTemplate} from '../route-stats.mjs';
 import crypto from 'node:crypto';
 import {OWNER_NOTIFY_ID} from './team-settings.mjs';
 import {isIP} from 'node:net';
@@ -142,7 +144,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=sx-1"></script><script src="/team-shell.js?v=hm-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=ms-1"></script><script src="/team-shell.js?v=ms-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null,identityReminder=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);if(s&&!s.invalid&&identity)identityReminder=await identity.reminder(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,identityReminder,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -388,7 +390,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       return json(res,200,{ok:true,id:out.id,createdAt:out.createdAt,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }
      return json(res,404,{error:'Tapılmadı.'}),true;
-    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
+    }catch(e){if(!(e.status<500))logFailure(routeTemplate(pathname),e);return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
    }
    if(sellerBalance&&/^\/api\/team\/seller-balance(?:\/|$)/.test(pathname)){
     res.setHeader('Cache-Control','private, no-store');
@@ -429,7 +431,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     res.setHeader('Cache-Control','private, no-store');
     const q=new URL(req.url,'http://x').searchParams;
     try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page'),countOnly:q.get('countOnly')},member.role==='seller'?member.products||[]:null)),true;}
-    catch{return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
+    catch(e){logFailure(pathname,e);return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
    }
    const spotifyAction=pathname.match(/^\/api\/team\/spotify-orders\/([0-9a-f-]{36})\/(take|pass|free)$/i);
    if(finance&&spotifyAction){

@@ -101,10 +101,6 @@ dialog.mpa-sheet::backdrop{background:#000a}
 }
 .mpa-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:120;transform:translate(-50%,16px);max-width:calc(100vw - 32px);box-sizing:border-box;border:1px solid #363a43;border-radius:22px;background:#1c1e23;color:#f4f5f7;padding:11px 18px;font:600 13.5px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,transform .15s,visibility .15s}
 .mpa-toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
-@media(max-width:850px){
- body #supportWidget #aiSupportToggle{transition:transform .2s}
- body.mpa-fab-away #supportWidget #aiSupportToggle:not([aria-expanded=true]){transform:translateX(120px)!important;pointer-events:none}
-}
 /* Profilim */
 .mpa .mpa-white{color:#fff;font-weight:600}
 .mpa.mpa .mpa-bal-link{display:flex;align-items:center;gap:12px;flex:1;min-width:0;color:inherit;text-decoration:none}
@@ -113,6 +109,8 @@ dialog.mpa-sheet::backdrop{background:#000a}
 .mpa .mpa-mailstate{display:flex;align-items:center;flex:none}.mpa .mpa-mailstate em{display:flex;align-items:center;gap:4px;font:600 12px/1 system-ui;padding-right:12px;white-space:nowrap}.mpa.mpa .mpa-mailstate .mpa-link{padding:0 12px;min-height:44px}
 .mpa .mpa-count{justify-self:end;font-size:12px}
 .mpa .mpa-editor .mpa-ac{justify-content:flex-end}.mpa.mpa .mpa-editor .mpa-ac .mpa-b{min-width:130px;height:42px;border-radius:21px}
+.mpa .mpa-editor[hidden]{display:none}
+.mpa .mpa-editor>form{padding-top:16px}
 .mpa .mpa-editor{scroll-margin-top:calc(var(--account-top,0px) + 66px)}
 .mpa .mpa-st .mpa-wait{width:64px;height:22px}
 .mpa .mpa-cov{height:128px;border-radius:15px 15px 0 0;position:relative;background-color:#16171b;background-size:cover;background-position:center}

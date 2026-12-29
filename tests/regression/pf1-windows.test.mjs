@@ -32,8 +32,8 @@ test('windows, settings and the unsaved-change guard',{timeout:110000},async()=>
     await reminder.click();await page.getByText('Seçim saxlanmadı. Yenidən cəhd edin').waitFor();assert.equal(await reminder.getAttribute('aria-checked'),'true','an error puts it back');
     await reminder.click();await page.waitForFunction(()=>[...document.querySelectorAll('.mpa-settings [role=switch]')].find(n=>n.textContent.includes('Abunəlik'))?.getAttribute('aria-checked')==='false');
    }
-   // The editor is open by default and warns before a change is lost.
-   const about=page.locator('.account-tab-content textarea');assert.equal(await about.isVisible(),true);await about.fill('Yeni mətn');
+   // The one "Redaktə et" button opens the editor (MS-1), and it warns before a change is lost.
+   const about=page.locator('.account-tab-content textarea');assert.equal(await about.isVisible(),false);await page.getByRole('button',{name:'Redaktə et'}).click();assert.equal(await about.isVisible(),true);await about.fill('Yeni mətn');
    await page.locator('.account-tabs [data-account-tab=orders]').click();await page.getByText('Saxlanmamış dəyişikliklər var.').waitFor();assert(new URL(page.url()).searchParams.get('tab')!=='sifarislerim');
    await c.close();
   }

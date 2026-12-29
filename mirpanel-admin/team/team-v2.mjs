@@ -14,7 +14,7 @@ import {createTeamChatProblems} from './team-chat-problems.mjs';
 import {customerStatus as deliveryStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
-import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim} from './spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,spotifyClaimTransition} from './spotify-two-sellers.mjs';
 import {retryAllowed} from '../community/mail-monitor.mjs';
 
 const S='mirpanel_community.';
@@ -413,6 +413,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     const last=deliveries.at(-1);
     const legacy=rows.find(r=>r.target===order.id&&r.action==='order.delivery'&&last&&Math.abs(+new Date(r.created_at)-+new Date(last.delivered_at))<5000);
     (out[order.id]??={}).completedBy=last?.name||(legacy?.actor_role==='staff'?(legacy.name||legacy.actor_login):'Admin');
+    if(!last?.name&&/:auto$/.test(last?.actor||''))out[order.id].automatic=true;
    }
    return out;
   },

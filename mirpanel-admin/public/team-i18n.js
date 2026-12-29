@@ -598,7 +598,7 @@
   [/^Bu ay: artırma \+(.*?) · çıxılan −(.*)$/,'This month: credits +$1 · debits −$2'],
   [/^(\d+) qiymətsiz$/,'$1 unpriced'],[/^Qiymətsiz: (\d+)$/,'Unpriced: $1'],[/^Qiymət yazılmayıb: (\d+)$/,'Price not set: $1'],
   [/^(\d+) sifariş · Satış (.*?) · Maya (.*?) · Mənfəət (.*?)(?: · (\d+) qiymətsiz)?$/,(m,n,s,c,p,u)=>n+' '+(n==='1'?'order':'orders')+' · Sales '+s+' · Cost '+c+' · Profit '+p+(u?' · '+u+' unpriced':'')],
-  [/^(.*?) · Bu günədək$/,'$1 · Through today'],[/^(\d+) qeyd$/,'$1 records'],[/^(\d+) hesab tapıldı$/,'$1 accounts found'],
+  [/^(.*?) · Bu günədək$/,'$1 · Through today'],[/^Yenilənənlər (\d+)$/,'Renewals $1'],[/^(\d+) qeyd$/,'$1 records'],[/^(\d+) hesab tapıldı$/,'$1 accounts found'],
   [/^(\d+) hazır hesab saxlanıldı\.$/,'$1 ready accounts saved.']
  );
  window.MirpanelTeamI18n={

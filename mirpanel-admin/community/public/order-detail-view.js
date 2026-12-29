@@ -1,4 +1,4 @@
-import {supportDate} from './support-staff-display.js?v=support-q-1';
+import {supportDate} from './support-staff-display.js?v=ms-1';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';
 const date=value=>Number.isFinite(Date.parse(value))?supportDate(value):missing;

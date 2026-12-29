@@ -71,7 +71,8 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    await admin.goto(h.base+'/admin.html#paymentOrders');
    const card=admin.locator('[data-payment-order-id="'+id+'"]');await card.waitFor();
    let posts=0;admin.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/problem'))posts++;});
-   const report=async(note)=>{const loaded=admin.waitForResponse(r=>r.request().method()==='GET'&&r.url().endsWith('/problem'));await card.locator('[data-team-problem]').click();const form=admin.locator('.teamProblemForm');
+   const open=async()=>{const toggle=card.locator('.paymentOrderCardToggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.evaluate(n=>n.click());};
+   const report=async(note)=>{await open();const loaded=admin.waitForResponse(r=>r.request().method()==='GET'&&r.url().endsWith('/problem'));await card.locator('[data-team-problem]').click();const form=admin.locator('.teamProblemForm');
     const defaults=await loaded,metadata=await defaults.json();assert(defaults.ok()&&metadata.products?.length===1,JSON.stringify({status:defaults.status(),error:metadata.error,products:metadata.products?.length}));
     await form.locator('textarea').fill(note);const submit=form.getByRole('button',{name:'Bildir',exact:true});
     assert.equal(await form.getByRole('radio').isChecked(),true);
@@ -86,7 +87,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    };
    await report('Sınaq · https://accounts.spotify.com/en/password-reset');assert.equal(posts,1);
    await admin.locator('[data-payment-pending-stage="customer"]').click();
-   await card.getByText(/saatdır gözləyir|gündür cavab yoxdur/).waitFor();
+   await card.getByText(/dəqiqədir gözləyir|saatdır gözləyir|gündür cavab yoxdur/).waitFor();
    if(out)await card.screenshot({path:out+'/actual-admin-waiting-'+width+'.png'});
    for(const [username,password,label] of [['qa.staff','Synthetic-staff-1','Sizdən cavab gözlənilir'],['qa.seller.a','Synthetic-seller-1','Waiting for customer response']]){
     const context=await browser.newContext({viewport}),member=await context.newPage();member.setDefaultTimeout(8500);
@@ -95,7 +96,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
     const state=await context.request.get(h.base+'/api/team/info-requests?ids='+id);assert.equal(state.status(),200);const row=(await state.json()).requests[id];assert(row,username+' must see the assigned order');assert.equal(row.presentation.status,'needs_info');assert.equal(username==='qa.staff'?row.presentation.label:row.presentation.en,label);
     await member.goto(h.base+'/team');await member.locator('#adminSidebar [data-view].active').waitFor({state:'attached'});await member.locator('#adminSidebar [data-view="paymentOrders"]').evaluate(n=>n.click());await member.locator('#paymentOrdersView').waitFor();
     if(username==='qa.staff')await member.locator('[data-payment-pending-stage="customer"]').click();
-    const memberCard=member.locator('[data-payment-order-id="'+id+'"]');await memberCard.getByText(username==='qa.staff'?/saatdır gözləyir|gündür cavab yoxdur/:label,{exact:true}).first().waitFor().catch(async e=>{throw Error(JSON.stringify({role:username,cards:await member.locator('[data-payment-order-id]').count(),status:await memberCard.locator('.statusPill').allTextContents()}),{cause:e});});
+    const memberCard=member.locator('[data-payment-order-id="'+id+'"]');await memberCard.getByText(username==='qa.staff'?/dəqiqədir gözləyir|saatdır gözləyir|gündür cavab yoxdur/:label,{exact:true}).first().waitFor().catch(async e=>{throw Error(JSON.stringify({role:username,cards:await member.locator('[data-payment-order-id]').count(),status:await memberCard.locator('.statusPill').allTextContents()}),{cause:e});});
     if(out)await memberCard.screenshot({path:out+'/actual-'+(username==='qa.staff'?'staff':'seller')+'-waiting-'+width+'.png'});
     await context.close();
    }

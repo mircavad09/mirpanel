@@ -154,32 +154,24 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    const card=page.locator('[data-order-code=TEST-15451]');
    await card.getByText('№ TEST-15451',{exact:true}).waitFor();
    const panel=card.locator('.deliveredAccountPanel');
-   await panel.waitFor({state:'attached'});
-   await page.waitForFunction(()=>Boolean(document.querySelector('link[data-delivered-account]')?.sheet));
-   await card.locator('.paymentOrderLineFields').getByText('Test-Pass-123',{exact:true}).waitFor();
    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
-   if(width===390){
-    assert.equal(await panel.evaluate(n=>n.open),false);
-    assert.equal(await page.evaluate(()=>window.panelReads),0);
-    await card.evaluate(n=>{if(!n.classList.contains('mpCompactOrder'))window.MirpanelMobileV2?.apply();});
-    await page.waitForFunction(()=>document.querySelector('.paymentOrderAdminCard')?.classList.contains('mpCompactOrder'));
-    if(output)await card.screenshot({path:output+'/mobile-closed.png'});
-    const height=(await card.boundingBox()).height;
-    if(height>210)console.log('Compact sections',await card.evaluate(n=>[...n.querySelectorAll('.paymentOrderCardHeader,.paymentOrderCardDetails>dl,.paymentOrderFinance,.paymentOrderActions,.deliveredAccountHost')].map(el=>[el.className,Math.round(el.getBoundingClientRect().width),Math.round(el.getBoundingClientRect().height),getComputedStyle(el).display])));
-    assert(height<=210,'closed completed mobile card exceeds 210px: '+height);
-    await card.getByRole('button',{name:'Hesab məlumatı ▾'}).click();
-   }else await panel.scrollIntoViewIfNeeded();
+   assert.equal(await card.locator('.moDetails').isVisible(),false);
+   assert.equal(await page.evaluate(()=>window.panelReads),0,'a closed card reads no account');
+   if(output)await card.screenshot({path:output+'/'+(width===390?'mobile':'desktop')+'-closed.png'});
+   if(width===390){const height=(await card.boundingBox()).height;assert(height<=210,'closed completed mobile card exceeds 210px: '+height);}
+   await card.locator('.paymentOrderCardToggle').evaluate(n=>n.click());
+   await card.locator('[data-order-line-fields]').getByText('Test-Pass-123',{exact:true}).waitFor();
+   await panel.scrollIntoViewIfNeeded();
    await panel.getByText('0408',{exact:true}).waitFor({timeout:5000});
    assert.equal(await panel.getByText('YENİ',{exact:true}).count(),1);
    assert.equal(await panel.locator('s').first().textContent(),'old@example.com');
-   assert.equal(await card.locator('.paymentOrderLineFields s').count(),0);
-   await panel.locator('.deliveredAccountField').last().getByRole('button',{name:'Kopyala'}).click();
+   assert.equal(await card.locator('[data-order-line-fields] s').count(),0);
+   await panel.locator('.deliveredAccountField:not(.deliveredAccountFrom)').last().getByRole('button',{name:'Kopyala'}).click();
    assert.equal(await page.evaluate(()=>window.copied.at(-1)),'0408');
    assert.equal(await page.evaluate(()=>window.panelReads),1);
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
    if(width===1280){
-    const left=await card.locator('.paymentOrderFinance').boundingBox(),right=await panel.boundingBox();
-    assert(right.x>=left.x+left.width-2,'desktop account column must be to the right of finance');
+    assert.equal((await card.locator('.moDetails').evaluate(n=>getComputedStyle(n).gridTemplateColumns)).split(' ').length,3,'the open card uses three columns on desktop');
    }
    if(output){
     await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});
@@ -190,7 +182,7 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    if(width===390){
     for(const [code,limit] of [['TEST-PENDING',240],['TEST-CANCELLED',160]]){
      const other=page.locator('[data-order-code='+code+']');
-     await other.getByRole('button',{name:'Hesab məlumatı ▾'}).waitFor({timeout:7000});
+     await other.waitFor({timeout:7000});
      if(output)await other.screenshot({path:output+'/'+code+'.png'});
      const height=(await other.boundingBox()).height;
      assert(height<=limit,code+' card exceeds '+limit+'px: '+height);

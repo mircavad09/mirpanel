@@ -27,6 +27,7 @@ export function reactionPreview({emoji,by,name,kind,text},english=false){
  return emoji+(english?' reacted: ':' qoydu: ')+what;
 }
 export function staffSupportAfterHours(value=new Date()){return Number(bakuHour.format(new Date(value)))<10;}
+export const supportProblemPrompt='Salam, hansı məhsulla bağlı kömək edək?';
 export const supportAwayTitle='Operatorlar 10:00-da qayıdır';
 export const supportAwayText='Mesajınız növbədə qalır, operator gələn kimi cavab verəcək.';
 export const supportProblemConfirmation='✅ Təşəkkürlər, məlumatlar operatora çatdı. Gün ərzində həll ediləcək.';

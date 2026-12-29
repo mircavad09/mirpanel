@@ -206,8 +206,8 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await buyer.waitForTimeout(350);
    if(out)await buyer.screenshot({path:out+'/customer-'+width+'.png',animations:'disabled'});
    for(const kind of ['paid','completed','replacement','problem']){
-    const event=kind==='problem'?buyer.locator('.support-private-message').filter({has:buyer.locator('.mp-problem-report')}).first():buyer.locator('.mp-chat-order-with-reply[data-order-chat$=":'+kind+'"]').first();
-    await event.locator(kind==='problem'?'.sc-reply':'.mp-chat-order-reply').click();
+    const event=kind==='problem'?buyer.locator('.support-private-message').filter({has:buyer.locator('.mp-problem-own')}).first():buyer.locator('.mp-chat-order-with-reply[data-order-chat$=":'+kind+'"]').first();
+    await event.dispatchEvent('contextmenu');await event.locator('.sc-message-menu').getByRole('button',{name:'Cavab ver'}).click();
     const body='Sintetik müştəri karta cavab '+kind+' '+width;
     await buyer.locator('.support-private-compose textarea').fill(body);
     await buyer.locator('.support-private-compose button[type=submit]').click();
