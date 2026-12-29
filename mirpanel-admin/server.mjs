@@ -127,6 +127,10 @@ const config = {
 };
 
 const sessions = new Map();
+// An expired sign-in never comes back, but its draft (megabytes of catalog) and pending pictures stayed here for ever.
+const forgetExpiredSessions = () => {
+  for (const [id, session] of sessions) if (session.expiresAt + sessionTtl < Date.now()) sessions.delete(id);
+};
 const editorWrites = new WeakSet();
 const sessionTtl = ADMIN_IDLE_MS;
 const maxProductImageSize = 5 * 1024 * 1024;
@@ -1701,7 +1705,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=sx-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=sv-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
@@ -1713,8 +1717,10 @@ function serveFile(response, name, extraHead = '') {
 }
 
 import {runForRoute} from './database-pool.mjs';
+import {routeSummary} from './route-stats.mjs';
+import {memoryLine} from './memory-stats.mjs';
 let panelRequests=0;
-const panelStats=setInterval(()=>{console.info('DATABASE_PANEL_REQUESTS',panelRequests);panelRequests=0;},60000);
+const panelStats=setInterval(()=>{console.info('DATABASE_PANEL_REQUESTS',panelRequests);panelRequests=0;forgetExpiredSessions();console.info('DATABASE_ROUTES',JSON.stringify(routeSummary()));console.info('SERVER_MEMORY',memoryLine());},60000);
 panelStats.unref();
 const server = http.createServer((request,response)=>runForRoute(request.url.split('?')[0],async()=>{
   try {
@@ -2058,7 +2064,7 @@ const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSelle
  dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
  queueStockDigest:(id,items,sampledAt)=>ownerCommunity.queueStockDigest(id,items,sampledAt),
  readRegistry:()=>registryAccountsForNotifications(),
- readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
+ readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],null,{summary:true,titles:true})});
 async function registryAccountsForNotifications(){
  const {registryAccounts}=await import('./community/netflix-registry.mjs');
  return registryAccounts(await ownerCommunity.integrationPool(),createPaymentSecurity(config));

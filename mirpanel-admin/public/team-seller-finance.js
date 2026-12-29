@@ -33,6 +33,7 @@ export async function financeApi(path,body){
  const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:body?{'Content-Type':'application/json','X-CSRF-Token':window.MirpanelTeam?.csrfToken||''}:{},body:body?JSON.stringify(body):undefined});
  const data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'Məlumat alınmadı.'),{status:r.status,code:data.code});return data;
 }
+let named=0;
 export function mountSellerFinance(host,{owner=false,accountId,request=financeApi,withOrders=false}={}){
  if(mounted.has(host))return;mounted.add(host);host.classList.add('sellerFinance');
  stylesheet();
@@ -72,11 +73,12 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
    const plans=p.plans.filter(x=>!missing.checked||x.costUsd==null);if(!plans.length)continue;
    const set=el('details',null,'paymentCostProduct'),summary=el('summary'),img=el('img');
    set.open=true;img.alt='';img.width=img.height=32;img.loading='lazy';if(p.image)try{const u=new URL(p.image,location.origin);if(['https:','http:'].includes(u.protocol))img.src=u.href;}catch{}
-   summary.append(img,userData(el('strong',p.title)),el('span',p.active?'Aktiv':'Deaktiv','statusPill'+(p.active?' ok':'')),el('small',plans.length+' plan'));
+   const productName=userData(el('strong',p.title));productName.id='sf-'+(++named);
+   summary.append(img,productName,el('span',p.active?'Aktiv':'Deaktiv','statusPill'+(p.active?' ok':'')),el('small',plans.length+' plan'));
    const rows=el('div',null,'paymentCostPlanList');set.append(summary,rows);list.append(set);
    for(const x of plans){
     const row=el('div',null,'paymentCostRow'),price=el('em'),cost=el('em'),profit=el('em'),percent=el('em'),priceFx=el('small'),profitFx=el('small'),input=el('input');
-    input.inputMode='decimal';input.value=value(p,x);input.setAttribute('aria-label',(owner?'Satış qiyməti':'Maya dəyəri')+' — '+p.title+' · '+x.name);
+    input.inputMode='decimal';input.value=value(p,x);
     const cell=(s,...nodes)=>{const l=el(nodes.includes(input)?'label':'span');l.append(el('b',s),...nodes);return l;};
     const repaint=()=>{
      const v=parsed(input.value),sell=owner?v:x.sellUsd,buy=owner?x.costUsd:v;
@@ -89,8 +91,11 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
     };
     input.oninput=()=>{drafts.set(key(p,x),input.value);all.disabled=saving;repaint();};
     const saveButton=b('Yadda saxla',()=>{drafts.set(key(p,x),input.value);void save(key(p,x));});saveButton.disabled=saving;
-    row.append(cell('Plan',userData(el('em',x.name))),cell('Satış qiyməti ($)',owner?input:price,priceFx),cell('Maya dəyəri ($)',owner?cost:input),
+    const planName=userData(el('em',x.name));planName.id='sf-'+(++named);
+    row.append(cell('Plan',planName),cell('Satış qiyməti ($)',owner?input:price,priceFx),cell('Maya dəyəri ($)',owner?cost:input),
      cell('Bir satışdan mənfəət',profit,profitFx),cell('Mənfəət faizi',percent),cell('Son yenilənmə',el('em',x.updatedAt?(teamLocale()?.date(x.updatedAt)??new Date(x.updatedAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})):'—')),saveButton);
+    // Named by the words on the screen, so the name follows the panel's language.
+    const priceName=input.closest('label').querySelector('b');priceName.id='sf-'+(++named);input.setAttribute('aria-labelledby',[priceName.id,productName.id,planName.id].join(' '));
     repaint();rows.append(row);
    }
   }

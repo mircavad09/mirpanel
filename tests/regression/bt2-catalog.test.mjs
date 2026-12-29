@@ -9,7 +9,9 @@ test('BT-2: catalog network wait occupies no seat and 459 mappings take one bulk
  const db={
   async connect(){checkedOut++;return {query:db.query,release(){checkedOut--;}};},
   async query(sql,params){
-   if(sql.includes('pg_try_advisory_lock'))return {rows:[{acquired:true}]};
+   // The worker lease: its table is installed and the claim succeeds.
+   if(sql.includes('pg_try_advisory_xact_lock(92700991)'))return {rows:[{acquired:true}]};
+   if(sql.includes('insert into mirpanel_community.epinby_worker_lease'))return {rows:[{id:true}],rowCount:1};
    if(sql.includes('to_regclass'))return {rows:[{n:true}]};
    if(sql.includes('epinby_connection'))return {rows:[connection]};
    if(sql.includes('insert into mirpanel_community.api_mappings')){

@@ -6,6 +6,7 @@ import {SPOTIFY_RESET,passwordNote,passwordAccount,passwordNoticeParts,securePas
 // New tables only: no ALTER/TRIGGER on existing tables. Money, ledger and order status are never changed here.
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
+import {withChildTurn,trackChild} from '../child-queue.mjs';
 import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {createTeamChat,translateText} from './team-chat.mjs';
@@ -194,14 +195,14 @@ export function imageKind(bytes){
 export const AVATAR_MAX=2*1024*1024;
 // Re-encode to a 320×320 webp in a bounded child process (same job as customer avatars).
 function encodeAvatar(bytes){
- return new Promise((resolve,reject)=>{
-  const child=spawn(process.execPath,['--max-old-space-size=128',fileURLToPath(new URL('../community/media-job.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+ return withChildTurn(()=>new Promise((resolve,reject)=>{
+  const child=trackChild(spawn(process.execPath,['--max-old-space-size=128',fileURLToPath(new URL('../community/media-job.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore']}));
   let out='',done=false;const end=e=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve(Buffer.from(out,'base64'));};
   const timer=setTimeout(()=>{child.kill();end(fail(503,'Şəkli emal etmək mümkün olmadı.'));},10000);
   child.on('error',()=>end(fail(503,'Şəkil xidməti əlçatan deyil.')));child.stdin.on('error',()=>{});
   child.stdout.on('data',c=>{out+=c;});child.on('close',code=>code===0&&out?end():end(fail(400,'Şəkil açılmadı. JPG, PNG və ya WEBP seçin.')));
   child.stdin.end(JSON.stringify({base64:bytes.toString('base64'),kind:'avatar'}));
- });
+ }),{busy:()=>fail(503,'Şəkli emal etmək mümkün olmadı.')});
 }
 const initials=(first,last,login)=>((first?.[0]||login?.[0]||'M')+(last?.[0]||'')).toUpperCase();
 

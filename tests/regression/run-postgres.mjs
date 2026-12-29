@@ -1,5 +1,10 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
+ ['--test','tests/regression/epinby-lease.test.mjs'],
+ ['--test','tests/regression/support-burst.test.mjs'],
+ ['--test','tests/regression/sv1-stock-signin.test.mjs'],
+ ['--test','tests/regression/sv1-memory.test.mjs'],
+ ['--test','tests/regression/sv1-child-queue.test.mjs'],
  ['--test','tests/regression/pf1-layout.test.mjs'],
  ['--test','tests/regression/pf1-windows.test.mjs'],
  ['--test','tests/regression/pf1-profile.test.mjs'],

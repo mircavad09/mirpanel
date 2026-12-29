@@ -2,7 +2,7 @@ import {visiblePoll} from './visible-poll.js';
 import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sx-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=pl-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=sx-1';
-import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
+import {supportLiveFeed,threadMark} from './support-live-client.js?v=sv-1';
 import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sx-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
@@ -361,24 +361,27 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(report?.kind==='report'&&canAutoOpen())await openReportedProblem(event.thread_id,data,report,null,true);
   }finally{openingReport=false;}
  }
- let reloadQueued=false,rereadThread='';
- async function load(){
+ // marks: which conversations changed; null means unknown, and then the open one is always read.
+ let reloadQueued=false,queuedMarks=new Set(),rereadThread='';const loadWaiters=[];
+ async function load(marks=null,after=null){
   if(!alive)return;
-  if(loading){reloadQueued=true;return;}
+  if(loading){reloadQueued=true;queuedMarks=marks&&queuedMarks?new Set([...queuedMarks,...marks]):null;return;}
   loading=true;
   try{
    const asked=search,wanted=filter+':'+audience+':'+page;
-   const d=await api('list',null,'?filter='+filter+'&audience='+audience+'&page='+page+(asked?'&search='+encodeURIComponent(asked):'')+leaseQuery());
-   if(!alive)return;
-   if(asked!==search||wanted!==filter+':'+audience+':'+page){reloadQueued=true;return;}
+   const d=await api('list',null,'?filter='+filter+'&audience='+audience+'&page='+page+(asked?'&search='+encodeURIComponent(asked):'')+(after===null?'':'&after='+after)+leaseQuery());
+   if(!alive)return d;
+   if(asked!==search||wanted!==filter+':'+audience+':'+page){reloadQueued=true;queuedMarks=null;return d;}
    data=d;viewerKey=d.viewerKey||viewerKey;
    const entries=d.viewers||{};
    for(const item of d.threads||[])viewerMap.set(item.id,entries[item.id]||[]);
    queueView();paintViewers();
    // The running read may have been answered before this event: read once more when it ends.
-   if(selected&&(opening||threadRead))rereadThread=selected;
-   else if(selected)void open(selected,false).catch(say);
-  }finally{loading=false;if(reloadQueued&&alive){reloadQueued=false;queueMicrotask(()=>void load().catch(say));}}
+   const changed=selected&&(!marks||marks.has(threadMark(selected)));
+   if(changed&&(opening||threadRead))rereadThread=selected;
+   else if(changed)void open(selected,false).catch(say);
+   return d;
+  }finally{loading=false;for(const done of loadWaiters.splice(0))done();if(reloadQueued&&alive){const next=queuedMarks;reloadQueued=false;queuedMarks=new Set();queueMicrotask(()=>void load(next).catch(say));}}
  }
  async function open(id,reset=true){
   if(reset){
@@ -669,7 +672,17 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   if(focused){text.focus({preventScroll:true});text.setSelectionRange(...selection);}
   restorePosition();
  }
- const resume=event=>{if((!document.hidden||event?.type==='mirpanel:support-update')&&!busy&&!root.closest('.hidden,[hidden]'))void load().catch(e=>{say(e,'Bağlantı: ');if([401,403].includes(e.status)){returnToQueue();messages.clear();recentThreads.clear();queue.replaceChildren();}});};
+ // A hidden window keeps its notifications (the summary poll) and reads the list once it is shown again.
+ const showing=()=>alive&&!document.hidden&&!busy&&!root.closest('.hidden,[hidden]');
+ const lost=e=>{say(e,'Bağlantı: ');if([401,403].includes(e.status)){returnToQueue();messages.clear();recentThreads.clear();queue.replaceChildren();}};
+ const resume=event=>{if(showing())void load(event?.type==='mirpanel:support-update'?event.detail:null).catch(lost);};
+ // On a live event the visible desk reads its list and the notifications together; null: read them separately.
+ // A refused read is the poll's own error: it must not close a window with unsaved text (HM-1).
+ const readNotices=async(after,marks)=>{if(!showing())return null;
+  // A list read under way is waited for; a second, separate read of the notifications would double the requests.
+  if(loading)await new Promise(done=>loadWaiters.push(done));
+  if(!showing()||loading)return null;return await load(marks,after)||null;};
+ deskNotices=readNotices;
  const draftKey='mirpanel.support.staff-update:'+location.pathname;
  const updated=supportUpdateBanner(layout,{hasPending:()=>outbox.items.size||[...extraStates.values()].some(state=>state.file||state.preparing),saveDraft:()=>{
   const input=detail.querySelector('textarea[data-thread-id]');
@@ -700,7 +713,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const stop=()=>{if(!alive)return;stopTablet();if(selected)updateView(null,true);threadRead?.abort();historyRead?.abort();clearTimeout(idleTimer);clearTimeout(expiryTimer);recentThreads.clear();viewerMap.clear();
   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('blur',visibility);window.removeEventListener('pagehide',dismissPushView);window.removeEventListener('admin-community-view',panelChanged);
   for(const event of ['pointerdown','keydown','touchstart','scroll'])root.removeEventListener(event,recordActivity,true);
-  profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+  profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;if(deskNotices===readNotices)deskNotices=null;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
  const warnExit=e=>{
   if(!outbox.items.size)return;
   outbox.flush();
@@ -724,6 +737,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  }catch(e){if([403,404].includes(e.status))rememberThread(null);else throw e;}}).catch(e=>{say(e);});
  return {refresh:load,openNewReport,leave:()=>{if(selected)returnToQueue();},destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await open(id);void load().catch(say);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
 }
+let deskNotices=null;
 export function supportSummaryPolling({api,container,link,onThread,onProblem,publicStaff=false}){
  const button=el('button'),test=el('button','Səsi sına'),status=el('span','','ps-sound-status'),note=el('small','Panel səsləri aktivdirsə, brauzer icazə verdikdə arxa planda da xəbərdarlıq gəlir.');container.append(link,button,test,status,note);container.classList.add('ps-notifications');const notifier=createSupportNotifier(button,status,test);let busy=false,stopped=false,lastUnread=null;
  const alerts=el('div',null,'ps-alerts'),shown=new Set();alerts.setAttribute('aria-live','polite');
@@ -740,9 +754,10 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
   alerts.append(b);while(alerts.children.length>3)alerts.firstElementChild.remove();
   // The card waits while the tab is hidden or a window covers it, then stays 15 seconds.
   let left=15;const timer=setInterval(()=>{if(b.isConnected&&(document.hidden||document.querySelector('dialog[open]')))return;if(!b.isConnected||--left<=0){clearInterval(timer);b.remove();}},1000);}
- let pollQueued=false,dirty=false;
- async function poll(){if(stopped)return;if(busy){pollQueued=true;return;}busy=true;try{let pages=0,d;do{const before=notifier.cursor;d=await api('summary',null,before!==null?'?after='+before:'');container.hidden=false;link.textContent='Canlı dəstək'+(Number(d.unread)>0?' · '+d.unread:'');for(const n of document.querySelectorAll('[data-view="liveSupport"]'))n.dataset.unread=String(d.unread);const fresh=(d.events||[]).length>0||lastUnread!==d.unread;lastUnread=d.unread;if(before!==null)for(const event of d.events||[])if(BigInt(event.seq)>BigInt(before))show(event);await notifier.update(d);if(fresh||dirty){dirty=false;window.dispatchEvent(new Event('mirpanel:support-update'));};}while(d.moreEvents&&++pages<20&&!stopped);}catch(e){notifier.disconnect();if([401,403].includes(e.status)){container.hidden=true;alerts.replaceChildren();notifier.stop();stopped=true;}}finally{busy=false;if(pollQueued&&!stopped){pollQueued=false;queueMicrotask(poll);}}}
- const feed=supportLiveFeed(publicStaff||location.pathname==='/canli-destek'?'/api/community/support/staff/events':'/api/admin/community/support/events',async()=>{window.mirpanelSupportStreamReady=true;dirty=true;await poll();});
+ let pollQueued=false,dirty=false,marks=new Set();
+ const changedThread=data=>{let mark;try{mark=JSON.parse(data).t;}catch{}if(!mark)marks=null;else marks?.add(mark);};
+ async function poll(change){if(stopped)return;if(busy){if(change===true)pollQueued=true;return;}busy=true;try{let pages=0,d;do{const before=notifier.cursor;const seen=marks,changed=dirty&&seen?.size?seen:null;marks=new Set();let listed=false;try{d=dirty&&before!==null&&deskNotices?await deskNotices(before,changed):null;listed=!!d;d??=await api('summary',null,before!==null?'?after='+before:'');}catch(error){marks=null;throw error;}container.hidden=false;link.textContent='Canlı dəstək'+(Number(d.unread)>0?' · '+d.unread:'');for(const n of document.querySelectorAll('[data-view="liveSupport"]'))n.dataset.unread=String(d.unread);const fresh=(d.events||[]).length>0||lastUnread!==d.unread;lastUnread=d.unread;if(before!==null)for(const event of d.events||[])if(BigInt(event.seq)>BigInt(before))show(event);await notifier.update(d);if(listed)dirty=false;else if(fresh||dirty){dirty=false;window.dispatchEvent(new CustomEvent('mirpanel:support-update',{detail:changed}));};}while(d.moreEvents&&++pages<20&&!stopped);}catch(e){notifier.disconnect();if([401,403].includes(e.status)){container.hidden=true;alerts.replaceChildren();notifier.stop();stopped=true;}}finally{busy=false;if(pollQueued&&!stopped){pollQueued=false;queueMicrotask(poll);}}}
+ const feed=supportLiveFeed(publicStaff||location.pathname==='/canli-destek'?'/api/community/support/staff/events':'/api/admin/community/support/events',async()=>{window.mirpanelSupportStreamReady=true;dirty=true;await poll(true);},{minGap:1000,onChange:changedThread});
  const stopFallback=visiblePoll(()=>{window.mirpanelSupportStreamReady=feed.ready;if(!feed.ready)return poll();});
  const stopSafety=visiblePoll(()=>{if(feed.ready)return poll();},{interval:30000});
  const wake=()=>{if(!document.hidden)void poll();};

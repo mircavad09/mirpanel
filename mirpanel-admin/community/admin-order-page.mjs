@@ -72,13 +72,22 @@ export async function adminOrderPage(pool,filters){
 }
 
 export async function buildAdminListIndexes(pool,signal){
+ // SV-1: a conversation list read every action, a customer's orders and an order's log lines by scanning whole tables.
  const indexes=[
   'create index concurrently if not exists admin_order_deliveries_date_idx on mirpanel_community.customer_order_deliveries(delivered_at,order_id)',
   'create index concurrently if not exists admin_orders_completion_date_idx on public.payment_orders(completed_at,id) where completed_at is not null',
-  'create index concurrently if not exists admin_directory_created_idx on mirpanel_community."user"("createdAt" desc,id)'
+  'create index concurrently if not exists admin_directory_created_idx on mirpanel_community."user"("createdAt" desc,id)',
+  'create index concurrently if not exists support_actions_thread_idx on mirpanel_community.support_actions(thread_id,kind,created_at)',
+  'create index concurrently if not exists community_order_owners_user_idx on mirpanel_community.community_order_owners(user_id,order_id)',
+  'create index concurrently if not exists payment_audit_entity_idx on public.payment_audit_log(entity_id,action)',
+  // The renewal clock asks for these few orders several times a minute.
+  `create index concurrently if not exists payment_orders_netflix_new_idx on public.payment_orders(id) where checkout_snapshot @> '{"items":[{"renewalKind":"netflix-new","netflixPurchase":true}]}'`
  ];
  for(const sql of indexes){
   if(signal?.aborted)return;
+  const name=sql.match(/exists (\w+) on (\w+)/);
+  // An interrupted build leaves an index that is never used and blocks "if not exists": build it again.
+  if((await pool.query('select 1 from pg_index where indexrelid=to_regclass($1) and not indisvalid',[name[2]+'.'+name[1]])).rowCount)await pool.query('drop index concurrently if exists '+name[2]+'.'+name[1]);
   await pool.query(sql);
  }
 }

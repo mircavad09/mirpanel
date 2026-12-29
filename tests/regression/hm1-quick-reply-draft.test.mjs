@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import test from 'node:test';
 import {openPanel,STAFF} from './hm1-panel.mjs';
+import {randomUUID} from 'node:crypto';
+import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
 const HOUR=3600000,shots=process.env.MIRPANEL_HM1_SHOTS;
 let p;
@@ -46,6 +48,20 @@ test('every failure keeps the text and names its cause; one message is created',
  // The sign-in really ended.
  await c.clearCookies({name:'mirpanel_session'});await save(page).click();await problem(page,'Sessiya bitib. Yenidən daxil ol.');
  assert.equal(await editor(page).inputValue(),'Əlli birinci');
+ await c.close();
+});
+
+test('a live conversation event after the sign-in ended does not close the window with the unsaved text',{timeout:60000},async()=>{
+ const c=await p.context();await p.login(c);const page=await c.newPage();
+ await p.chat(page,'/admin.html');await p.list(page);await page.locator('.sc-template-add').click();
+ await editor(page).fill('Yarımçıq mətn');
+ await page.waitForFunction(()=>window.mirpanelSupportStreamReady===true);
+ await c.clearCookies({name:'mirpanel_session'});
+ const refused=page.waitForResponse(r=>/\/support\/(?:list|summary)/.test(r.url())&&[401,403].includes(r.status()));
+ await supportCustomer(p.h.pool,{userId:'a'},'send',{threadId:p.threadId,clientId:randomUUID(),body:'Yeni sınaq mesajı'});
+ await refused;await page.waitForTimeout(300);
+ assert.equal(await editor(page).isVisible(),true);assert.equal(await editor(page).inputValue(),'Yarımçıq mətn');
+ await save(page).click();await problem(page,'Sessiya bitib. Yenidən daxil ol.');
  await c.close();
 });
 

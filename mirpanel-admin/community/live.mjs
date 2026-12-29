@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {countStream} from '../memory-stats.mjs';
 import {publicGroupOpen,requirePublicGroup,GROUP_CLOSED} from './public-group.mjs';
 
 // One database listener per application, never one polling query per viewer.
@@ -35,7 +36,7 @@ export class CommunityLive {
   await this.start();
   const x={res,admin,after:Number(raw),known:new Set(known?known.split(','):[]),user:session?.user?.id,sid:session?.session?.id,tab:randomUUID()};
   if(x.user)await this.pool.query('insert into community_presence(user_id,session_id,tab_id) values($1,$2,$3)',[x.user,x.sid,x.tab]);
-  res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'private,no-store,no-transform','X-Accel-Buffering':'no','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff'});res.flushHeaders?.();res.write(': connected\n\n');this.clients.add(x);
+  res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'private,no-store,no-transform','X-Accel-Buffering':'no','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff'});res.flushHeaders?.();res.write(': connected\n\n');this.clients.add(x);countStream(res);
   res.once('close',()=>{this.clients.delete(x);if(x.user)this.pool.query('delete from community_presence where session_id=$1 and tab_id=$2',[x.sid,x.tab]).then(()=>this.pool.query("select pg_notify('mirpanel_community_live','{}')")).catch(()=>{});});
   // Guest connects do not change presence. Do not rehydrate every viewer on each join.
   // Keep delivery on the same serial chain as notifications so snapshots cannot race.

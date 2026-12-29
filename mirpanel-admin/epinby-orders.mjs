@@ -9,6 +9,7 @@ import {supplierCost,supplierCharge,exactMoney,exactDecimal} from './epinby-fina
 import {epinbyStockState} from './epinby-stock.mjs';
 import {pubgUcId,assertPubgUcPrice} from './pubg-uc-catalog.mjs';
 import {epointDeliveryAccess} from './community/epoint-delivery-access.mjs';
+import {withEpinbyLease,ensureEpinbyLease} from './epinby-lease.mjs';
 import {validVoucherCodes,decodeVoucherResult,voucherInstructions} from './community/voucher-content.mjs';
 const S='mirpanel_community.',U=S+'epinby_order_units',D=S+'api_dispatches';
 const providerId='e91bb000-0000-4000-8000-000000000001';
@@ -35,7 +36,7 @@ export function verifyEpinbyWebhook(raw,headers,secret){
  if(!uuid(body.event_id)||headers['x-gamex-event-id']!==body.event_id||headers['x-gamex-timestamp']!==body.timestamp||!Number.isFinite(Date.parse(body.timestamp)))throw fail(400,'Bildiriş başlığı uyğun deyil.');
  return body;
 }
-export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport=supplierRequest,onStockChanged}){
+export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport=supplierRequest,onStockChanged,leaseSeconds=60}){
  let synchronizedAt=0;
  const productChecks=new Map(),recipientChecks=new Map();
  async function credentials(db){return (await db.query('select * from '+S+'epinby_connection where id=true')).rows[0];}
@@ -162,7 +163,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   if(result?.success!==true||!/^\d+(?:\.\d{1,8})?$/.test(String(account?.balance))||account?.currency!==quote.currency)
    throw fail(503,'Epinby balansı yoxlanılmadı.','EPINBY_BALANCE_UNKNOWN');
   await db.query(`update ${S}epinby_connection set balance=$1,currency=$2,last_checked_at=now() where id=true and api_key_cipher=$3`,[account.balance,account.currency,row.api_key_cipher]);
-  // The session advisory lock serializes our purchases. An ambiguous POST may
+  // The worker lease serializes our purchases. An ambiguous POST may
   // still be in flight at Epinby, so reserve its quote until reconciled. Never
   // spend that potential liability on a second customer's order.
   const pending=(await db.query(`select execution_quote->>'amount' amount from ${U} where id<>$1 and state='checking' and external_id is null and execution_quote->>'currency'=$2`,[unit.id,quote.currency])).rows;
@@ -170,7 +171,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const available=exactMoney(account.balance),required=exactMoney(quote.amount),spendable=available>reserved?available-reserved:0n;
   if(spendable<required)throw Object.assign(Error('EPINBY_BALANCE_WAIT'),{supplierCode:'INSUFFICIENT_FUNDS',funds:{available:exactDecimal(available),reserved:exactDecimal(reserved),required:exactDecimal(required),missing:exactDecimal(required-spendable),currency:quote.currency}});
  }
- async function sendStockCheckedOrder(db,row,unit){
+ async function sendStockCheckedOrder(db,row,unit,fence){
   const settings=epinbyProduct(unit.settings);
   if(!settings)throw fail(409,'Paketin təchizatçı uyğunluğu təsdiqlənmədi.','EPINBY_SCHEMA_CHANGED');
   const product=await providerProduct(row,settings),stock=epinbyStockState(product);
@@ -186,6 +187,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   // quote. It is evidence for execution, never a substitute for final charges.
   const quote={...supplierCost({...product,currency:product.currency||row.currency},{source:'execution_quote',productId:unit.product_id}),currencySource:product.currency?'product':'confirmed_account'};
   unit.execution_quote=(await db.query(`update ${U} set execution_quote=$2 where id=$1 and external_id is null returning execution_quote`,[unit.id,quote])).rows[0]?.execution_quote;
+  await fence();
   return send(row,'order',{body:JSON.parse(security.decryptSecret(unit.body_cipher)),reference:unit.id,idempotencyHeader:'X-Idempotency-Key'});
  }
  function productForCheck(row,supplier){
@@ -291,7 +293,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
    where u.state in ('queued','checking') order by e.received_at limit 100`)).rows;
   for(const event of events)await record(db,event,JSON.parse(security.decryptSecret(event.payload_cipher)));
  }
- async function run(db,catalog){
+ async function run(db,catalog,fence){
   if(!(await db.query("select to_regclass('"+U+"') n")).rows[0].n)return;
   const credentialsRow=await credentials(db);if(credentialsRow?.last_status!=='confirmed'||!credentialsRow.webhook_secret_cipher)return;
   if(catalog){synchronizedAt=Date.now();try{await synchronize(db,catalog);}catch{console.warn('EPINBY_MAPPING_REFRESH_RETRY');}}
@@ -316,6 +318,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const row=await credentials(db);
   if(unit.state==='succeeded'){
    await readFinalCharge(db,row,unit);
+   await fence();
    await adminDelivery(db,security,'supplier:auto',unit.order_id,{requestId:unit.id,line:unit.line_index,quantity:1,...await deliveryMessage(db,unit)});
    await db.query("update "+U+" set state='delivered',reason=null where id=$1",[unit.id]);
   }else{
@@ -328,9 +331,10 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
      const found=Array.isArray(orders.data)&&orders.data.find(x=>x.client_order_id===unit.id);
      if(found)result={success:true,data:found};
     }else if(unit.type==='TELEGRAM_STARS'){
+     if(!unit.external_id)await fence();
      result=unit.external_id?await send(row,'telegram-stars/order/'+unit.external_id)
       :await send(row,'telegram-stars/order',{body:JSON.parse(security.decryptSecret(unit.body_cipher)),reference:unit.id,idempotencyHeader:'X-Idempotency-Key'});
-    }else if(unit.state==='queued')result=await sendStockCheckedOrder(db,row,unit);
+    }else if(unit.state==='queued')result=await sendStockCheckedOrder(db,row,unit,fence);
     else if(unit.external_id)result=await send(row,'order/'+unit.external_id);
     // Absence from a partial or delayed list never authorizes another purchase.
     if(result?.success===false&&result.error?.code)throw Object.assign(Error('SUPPLIER_REJECTED'),{supplierCode:result.error.code});
@@ -338,6 +342,11 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
 
     else await db.query(`update ${U} set reason=$2 where id=$1 and state='checking'`,[unit.id,'Yoxlama gözləyir · Nəticə qeyri-müəyyəndir; yeni alış göndərilmir.']);
    }catch(error){
+    // The fence fails before the POST, so nothing was bought: the unit goes back to the queue as it was.
+    if(error.code==='EPINBY_LEASE_LOST'){
+     await db.query(`update ${U} set state=$3,reason=$2,next_at=now()+interval '5 seconds' where id=$1 and state='checking' and external_id is null`,[unit.id,unit.reason,unit.state]);
+     return;
+    }
     const code=error.supplierCode;
     const balance=['INSUFFICIENT_FUNDS','INSUFFICIENT_BALANCE','BALANCE_NOT_ENOUGH'].includes(code);
     const blocked=['VALIDATION_ERROR','INVALID_INPUT','PLAYER_NOT_FOUND','PRODUCT_NOT_FOUND','VALIDATION_REQUIRED','IDEMPOTENCY_CONFLICT'].includes(code)||[400,401,403,422].includes(error.supplierStatus);
@@ -374,19 +383,17 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
  }
  async function drain(){
   const db=await pool();
-  // Fetch the catalog before claiming the session. The lock still protects
-  // mapping changes and the entire dispatch; run rechecks credentials.
+  // Fetch the catalog before claiming the lease; run rechecks credentials.
   let catalog;
   if(Date.now()-synchronizedAt>=60000&&(await db.query("select to_regclass('"+U+"') n")).rows[0].n){
    const row=await credentials(db);
    if(row?.last_status==='confirmed'&&row.webhook_secret_cipher)try{catalog=await loadCatalog();}
    catch{synchronizedAt=Date.now();console.warn('EPINBY_MAPPING_REFRESH_RETRY');}
   }
-  const lock=await db.connect();let acquired=false;
-  try{
-   acquired=(await lock.query('select pg_try_advisory_lock(714025099) acquired')).rows[0].acquired;
-   if(acquired)await run(db,catalog);
-  }finally{try{if(acquired)await lock.query('select pg_advisory_unlock(714025099)');}finally{lock.release();}}
+  if(!(await db.query("select to_regclass('"+U+"') n")).rows[0].n)return;
+  await ensureEpinbyLease(db);
+  try{await withEpinbyLease(db,fence=>run(db,catalog,fence),{seconds:leaseSeconds});}
+  catch(error){if(error.code!=='EPINBY_LEASE_LOST')throw error;}
  }
  async function webhook(raw,headers){
   const db=await pool(),row=await credentials(db);if(!row?.webhook_secret_cipher)throw fail(503,'Bildiriş xidməti hazır deyil.');

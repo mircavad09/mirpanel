@@ -1028,7 +1028,21 @@ export function normalizeAdminPayload(payload = {}) {
   };
 }
 
+// Reading the catalog runs its source in six new V8 contexts: about 40 ms of a blocked server and megabytes of
+// garbage that only a full collection frees. Dozens of requests a minute need the same source, so each source is
+// run once and every caller gets a copy of its own (callers may change it).
+const readCatalogs = [];
 export function extractAdminState(source) {
+  let entry = readCatalogs.find((item) => item.source === source);
+  if (!entry) {
+    entry = { source, text: JSON.stringify(readAdminState(source)) };
+    readCatalogs.unshift(entry);
+    readCatalogs.length = Math.min(readCatalogs.length, 2);
+  }
+  return JSON.parse(entry.text);
+}
+
+function readAdminState(source) {
   const data = evaluateObject(source, DATA_MARKER);
   const overrides = evaluateObject(source, CONTENT_MARKER, {});
   const infoTexts = evaluateObject(source, INFO_MARKER, {});
