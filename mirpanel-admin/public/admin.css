@@ -2075,7 +2075,7 @@ th {
  .paymentOrderDay>summary{flex-wrap:wrap;font-size:13px}
  .paymentOrderDay>summary>span{text-align:left}
  .moRow,.moRow:has(>.paymentOrderSelect){grid-template-columns:64px minmax(0,1fr) auto;gap:4px 11px;padding:12px}
- .moRow>label.paymentOrderSelect.paymentOrderSelect{position:absolute;z-index:2;top:16px;left:16px;padding:3px;border-radius:6px;background:#0b0c0ecc}
+ .moRow>label.paymentOrderSelect.paymentOrderSelect{position:absolute;z-index:2;top:54px;left:12px;width:64px;height:28px}
  .moRow .paymentOrderArtwork{width:64px;grid-column:1;grid-row:1/3;align-self:start;margin-top:2px}
  .moRow .moWho{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline}
  .moRow .moName{grid-column:2;grid-row:1}

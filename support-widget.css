@@ -171,3 +171,9 @@ body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)){
 }
 body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) .support-launcher-circle{width:56px;height:56px!important;flex:none!important}
 body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) :is(.support-launcher-label,.support-launcher-arrow){display:none!important}
+/* MS-1: until the chat itself loads only its name and the close button stand here; the size buttons move into its ⋯ menu. */
+#aiSupportPanel>header>:is(#aiSupportMinimize,#aiSupportMaximize){display:none!important}
+#aiSupportPanel{background:#0d0e11;border-color:#30343b}
+#aiSupportPanel>header>#aiSupportClose{display:grid;place-items:center}#aiSupportPanel>header>#aiSupportClose svg:first-child{display:none}
+#aiSupportPanel .support-messages>#supportFaqList:only-child:empty::before{content:'Yüklənir…';display:block;padding:40vh 0 0;margin-top:-90px;text-align:center;font-size:13px;color:#9a9ca3}
+@media(max-width:850px){#aiSupportPanel>header>#aiSupportClose svg:first-child{display:block}#aiSupportPanel>header>#aiSupportClose svg:last-child{display:none}}
