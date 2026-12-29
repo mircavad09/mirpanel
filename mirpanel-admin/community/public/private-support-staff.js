@@ -4,7 +4,7 @@ import {openSupportOrders,supportDate} from './support-orders.js?v=pl-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=sx-1';
 import {supportLiveFeed,threadMark} from './support-live-client.js?v=sv-1';
 import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sx-1';
-import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
+import {staffSupportDay,reactionPreview} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=pl-1';
 import {linkify} from './support-linkify.js?v=1';
@@ -248,7 +248,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const now=Date.now();
   let next=Infinity;
   for(const viewers of viewerMap.values())for(const viewer of viewers){
-   if(viewer.key!==viewerKey&&viewer.until>now)next=Math.min(next,viewer.until);
+   if(viewer.key!==viewerKey&&viewer.until>now)next=Math.min(next,viewer.until,viewer.typingUntil>now?viewer.typingUntil:Infinity);
   }
   if(Number.isFinite(next))expiryTimer=setTimeout(paintViewers,next-now);
   for(const row of queue.querySelectorAll('[data-thread-id]')){
@@ -276,6 +276,40 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  },exitSend:p=>{if(!p.payload)return false;void sendPacket(p).catch(()=>{});},
  transmit:async p=>{if(!p.payload){await p.claim();p.payload=await p.composer.payload(p.draft,b=>api('upload',{...b,threadId:p.threadId}));}const d=await sendPacket(p);if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='staff'&&m.client_id===p.id))throw Error('Server cavabın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{if(selected===p.threadId){thread={...thread,...d,revision:thread.revision};for(const m of d.messages||[])messages.set(m.id,m);}void load().catch(e=>say(e));}});
  warning.onclick=()=>{const item=[...outbox.items.values()].find(p=>p.failed);if(item)void open(item.threadId).then(()=>detail.querySelector('[data-retry="'+item.id+'"]')?.scrollIntoView({block:'nearest'})).catch(say);};
+ // Who is typing now comes with the live event and ends by itself; the list is not read again for it.
+ const writers=new Map(),typingWord=()=>english?'typing':'yazır';let writingTimer=0,bubble=null,typedHeader=null;
+ const isWriting=id=>(writers.get(id)?.until||0)>Date.now();
+ function typingChanged({id,ms,by}){
+  if(!alive||!id)return;
+  const left=Math.min(Math.max(Number(ms)||0,0),15000),until=Date.now()+left;
+  if(by){
+   const viewer=by!==viewerKey&&(viewerMap.get(id)||[]).find(v=>v.key===by);
+   if(viewer){viewer.typingUntil=left?until:0;paintViewers();}
+   return;
+  }
+  writers.delete(id);
+  if(left)writers.set(id,{until,seen:data.threads?.find(t=>t.id===id)?.last_message_at});
+  if(writers.size>300)writers.delete(writers.keys().next().value);
+  // The dots stay a moment longer, so the new message takes their place without a jump.
+  paintWriting(id===selected&&!left?2000:0);
+ }
+ function paintWriting(linger=0){
+  if(!alive)return;
+  clearTimeout(writingTimer);const now=Date.now();let next=Infinity;
+  for(const [id,entry] of writers){if(entry.until<=now)writers.delete(id);else next=Math.min(next,entry.until);}
+  if(Number.isFinite(next))writingTimer=setTimeout(paintWriting,next-now+20);
+  for(const row of queue.querySelectorAll('[data-thread-id]'))paintWritingRow(row);
+  typedHeader?.();bubble?.(linger);
+ }
+ function paintWritingRow(row){
+  const on=isWriting(row.dataset.threadId),mark=row.querySelector('.ps-thread-typing');
+  row.classList.toggle('is-typing',on);
+  if(!on){mark?.remove();return;}
+  if(mark)return;
+  const node=el('span',typingWord(),'ps-thread-typing'),dots=el('span',null,'support-typing-dots');dots.setAttribute('aria-hidden','true');
+  for(let i=0;i<3;i++)dots.append(el('i'));
+  node.append(dots);row.querySelector('.ps-thread-preview')?.after(node);
+ }
  function paintSendIndicator(row,failures=[...outbox.items.values()].filter(p=>p.failed)){
   const line=row.querySelector('.ps-thread-line');if(!line)return;
   const show=failures.some(p=>p.threadId===row.dataset.threadId),indicator=line.querySelector('.sc-send-indicator');
@@ -303,9 +337,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;
    const time=el('small',stamp?new Date(stamp).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}):'','ps-thread-time');
    const notice=t.notice_body&&t.notice_at&&(!t.last_message_at||Date.parse(t.notice_at)>=Date.parse(t.last_message_at));
-   const preview=el('span',t.last_message||'Yeni yazışma');
+   const preview=el('span',t.last_message||'Yeni yazışma','ps-thread-preview');
    // A report shows what the customer wrote; everything after it is an ordinary last message.
-   if(!notice&&t.last_report)preview.textContent=(t.last_report.description||'Problem bildirişi')+(t.last_report.images?' · '+t.last_report.images+' şəkil':'');
+   if(t.last_reaction)preview.textContent=reactionPreview(t.last_reaction,english);
+   else if(!notice&&t.last_report)preview.textContent=(t.last_report.description||'Problem bildirişi')+(t.last_report.images?' · '+t.last_report.images+' şəkil':'');
    else if(notice||['bot','system'].includes(t.last_sender)){const plain=notice||/^Balans artırma · /.test(t.last_message||'');preview.classList.add(plain?'ps-thread-notice':'ps-thread-auto');preview.textContent=plain?(notice?t.notice_body:t.last_message).replace(/^🔔 */,''):'🤖 Avtomatik: '+(t.last_message||'');const read=notice?t.notice_read:t.last_read;const tick=el('i','✓✓','ps-list-tick'+(read?' is-read':''));tick.setAttribute('aria-label',read?'Oxundu':'Çatdırıldı');preview.prepend(tick,' ');}
    else if(t.last_sender==='staff'){const tick=el('i','✓✓','ps-list-tick'+(t.last_read?' is-read':''));tick.setAttribute('aria-label',t.last_read?'Oxundu':'Çatdırıldı');preview.prepend(tick,' ',el('span',(t.last_author_id===data.actor?'Siz':t.last_author_name||'Əməkdaş')+': ','ps-thread-who'));}
    const body=el('div',null,'ps-thread-body'),line=el('div',null,'ps-thread-line'),sub=el('div',null,'ps-thread-line');
@@ -315,7 +350,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(t.problem)body.append(el('small','⚠ '+t.problem.product+(t.problem.orderCode?' · №'+t.problem.orderCode:''),'ps-problem-badge'));
    b.append(listAvatar(name,t.listAvatarUrl||t.avatarUrl,t.online),body);
    if((scoped||t.redirected&&!data.owner)&&t.assigned_to&&t.assigned_to!==data.actor)b.disabled=true;
-   if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;paintSendIndicator(b);nextRows.push(b);
+   if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;paintSendIndicator(b);paintWritingRow(b);nextRows.push(b);
   }
   if(!data.threads?.length)nextRows.push(el('p',search?tr('support.searchNone','Axtarışa uyğun yazışma tapılmadı.'):'Bu bölmədə yazışma yoxdur.'));const pager=el('div',null,'ps-actions ps-queue-pager'),prev=btn('Əvvəlki',async()=>{page--;await load();}),next=btn('Növbəti',async()=>{page++;await load();});prev.disabled=page<=1;next.disabled=!data.more;pager.append(prev,next);nextRows.push(pager);
   {const retained=new Set(nextRows);for(const child of [...queue.children])if(!retained.has(child))child.remove();let cursor=queue.firstElementChild;
@@ -384,6 +419,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(!alive)return d;
    if(asked!==search||wanted!==filter+':'+audience+':'+page){reloadQueued=true;queuedMarks=null;return d;}
    data=d;viewerKey=d.viewerKey||viewerKey;
+   // The message itself ends the typing state.
+   for(const t of d.threads||[]){const entry=writers.get(t.id);if(entry&&t.last_sender==='customer'&&t.last_message_at!==entry.seen)writers.delete(t.id);}
    const entries=d.viewers||{};
    for(const item of d.threads||[])viewerMap.set(item.id,entries[item.id]||[]);
    queueView();paintViewers();
@@ -440,6 +477,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     }
    }
    thread=d;
+   {const left=Date.parse(d.typingUntil)-Date.now();if(left>0&&!isWriting(id)){writers.set(id,{until:Date.now()+Math.min(left,15000),seen:data.threads?.find(t=>t.id===id)?.last_message_at});queueMicrotask(paintWriting);}}
    if(d.thread.status==='closed'&&full)updateView(null);
    if(viewers)viewerMap.set(id,viewers);
    for(const m of d.messages)messages.set(m.id,m);
@@ -555,7 +593,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const identity=el('span',name);identity.dataset.i18nSkip='';heading.append(identity);
   const presence=thread.customerPresence;
   const viewerHeading=el('span',null,'ps-viewer-heading');heading.append(viewerHeading);
-  person.append(heading,el('small',presence?.online?'● Onlayn':presence?.seenAt?Math.max(1,Math.floor((Date.now()-Date.parse(presence.seenAt))/60000))+' dəq əvvəl':'Oflayn','ps-presence'+(presence?.online?' is-online':'')));
+  const presenceText=presence?.online?'● Onlayn':presence?.seenAt?Math.max(1,Math.floor((Date.now()-Date.parse(presence.seenAt))/60000))+' dəq əvvəl':'Oflayn',presenceLine=el('small');
+  typedHeader=()=>{const on=isWriting(id);if(on&&presenceLine.classList.contains('is-typing'))return;presenceLine.textContent=on?typingWord():presenceText;presenceLine.className='ps-presence'+(on?' is-online is-typing':presence?.online?' is-online':'');};
+  typedHeader();person.append(heading,presenceLine);
   const assignee=details.assigned_to??listing?.assigned_to;
   const assigned=details.assigned===true||!!assignee;
   const mine=assigned&&(assignee&&data.actor?assignee===data.actor:thread.canReply===true);
@@ -634,7 +674,16 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    unseenCustomers=0;updateJump(log);log.scrollTo({top:log.scrollHeight,behavior:'smooth'});
   });
   latest.className='ps-jump-latest';latest.setAttribute('aria-label','Son mesaja keç');latest.append(counter);wrap.append(log,latest);append(wrap);
-  typing.show(log,thread.typingUntil,{threadId:selected,after:BigInt(lastMessage?.seq||0),sender:'customer',name,avatarUrl:thread.customerAvatarUrl,className:'ps-message is-customer'});
+  const lastSeq=BigInt(lastMessage?.seq||0);
+  bubble=(linger=0)=>{
+   if(selected!==id||!log.isConnected&&log.parentNode==null)return;
+   const until=isWriting(id)?writers.get(id).until:linger&&log.querySelector('.support-typing-bubble')?Date.now()+linger:0,bottom=nearBottom(log);
+   if(!until&&linger===0&&log.querySelector('.support-typing-bubble.is-leaving'))return;
+   typing.show(log,until?new Date(until).toISOString():null,{threadId:id,after:lastSeq,sender:'customer',name,className:'ps-message is-customer',dotsOnly:true});
+   log.querySelector('.support-typing-bubble')?.classList.toggle('is-leaving',!!linger);
+   if(bottom&&until)log.scrollTop=log.scrollHeight;
+  };
+  bubble();
   log.addEventListener('load',()=>{if(log.dataset.pinned!=='0')log.scrollTop=log.scrollHeight;updateJump(log);},true);
   log.addEventListener('scroll',()=>{log.dataset.pinned=nearBottom(log)?'1':'0';updateJump(log);if(nearBottom(log))void acknowledge();});
   const restorePosition=()=>{
@@ -694,7 +743,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   // A list read under way is waited for; a second, separate read of the notifications would double the requests.
   if(loading)await new Promise(done=>loadWaiters.push(done));
   if(!showing()||loading)return null;return await load(marks,after)||null;};
- deskNotices=readNotices;
+ deskNotices=readNotices;deskTyping=typingChanged;
  const draftKey='mirpanel.support.staff-update:'+location.pathname;
  const updated=supportUpdateBanner(layout,{hasPending:()=>outbox.items.size||[...extraStates.values()].some(state=>state.file||state.preparing),saveDraft:()=>{
   const input=detail.querySelector('textarea[data-thread-id]');
@@ -725,7 +774,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const stop=()=>{if(!alive)return;stopTablet();if(selected)updateView(null,true);threadRead?.abort();historyRead?.abort();clearTimeout(idleTimer);clearTimeout(expiryTimer);recentThreads.clear();viewerMap.clear();
   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('blur',visibility);window.removeEventListener('pagehide',dismissPushView);window.removeEventListener('admin-community-view',panelChanged);
   for(const event of ['pointerdown','keydown','touchstart','scroll'])root.removeEventListener(event,recordActivity,true);
-  profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;if(deskNotices===readNotices)deskNotices=null;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+  clearTimeout(writingTimer);if(deskTyping===typingChanged)deskTyping=null;profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;if(deskNotices===readNotices)deskNotices=null;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
  const warnExit=e=>{
   if(!outbox.items.size)return;
   outbox.flush();
@@ -749,7 +798,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  }catch(e){if([403,404].includes(e.status))rememberThread(null);else throw e;}}).catch(e=>{say(e);});
  return {refresh:load,openNewReport,leave:()=>{if(selected)returnToQueue();},destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await open(id);void load().catch(say);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
 }
-let deskNotices=null;
+let deskNotices=null,deskTyping=null;
 export function supportSummaryPolling({api,container,link,onThread,onProblem,publicStaff=false}){
  const button=el('button'),test=el('button','Səsi sına'),status=el('span','','ps-sound-status'),note=el('small','Panel səsləri aktivdirsə, brauzer icazə verdikdə arxa planda da xəbərdarlıq gəlir.');container.append(link,button,test,status,note);container.classList.add('ps-notifications');const notifier=createSupportNotifier(button,status,test);let busy=false,stopped=false,lastUnread=null;
  const alerts=el('div',null,'ps-alerts'),shown=new Set();alerts.setAttribute('aria-live','polite');
@@ -769,7 +818,7 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
  let pollQueued=false,dirty=false,marks=new Set();
  const changedThread=data=>{let mark;try{mark=JSON.parse(data).t;}catch{}if(!mark)marks=null;else marks?.add(mark);};
  async function poll(change){if(stopped)return;if(busy){if(change===true)pollQueued=true;return;}busy=true;try{let pages=0,d;do{const before=notifier.cursor;const seen=marks,changed=dirty&&seen?.size?seen:null;marks=new Set();let listed=false;try{d=dirty&&before!==null&&deskNotices?await deskNotices(before,changed):null;listed=!!d;d??=await api('summary',null,before!==null?'?after='+before:'');}catch(error){marks=null;throw error;}container.hidden=false;link.textContent='Canlı dəstək'+(Number(d.unread)>0?' · '+d.unread:'');for(const n of document.querySelectorAll('[data-view="liveSupport"]'))n.dataset.unread=String(d.unread);const fresh=(d.events||[]).length>0||lastUnread!==d.unread;lastUnread=d.unread;if(before!==null)for(const event of d.events||[])if(BigInt(event.seq)>BigInt(before))show(event);await notifier.update(d);if(listed)dirty=false;else if(fresh||dirty){dirty=false;window.dispatchEvent(new CustomEvent('mirpanel:support-update',{detail:changed}));};}while(d.moreEvents&&++pages<20&&!stopped);}catch(e){notifier.disconnect();if([401,403].includes(e.status)){container.hidden=true;alerts.replaceChildren();notifier.stop();stopped=true;}}finally{busy=false;if(pollQueued&&!stopped){pollQueued=false;queueMicrotask(poll);}}}
- const feed=supportLiveFeed(publicStaff||location.pathname==='/canli-destek'?'/api/community/support/staff/events':'/api/admin/community/support/events',async()=>{window.mirpanelSupportStreamReady=true;dirty=true;await poll(true);},{minGap:1000,onChange:changedThread});
+ const feed=supportLiveFeed(publicStaff||location.pathname==='/canli-destek'?'/api/community/support/staff/events':'/api/admin/community/support/events',async()=>{window.mirpanelSupportStreamReady=true;dirty=true;await poll(true);},{minGap:1000,onChange:changedThread,onTyping:event=>deskTyping?.(event)});
  const stopFallback=visiblePoll(()=>{window.mirpanelSupportStreamReady=feed.ready;if(!feed.ready)return poll();});
  const stopSafety=visiblePoll(()=>{if(feed.ready)return poll();},{interval:30000});
  const wake=()=>{if(!document.hidden)void poll();};
@@ -785,6 +834,6 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
  const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='upload'?60000:12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
- await import('/team-i18n.js?v=sx-1').catch(()=>{});
+ await import('./team-i18n.js?v=ds-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }

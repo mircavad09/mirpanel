@@ -57,12 +57,14 @@ async function config(c){const r=(await c.query(`select version,topics from ${S}
 async function owned(c,identity,id,lock=false){if(!uuid(id))throw fail(400,'Yazışma seçin.');const row=(await c.query(`select * from ${S}support_threads where id=$1 and (user_id=$2 or (user_id is null and guest_hash=$3))${lock?' for update':''}`,[id,identity.userId,identity.guestHash])).rows[0];if(!row)throw fail(404,'Yazışma tapılmadı.');return row;}
 const pendingPanelPush=new WeakMap();
 async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null,teamId=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash,team_author_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash,teamId])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);if(sender==='customer')pendingPanelPush.set(c,saved.id);return saved;}
-async function supportTyping(c,t,side,active,authorKey=null){
+// ms is the time left, so a wrong clock on a device changes nothing.
+const typingEvent=(c,t,side,active,by)=>c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id,typing:{side,ms:active?15000:0,assigned:t.assigned_to||null,...(by?{by}:{})}})]);
+async function supportTyping(c,t,side,active,authorKey=null,by=null){
  if(t.status==='closed')return {ok:true};
  await c.query(`insert into ${S}support_typing(thread_id,side,expires_at)
   values($1,$2,clock_timestamp()+case when $3 then interval '15 seconds' else interval '0' end)
   on conflict(thread_id,side) do update set expires_at=excluded.expires_at`,[t.id,authorKey?'staff:'+authorKey:side,active===true]);
- await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
+ await typingEvent(c,t,side,active===true,by);
  return {ok:true};
 }
 async function handoffAI(c,t,copy,hours,{keepCopy=false}={}){
@@ -141,7 +143,7 @@ async function messageAction(c,t,b,v){
  if(m.deleted_at){if(action==='delete')return {ok:true};throw fail(403,'Mesaj silinib.');}
  if(action==='react'){
   const prior=await c.query(`delete from ${S}support_message_reactions where message_id=$1 and actor_key=$2 and emoji=$3`,[m.id,key,b.emoji]);
-  if(!prior.rowCount)await c.query(`insert into ${S}support_message_reactions(message_id,actor_key,emoji) values($1,$2,$3) on conflict(message_id,actor_key) do update set emoji=excluded.emoji`,[m.id,key,b.emoji]);
+  if(!prior.rowCount)await c.query(`insert into ${S}support_message_reactions(message_id,actor_key,emoji,reacted_at) values($1,$2,$3,clock_timestamp()) on conflict(message_id,actor_key) do update set emoji=excluded.emoji,reacted_at=excluded.reacted_at`,[m.id,key,b.emoji]);
  }else if(action==='edit'){
   const next=bodyText(b.body);if(next===m.body)return {ok:true};
   await c.query(`update ${S}support_messages set body=$2,edited_at=clock_timestamp() where id=$1`,[m.id,next]);
@@ -152,6 +154,16 @@ async function messageAction(c,t,b,v){
  await c.query(`insert into ${S}support_message_audit(thread_id,message_id,actor_key,action,previous_body,removed_file) values($1,$2,$3,$4,$5,$6)`,[t.id,m.id,key,action,action==='edit'?m.body:null,action==='delete'?m.attachment_id:null]);
  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
  return {ok:true};
+}
+// Who a reaction belongs to: r is any relation with actor_key, $2 is the owner's shown name.
+async function reactorSql(c){
+ const profiles=(await c.query(`select to_regclass('${S}team_profiles') t`)).rows[0].t;
+ return {name:`case when r.actor_key like 'team:%' then ${profiles?"nullif(trim(concat_ws(' ',tp.first_name,tp.last_name)),'')":"null"}
+      when r.actor_key='staff:'||oi.user_id then $2::text else coalesce(nullif(p.display_name,''),u.name) end`,
+  join:`${profiles?`left join ${S}team_profiles tp on tp.account_id::text=substring(r.actor_key from 6) and r.actor_key like 'team:%'`:''}
+    left join ${S}owner_identity oi on oi.id
+    left join ${S}"user" u on r.actor_key in ('customer:'||u.id,'staff:'||u.id)
+    left join ${S}community_profiles p on p.user_id=u.id`};
 }
 async function transcript(c,t,q={},v={},targets=null){
  const key=viewerKey(v);
@@ -186,16 +198,10 @@ async function transcript(c,t,q={},v={},targets=null){
   if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name,key:a.key,avatar:a.avatar||null};}
  const reacted=rows.filter(m=>m.reactions.length);
  if(reacted.length){
-  const profiles=(await c.query(`select to_regclass('${S}team_profiles') t`)).rows[0].t;
+  const reactor=await reactorSql(c);
   const ownerReaction=await ownerAuthor(c);
-  const details=(await c.query(`select r.message_id,r.emoji,
-    case when r.actor_key like 'team:%' then ${profiles?"nullif(trim(concat_ws(' ',tp.first_name,tp.last_name)),'')":"null"}
-      when r.actor_key='staff:'||oi.user_id then $2::text else coalesce(nullif(p.display_name,''),u.name) end name
-    from ${S}support_message_reactions r
-    ${profiles?`left join ${S}team_profiles tp on tp.account_id::text=substring(r.actor_key from 6) and r.actor_key like 'team:%'`:''}
-    left join ${S}owner_identity oi on oi.id
-    left join ${S}"user" u on r.actor_key in ('customer:'||u.id,'staff:'||u.id)
-    left join ${S}community_profiles p on p.user_id=u.id
+  const details=(await c.query(`select r.message_id,r.emoji,${reactor.name} name
+    from ${S}support_message_reactions r ${reactor.join}
     where r.message_id=any($1::uuid[]) order by r.emoji,name`,[reacted.map(m=>m.id),ownerReaction?.name||null])).rows;
   const byId=new Map(reacted.map(m=>[m.id,m]));
   for(const {message_id,emoji,name} of details)(byId.get(message_id).reactionPeople??=[]).push({emoji,name});
@@ -409,7 +415,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
     const event=orderEvent?(await resolveBalanceChatReply(c,t.id,identity.userId,orderEvent)||await resolveOrderChatReply(c,identity.userId,orderEvent)):null;
     if(orderEvent&&!event)throw fail(404,'Sifariş bildirişi tapılmadı.');
     const saved=await message(c,t,'customer',text,b.clientId,null,hash,extra.reply,extra.attachment);
-    if(aiReady)await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);
+    if(aiReady){await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);await typingEvent(c,t,'customer',false);}
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
     await publishAfterHoursNotice(c,t.id,identity,now());
@@ -531,7 +537,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   return {viewerKey,viewers:supportViewers.snapshot(b.threadId?[b.threadId]:[])};
  }
  if(['list','thread'].includes(action))await reconcileProblemReports(c);
- if(action==='events'){result={ok:true};}
+ if(action==='events'){result={ok:true,viewer:{owner:!!role.owner,actor}};}
  else if(action==='count'){
   result=(await c.query(`select count(*)::int unanswered from ${S}support_threads t
     where t.status<>'closed' and ($2::boolean or t.assigned_to is null or t.assigned_to=$1)
@@ -566,11 +572,13 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     with buyers as materialized (select distinct user_id from (select l.user_id,o.checkout_snapshot from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id
       where o.status not in ('rejected','expired','cancelled','canceled') and (o.status in ('approved','completed') or o.payment_confirmed=true) offset 0) bought
       where coalesce(checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment'),
+    latest_reaction as materialized (select distinct on (m.thread_id) m.thread_id,r.message_id,r.emoji,r.actor_key,r.reacted_at at
+      from ${S}support_message_reactions r join ${S}support_messages m on m.id=r.message_id where r.reacted_at is not null and m.deleted_at is null order by m.thread_id,r.reacted_at desc,r.actor_key),
     ${latestNotice}, matching as materialized (
      select t.id,t.status,t.mode,t.user_id,t.assigned_to,t.updated_at,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
       last_customer.seq customer_seq,problem.problem,${redirected} redirected,t.customer_read_seq,case when ${visibility} then case when $7 then newest.body else last_customer.body end end last_message,
-      newest.created_at last_message_at,event.kind event_kind,event.at event_at,event.read event_read,event.ref event_ref,event.card event_card,greatest(newest.created_at,event.at) last_activity_at,case when $7 then newest.sender end last_sender,(newest.sender in ('staff','system','bot') and newest.seq<=t.customer_read_seq) last_read,
+      newest.created_at last_message_at,event.kind event_kind,event.at event_at,event.read event_read,event.ref event_ref,event.card event_card,reaction.at reaction_at,reaction.emoji reaction_emoji,reaction.actor_key reaction_actor,reaction.message_id reaction_message,greatest(newest.created_at,event.at,reaction.at) last_activity_at,case when $7 then newest.sender end last_sender,(newest.sender in ('staff','system','bot') and newest.seq<=t.customer_read_seq) last_read,
       case when $7 then newest.actor_id end last_author_id,case when $7 then writer.name end last_author_name,case when ${visibility} and $7 then newest.report end last_report,
       ${presenceTable?"coalesce(presence.seen_at>=clock_timestamp()-interval '60 seconds',false)":'false'} online,
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
@@ -588,18 +596,27 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true
      left join lateral(select jsonb_build_object('product',p.product,'orderCode',p.order_code,'description',left(p.description,160),'images',jsonb_array_length(p.files),'at',p.created_at) problem from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) problem on true
      left join latest_notice event on event.user_id=t.user_id and ${role.owner||role.orders?visibility:'false'}
+     left join latest_reaction reaction on reaction.thread_id=t.id and ${visibility}
      where (${visibility} or $6::boolean or ${redirected})
       and (last_customer.seq is not null or exists(select 1 from ${S}support_messages m where m.thread_id=t.id and m.request_hash='${TOPUP_CHAT}'))
       and (${redirected} or problem.problem is not null or t.user_id is null or not exists(select 1 from ${S}support_threads newer where newer.user_id=t.user_id and (newer.updated_at,newer.id)>(t.updated_at,t.id)))
-    ), paged as(select page.*,notice.body notice_body,notice.created_at notice_at,(notice.seq<=page.customer_read_seq) notice_read from (select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,event_kind,event_at,event_read,event_ref,event_card,last_activity_at,last_sender,last_read,last_author_id,last_author_name,last_report,online,customer_read_seq,redirected,problem from matching
+    ), paged as(select page.*,notice.body notice_body,notice.created_at notice_at,(notice.seq<=page.customer_read_seq) notice_read,reacted.body reaction_text,reacted.kind reaction_kind from (select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,event_kind,event_at,event_read,event_ref,event_card,reaction_at,reaction_emoji,reaction_actor,reaction_message,last_activity_at,last_sender,last_read,last_author_id,last_author_name,last_report,online,customer_read_seq,redirected,problem from matching
      where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched and ($10='all' or ($10='ordered' and buyer) or ($10='newcustomers' and not buyer)) and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='redirected' and redirected) or ($5='unanswered' and unanswered) or ($5='problems' and (problem is not null or redirected)))
      order by last_activity_at desc nulls last,updated_at desc,id limit $9 offset $4) page
-     left join lateral(select seq,left(split_part(body,E'\n',1),160) body,created_at from ${S}support_messages where thread_id=page.id and sender in('bot','system') and body ~ '^(🔔 *)?(Sifariş|Ödəniş|Sifarişiniz)' order by seq desc limit 1) notice on true)
+     left join lateral(select seq,left(split_part(body,E'\n',1),160) body,created_at from ${S}support_messages where thread_id=page.id and sender in('bot','system') and body ~ '^(🔔 *)?(Sifariş|Ödəniş|Sifarişiniz)' order by seq desc limit 1) notice on true
+     left join lateral(select left(case when m.problem_payload->>'kind'='report' then m.problem_payload->>'description' else m.body end,160) body,case when m.attachment_id is null then null when f.mime like 'image/%' then 'image' else 'file' end kind
+      from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id where m.id=page.reaction_message) reacted on true)
     select (select jsonb_agg(paged order by paged.last_activity_at desc nulls last,paged.updated_at desc,paged.id) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'problems',count(distinct customer_identity) filter(where problem is not null or redirected),'unread',count(distinct customer_identity) filter(where unread>0),'redirected',count(distinct customer_identity) filter(where redirected),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched
    `,[role.owner,actor,status,(page-1)*size,filter,!!role.scoped,true,search,size+1,audience,problemThanks]);
    const rows=matched.rows[0].threads||[];
    const notices=await noticeTexts(c,rows.slice(0,size));
+   const ownReaction=teamId?'team:'+teamId:'staff:'+actor;
+   const reactors=[...new Set(rows.map(row=>row.reaction_actor).filter(key=>key&&key!==ownReaction&&!key.startsWith('customer:')))],reactorNames=new Map();
+   if(reactors.length){
+    const reactor=await reactorSql(c);
+    for(const row of (await c.query(`select r.actor_key,${reactor.name} name from unnest($1::text[]) r(actor_key) ${reactor.join}`,[reactors,(await ownerAuthor(c))?.name||null])).rows)reactorNames.set(row.actor_key,row.name);
+   }
    const threads=rows.map(({avatar_path,...thread})=>{
     if(!role.owner&&thread.assigned_to&&thread.assigned_to!==actor){
      return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
@@ -611,7 +628,13 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      thread.notice_body=event;thread.notice_kind=thread.event_kind;
      thread.notice_at=thread.event_at;thread.notice_read=thread.event_read;
     }
-    for(const key of ['customer_read_seq','event_kind','event_at','event_read','event_ref','event_card'])delete thread[key];
+    // A reaction is the last event only while nothing newer was written or announced.
+    const reactedAt=thread.reaction_at?+new Date(thread.reaction_at):0;
+    if(reactedAt&&[thread.last_message_at,thread.event_at,thread.notice_at].every(at=>!at||reactedAt>+new Date(at))){
+     const key=thread.reaction_actor,by=key===ownReaction?'me':key.startsWith('customer:')?'customer':'staff';
+     thread.last_reaction={emoji:thread.reaction_emoji,by,...(by==='staff'?{name:reactorNames.get(key)||null}:{}),kind:thread.reaction_kind,text:thread.reaction_kind?null:String(thread.reaction_text||'').replace(/\s+/g,' ').trim()};
+    }
+    for(const key of ['reaction_at','reaction_emoji','reaction_actor','reaction_message','reaction_text','reaction_kind','customer_read_seq','event_kind','event_at','event_read','event_ref','event_card'])delete thread[key];
     if(adminTimeline&&role.owner){
      const listAvatarUrl=thread.user_id&&/^[a-f0-9-]{36}\.webp$/.test(avatar_path||'')
       ? '/api/admin/community/support/avatar?id='+thread.id : null;
@@ -639,7 +662,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select id,user_id,guest_hash,status,mode,assigned_to,used_topics,customer_read_seq,created_at,updated_at,ai_handoff_at from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions prior where prior.id=$1 and prior.thread_id=$2 and prior.actor_id=$3 and prior.kind='redirect-owner' and not exists(select 1 from ${S}support_actions done where done.thread_id=$2 and done.kind='resolve-redirect' and done.created_at>=prior.created_at)`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(action==='typing'){
-   if(!t.assigned_to||t.assigned_to===actor){result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));if(t.status!=='closed')supportViewers.typing(viewerKey,t.id,b.active===true);}
+   if(!t.assigned_to||t.assigned_to===actor){result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null),viewerKey);if(t.status!=='closed')supportViewers.typing(viewerKey,t.id,b.active===true);}
    else throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');
   }
   else if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}

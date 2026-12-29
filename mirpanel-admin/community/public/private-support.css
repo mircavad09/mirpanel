@@ -601,3 +601,9 @@ dialog.ps-customer-sheet[open] .ps-balance-entry:disabled{opacity:1}.ps-balance-
 .ps-assigned-targets{display:grid;gap:6px;max-height:300px;overflow:auto;margin-bottom:10px}
 .ps-assigned-target{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #282b32;border-radius:10px;cursor:pointer}.ps-assigned-target:has(:checked){border-color:#8a7a2c}
 .ps-assigned-body>input,.ps-assigned-body>label input[type=date]{box-sizing:border-box;width:100%;height:42px;margin:4px 0 10px;padding:0 12px;border:1px solid #282b32;border-radius:10px;background:#101115;color:#f4f5f7;font:14px system-ui,sans-serif}
+.ps-thread-line>.ps-thread-typing{display:flex;align-items:center;gap:6px;color:#38d27a!important}
+.ps-thread.is-typing .ps-thread-preview{display:none}
+.ps-thread-typing .support-typing-dots{gap:3px;height:1em}.ps-staff-chat .ps-thread-typing .support-typing-dots i{width:5px;height:5px;background:currentColor}
+.ps-staff-chat .ps-message.is-dots-only .sc-author,.ps-staff-chat .ps-message.is-dots-only .sc-avatar{display:none}
+@media(prefers-reduced-motion:reduce){.ps-staff-chat .support-typing-dots i{animation:none}}
+.ps-staff-chat .ps-queue,.ps-staff-chat .ps-log{scrollbar-width:thin;scrollbar-color:#2c3038 transparent}

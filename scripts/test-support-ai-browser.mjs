@@ -120,7 +120,7 @@ try{
   await page.locator('.ps-thread').first().click();
   await page.getByRole('status',{name:'Nümunə müştəri yazır'}).waitFor();
   const staffBubble=page.locator('.support-typing-bubble');
-  assert.equal((await staffBubble.locator('p').textContent()).trim(),'yazır');
+  assert.equal((await staffBubble.locator('p').textContent()).trim(),'','staff see only the moving dots');
   assert.equal(await staffBubble.locator('.support-typing-dots i').count(),3);
   assert((await staffBubble.locator('.sc-bubble').boundingBox()).height<=40);
   staffTypingUntil=null;

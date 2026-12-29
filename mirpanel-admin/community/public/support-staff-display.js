@@ -19,6 +19,13 @@ export function supportDate(value,language='az'){
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
  return label+' · '+time;
 }
+// The last event of a conversation in the list when it is a reaction.
+export function reactionPreview({emoji,by,name,kind,text},english=false){
+ const what=kind==='image'?(english?'Photo':'Şəkil'):kind==='file'?(english?'File':'Fayl'):'“'+(text||'')+'”';
+ if(by==='me')return english?'You reacted '+emoji+': '+what:'Siz '+emoji+' qoydunuz: '+what;
+ if(by==='staff')return (name||(english?'Agent':'Əməkdaş'))+(english?' reacted '+emoji+': ':' '+emoji+' qoydu: ')+what;
+ return emoji+(english?' reacted: ':' qoydu: ')+what;
+}
 export function staffSupportAfterHours(value=new Date()){return Number(bakuHour.format(new Date(value)))<10;}
 export const supportAwayTitle='Operatorlar 10:00-da qayıdır';
 export const supportAwayText='Mesajınız növbədə qalır, operator gələn kimi cavab verəcək.';

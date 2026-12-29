@@ -77,6 +77,12 @@ create table if not exists mirpanel_community.support_message_audit(
  actor_key text not null, action text not null check(action in ('react','edit','delete')),
  previous_body text, removed_file uuid, created_at timestamptz not null default clock_timestamp(),
  unique(thread_id,revision));
+-- When a reaction was set. Old rows take the exact time of their last recorded change; an unknown time stays empty.
+alter table mirpanel_community.support_message_reactions add column if not exists reacted_at timestamptz;
+alter table mirpanel_community.support_message_reactions alter column reacted_at set default clock_timestamp();
+update mirpanel_community.support_message_reactions r set reacted_at=a.at
+ from (select message_id,actor_key,max(created_at) at from mirpanel_community.support_message_audit where action='react' group by message_id,actor_key) a
+ where r.reacted_at is null and a.message_id=r.message_id and a.actor_key=r.actor_key;
 alter table mirpanel_community.support_threads add column if not exists ai_handoff_at timestamptz;
 create table if not exists mirpanel_community.support_ai_handoffs(
  thread_id uuid not null references mirpanel_community.support_threads(id),

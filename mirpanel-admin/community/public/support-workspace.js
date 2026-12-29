@@ -1,4 +1,4 @@
-import '/team-i18n.js?v=sx-1';
+import './team-i18n.js?v=ds-1';
 import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=sv-1';
 import {visiblePoll} from './visible-poll.js';
 
