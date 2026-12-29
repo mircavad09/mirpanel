@@ -21,12 +21,19 @@
  // A checkout return can open its verification sheet before the router loads.
  // Moving an open modal out of the body would remove it from the top layer.
  const persistent=n=>n.matches?.('.site-header,.browser-bottom-nav,#supportWidget,#accountDropdown,#accountNotifications,#accountGuest,#newSplashScreen,#splashLoadStatus,dialog.auth-code-sheet[open],dialog.mir-cart-drawer[open],[data-shell-persistent]');
- function rememberStyles(doc,base){const keys=[];for(const n of doc.head.querySelectorAll('link[rel=stylesheet],style')){const url=n.tagName==='LINK'?new URL(n.getAttribute('href'),base):null;if(n.hasAttribute('data-shell-persistent')||n.hasAttribute('data-cart-entry-css')||url&&shared.test(url.pathname))continue;const key=url?url.href:'inline:'+n.textContent;keys.push(key);if(!styles.has(key)){const copy=n.ownerDocument===document?n:n.cloneNode(true);if(url&&copy!==n)copy.href=url.href;if(copy.tagName==='LINK')copy.dataset.routeManaged='';if(!copy.isConnected)document.head.insertBefore(copy,document.head.querySelector('link[href*="site-header.css"]'));styles.set(key,copy);}}return keys;}
+ // Sheets of the first document stay with the shared recovery: its error can arrive after this file has run.
+ function rememberStyles(doc,base){const keys=[];for(const n of doc.head.querySelectorAll('link[rel=stylesheet],style')){const url=n.tagName==='LINK'?new URL(n.getAttribute('href'),base):null;if(n.hasAttribute('data-shell-persistent')||n.hasAttribute('data-cart-entry-css')||url&&shared.test(url.pathname))continue;const key=url?url.href:'inline:'+n.textContent;keys.push(key);if(!styles.has(key)){const copy=n.ownerDocument===document?n:n.cloneNode(true);if(url&&copy!==n)copy.href=url.href;if(copy!==n&&copy.tagName==='LINK')copy.dataset.routeManaged='';if(!copy.isConnected)document.head.insertBefore(copy,document.head.querySelector('link[href*="site-header.css"]'));styles.set(key,copy);}}return keys;}
  async function prepareStyles(keys,signal){return recovery.run(()=>prepareStylesOnce(keys,signal),{signal});}
  async function prepareStylesOnce(keys,signal){
   await Promise.all(keys.map(async key=>{
    let node=styles.get(key);
    if(!node||node.tagName!=='LINK')return;
+   // The recovery of a failed first load swaps the element; the one remembered here would then never load again.
+   if(!node.isConnected){
+    const live=[...document.querySelectorAll('link[rel=stylesheet]')].find(link=>recovery.address(link.href)===recovery.address(node.href));
+    if(live)node=live;else document.head.append(node=node.cloneNode(false));
+    node.dataset.routeManaged='';styles.set(key,node);
+   }
    if(node.dataset.routeFailed==='true'){
     const fresh=node.cloneNode(false),url=new URL(node.href);
     url.searchParams.set('routeRetry',String((Number(node.dataset.routeRetry)||0)+1));
@@ -40,7 +47,7 @@
    if(!response.ok)throw Object.assign(Error('Bölmənin üslubları yüklənmədi.'),{status:response.status});
    if(signal.aborted)throw new DOMException('Bölmə dəyişib.','AbortError');
    if(node.sheet)return;
-   const copy=node.cloneNode(false);copy.href=node.href;node.replaceWith(copy);styles.set(key,copy);node=copy;
+   const copy=node.cloneNode(false);copy.href=node.href;copy.dataset.routeManaged='';node.replaceWith(copy);styles.set(key,copy);node=copy;
    return new Promise((resolve,reject)=>{
     let timer;const cleanup=()=>{clearTimeout(timer);node.removeEventListener('load',ready);node.removeEventListener('error',failed);signal.removeEventListener('abort',failed);};
     const ready=()=>{delete node.dataset.routeFailed;cleanup();resolve();};
@@ -219,6 +226,8 @@
   }
  }
  async function go(href,{pop=false,retry=false}={}){const u=profileAddress(new URL(href,location.href));if(u.origin!==location.origin||!canRoute(u.pathname)){if(pop&&u.href===location.href)location.reload();else location.assign(u.href);return false;}const key=u.pathname+u.search+u.hash;if(!retry&&key===current&&!loading)return true;if(!retry&&!guard()){if(pop)history.pushState({mirpanel:true},'',current);return false;}
+ // After a deploy an open page still runs the old chat; the move to another page is the moment to take the new one.
+ if(!pop&&!retry&&u.pathname!==new URL(current,location.origin).pathname&&window.MirpanelChatStale?.()){location.assign(u.href);return false;}
  if(u.pathname==='/sebet'||new URL(current,location.origin).pathname==='/sebet'){
   if(pop)location.reload();else location.assign(u.href);
   return true;

@@ -63,6 +63,7 @@ export function mountPrivateSupport(host){
   saveView();
   try{sessionStorage.setItem('mp-support-reopen','update');}catch{}
  }});
+ window.MirpanelChatStale=()=>{if(stopped||!updated.stale()||!viewKey()&&text.value.trim())return false;saveView();if(toggle.getAttribute('aria-expanded')==='true')try{sessionStorage.setItem('mp-support-reopen','update');}catch{}return true;};
  // Customer-only controls; the shared staff composer retains its existing icons.
  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
  // File on the left, text, emoji on its own on the right, then the paper plane.

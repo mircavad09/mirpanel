@@ -472,5 +472,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;};
+ return Object.assign(version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;},{stale:()=>!button.hidden&&!hasPending()});
 }

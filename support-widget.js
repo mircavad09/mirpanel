@@ -64,9 +64,12 @@
  // Cart and checkout: the button stands clear of the pay button, every price and the bottom menu.
  const checkout=()=>[cartLayer()].filter(Boolean).concat(cartLayer()?[]:[...document.querySelectorAll('#shopApp,#modal.paymentFlowOpen')]);
  let clearFrame=0;
+ // A late line in the footer or the end of the window's slide moves the pay button without touching the page tree.
+ const sized=new WeakSet(),sizes=window.ResizeObserver&&new ResizeObserver(()=>scheduleClear());
  function scheduleClear(){if(!clearFrame)clearFrame=requestAnimationFrame(()=>{clearFrame=0;keepClear();});}
  function keepClear(){
   const roots=opened?[]:checkout();
+  for(const n of roots.flatMap(root=>[root,...root.querySelectorAll('footer')]))if(!sized.has(n)){sized.add(n);sizes?.observe(n);}
   if(!roots.length){if(host.dataset.supportClear!==undefined){delete host.dataset.supportClear;host.style.removeProperty('--support-base');}return;}
   const size=56,gap=8,height=window.visualViewport?.height||innerHeight,right=innerWidth-toggle.getBoundingClientRect().right,left=innerWidth-(right>=0&&right<60?right:16)-size;
   const nav=document.querySelector('.browser-bottom-nav'),navBox=cartLayer()?null:nav?.getBoundingClientRect(),hard=[],soft=[];
@@ -83,7 +86,7 @@
   host.dataset.supportClear='';host.style.setProperty('--support-base',Math.round(best+innerHeight-height)+'px','important');
  }
  window.addEventListener('mirpanel:modal-layer',()=>dockProfile());
- for(const name of ['scroll','resize'])window.addEventListener(name,()=>{if(checkout().length||host.dataset.supportClear!==undefined)scheduleClear();},{passive:true,capture:true});
+ for(const name of ['scroll','resize','transitionend','animationend'])window.addEventListener(name,()=>{if(checkout().length||host.dataset.supportClear!==undefined)scheduleClear();},{passive:true,capture:true});
  for(const name of ['mirpanel:route-ready','mirpanel:navigated'])window.addEventListener(name,scheduleClear);
  new MutationObserver(records=>{if((checkout().length||host.dataset.supportClear!==undefined)&&records.some(r=>!host.contains(r.target)))scheduleClear();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
  dockProfile();
