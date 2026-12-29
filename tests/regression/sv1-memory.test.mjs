@@ -55,6 +55,9 @@ test('repeated panel, support, shop and stream load leaves no growing heap, stre
   await new Promise(r=>setTimeout(r,2500));
   assert.ok(sizes.at(-1)-start<5,'heap after collection, MB: '+sizes.map(x=>x.toFixed(1)).join(' → '));
   assert.ok(await timers()<=timersBefore,'a closed stream left a timer');
+  // A line names only the busiest addresses and equal counts are decided by who finished first: ask for this one alone in a quiet window.
+  for(let i=0;i<3;i++)await get(panel.at(-1));
+  await new Promise(r=>setTimeout(r,2500));
   for(const p of ['/api/payments/storefront','/api/admin/community/support/list','/api/admin/payment-costs'])assert.deepEqual([...status[p]],[200],p);
   const out=h.logs.join('').split('\n'),memory=out.filter(x=>x.startsWith('SERVER_MEMORY ')).map(x=>JSON.parse(x.slice(14))),routes=out.filter(x=>x.startsWith('DATABASE_ROUTES '));
   assert.ok(memory.length>0&&routes.length>0,'minute lines are written');
