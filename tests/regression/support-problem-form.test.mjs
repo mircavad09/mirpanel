@@ -185,7 +185,10 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
  const browser=await engine.launch(engine===chromium&&process.platform==='win32'?{channel:'chrome'}:{});
  try{
   for(const width of [390,1280]){
+   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=','base64');
    const page=await browser.newPage({viewport:{width,height:850}});
+   // Product pictures always come from the shop's own address (MS-1), here a synthetic one.
+   await page.route('https://mirpanel.com/**',route=>route.fulfill({contentType:'image/png',body:bytes}));
    await page.goto('http://127.0.0.1:'+server.address().port+'/');
    await page.getByRole('button',{name:'Problem formu',exact:true}).click();
    await page.locator('.mp-problem-dialog[open]').waitFor();
@@ -200,7 +203,6 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
    await page.getByRole('button',{name:'Göndər',exact:true}).click();
    await page.getByText('Ən azı 1 ekran şəkli əlavə edin',{exact:true}).waitFor();
    await page.locator('.mp-problem-dialog textarea').fill('Şifrə yanlışdır');
-   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=','base64');
    await page.locator('.mp-problem-dialog input').setInputFiles([1,2,3].map(i=>({name:'test-'+i+'.png',mimeType:'image/png',buffer:bytes})));
    await page.waitForFunction(()=>document.querySelectorAll('.mp-problem-thumb').length===3);
    assert.equal(await page.locator('.mp-problem-thumb').count(),3);
