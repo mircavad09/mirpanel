@@ -569,10 +569,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const presenceTable=(await c.query("select to_regclass('mirpanel_community.support_customer_presence') is not null ok")).rows[0].ok;
    const latestNotice=await latestNoticeSql(c);
    const matched=await c.query(`
-    with buyers as materialized (select distinct user_id from (select l.user_id,o.checkout_snapshot from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id
-      where o.status not in ('rejected','expired','cancelled','canceled') and (o.status in ('approved','completed') or o.payment_confirmed=true) offset 0) bought
-      where coalesce(checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment'),
-    latest_reaction as materialized (select distinct on (m.thread_id) m.thread_id,r.message_id,r.emoji,r.actor_key,r.reacted_at at
+    with latest_reaction as materialized (select distinct on (m.thread_id) m.thread_id,r.message_id,r.emoji,r.actor_key,r.reacted_at at
       from ${S}support_message_reactions r join ${S}support_messages m on m.id=r.message_id where r.reacted_at is not null and m.deleted_at is null order by m.thread_id,r.reacted_at desc,r.actor_key),
     ${latestNotice}, matching as materialized (
      select t.id,t.status,t.mode,t.user_id,t.assigned_to,t.updated_at,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
@@ -584,7 +581,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       ($8='' or coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'') ilike $8 or u.email ilike $8
        or exists(select 1 from ${S}community_order_owners so join public.payment_orders sorder on sorder.id=so.order_id where so.user_id=t.user_id and sorder.order_code ilike $8)) searched,
-      t.user_id is not null and t.user_id in(select user_id from buyers) buyer
+      buying.yes is not null buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      left join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
@@ -595,6 +592,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      ${presenceTable?`left join ${S}support_customer_presence presence on presence.user_id=t.user_id`:''}
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true
      left join lateral(select jsonb_build_object('product',p.product,'orderCode',p.order_code,'description',left(p.description,160),'images',jsonb_array_length(p.files),'at',p.created_at) problem from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) problem on true
+     left join lateral(select true yes from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
+       and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment' limit 1) buying on true
      left join latest_notice event on event.user_id=t.user_id and ${role.owner||role.orders?visibility:'false'}
      left join latest_reaction reaction on reaction.thread_id=t.id and ${visibility}
      where (${visibility} or $6::boolean or ${redirected})

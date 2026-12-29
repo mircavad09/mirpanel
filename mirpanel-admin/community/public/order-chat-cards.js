@@ -1,6 +1,6 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=sb-1';
-import {supportDate} from './support-staff-display.js?v=support-q-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=ds-1';
+import {supportDate} from './support-staff-display.js?v=ds-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
 const money=c=>(Number(c)/100).toFixed(2).replace('.',',')+' ₼';

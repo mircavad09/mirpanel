@@ -1,4 +1,4 @@
-import {supportDate} from './support-staff-display.js?v=support-q-1';
+import {supportDate} from './support-staff-display.js?v=ds-1';
 export {supportDate};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const t=(key,values={})=>{

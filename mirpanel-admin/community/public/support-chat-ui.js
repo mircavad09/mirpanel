@@ -1,11 +1,11 @@
 import {mountSupportLinkPicker,appendSupportLinks} from './support-link-picker.js?v=support-y-3';
 import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
-import {problemMessage} from './support-problem-ui.js?v=ps-1';
-import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
+import {problemMessage} from './support-problem-ui.js?v=ds-1';
+import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=ds-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=sx-1';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=ds-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
 if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=hm-1';
 else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=hm-1';v3.dataset.supportChatV3='';document.head.append(v3);}
