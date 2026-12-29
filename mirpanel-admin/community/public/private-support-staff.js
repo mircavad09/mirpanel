@@ -55,7 +55,7 @@ function listAvatar(name,url,online){
  return icon;
 }
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'Gözləyir',closed:'Bağlanmış'};
-export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet,initialFilter='all',mediaBase=''}={}){
+export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet,startView,initialFilter='all',mediaBase=''}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
@@ -67,7 +67,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const empty=el('p','💬 Söhbət seçin','ps-empty-chat');detail.append(empty);
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+errorText(e);};status.setAttribute('role','status');detail.setAttribute('aria-label',tr('chat.conversation','Şəxsi yazışma'));
  root.dataset.teamNoTranslate='';
- const profile=window.MirpanelTeam?.role==='seller'?null:supportProfilePanel(api,{mutateWallet,showOrders});
+ const profile=window.MirpanelTeam?.role==='seller'?null:supportProfilePanel(api,{mutateWallet,showOrders,
+  startView:startView||(admin&&!window.MirpanelTeam?userId=>adminRequest('/api/admin/community/customer-view',{method:'POST',body:JSON.stringify({userId,surface:'storefront'})}):null)});
  const extraStates=new Map(),chatPositions=new Map();let composer;
  let noticeMotion=createNoticeMotion(),noticeWave=createNoticeWave();const previousBalanceEvents=new Map();
  if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=sx-1';css.dataset.orderChatStyle='';document.head.append(css);}
@@ -396,7 +397,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function open(id,reset=true){
   if(reset){
    if(selected===id&&(opening||!thread?.provisional))return;
-   saveThread();historyRead?.abort();historyRead=new AbortController();
+   saveThread();profile?.switchTo(id);historyRead?.abort();historyRead=new AbortController();
    if(admin&&!selected)queuePosition=queue.scrollTop;
    lastThread=id;selected=id;noticeMotion=createNoticeMotion();noticeWave=createNoticeWave();previousBalanceEvents.clear();
    if(!mobile.matches)rememberThread(id);

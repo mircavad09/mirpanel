@@ -58,7 +58,7 @@ function walletCard(entry,memberNumber){
   time.dateTime=new Date(when).toISOString();time.title='Bakı vaxtı';value.append(time);
  }
  const symbol=el('span',null,'wu-history-icon');symbol.append(icon(entry.kind==='purchase_refund'?'refund':entry.kind==='purchase_debit'?'orders':'balance'));top.append(symbol,body,value);card.append(top);
- if(entry.reason&&['admin_credit','admin_debit'].includes(entry.kind))card.append(el('p',entry.reason,'wu-ledger-note'));
+ if(entry.reason&&!/^Admin tərəfindən balans(?:dan çıxıldı| əlavə edildi)$/.test(entry.reason)&&['admin_credit','admin_debit'].includes(entry.kind))card.append(el('p',entry.reason,'wu-ledger-note'));
  if(entry.before_cents!=null&&entry.after_cents!=null&&Number(entry.before_cents)!==Number(entry.after_cents)){
   const change=el('div',null,'wu-ledger-change');
   const balance=(label,cents)=>{const n=el('span');n.append(el('span',label),el('strong',ledgerMoney(cents)));return n;};

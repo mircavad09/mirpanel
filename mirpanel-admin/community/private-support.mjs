@@ -1,5 +1,5 @@
 import {supportLinkDirectory,normalizeSupportLinkRefs,validateSupportLinks} from './support-links.mjs';
-import {supportCustomerBalance,supportCustomerProfile} from './support-customer-profile.mjs';
+import {supportCustomerBalance,supportCustomerPayments,supportCustomerProfile} from './support-customer-profile.mjs';
 import {supportViewers} from './support-viewers.mjs';
 import {recordAdminSupportPush} from '../admin-support-push.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
@@ -8,11 +8,12 @@ import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemRe
 import {adminOrderChatTimeline,resolveOrderChatReply,noticeTexts,orderReceiptChanges} from './order-chat.mjs';
 import {ensureChatNotices,latestNoticeSql} from './chat-notices.mjs';
 import {customerOrderBook} from './support-customer-orders.mjs';
+import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
 import {adminCustomerOrder,adminOrderSummary,supportOrderSummary} from './admin-customer-order.mjs';
 import {deliveryRecords,deliveryLines,paid} from './order-delivery.mjs';
-import {supportCompletionNames} from './support-order-facts.mjs';
+import {supportCompletionNames,supportOrderExpiries} from './support-order-facts.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {supportFile} from './support-media.mjs';
 import {readFile} from 'node:fs/promises';
@@ -447,7 +448,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
  if(aiJob)void completeCustomerAI(pool,aiJob).catch(()=>console.warn('SUPPORT_AI_FINALIZE_FAILED'));
  return ['thread','send'].includes(action)&&result.thread?{...result,config:cfg}:result;
 }
-async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials,to_jsonb(s)->'workspace' workspace from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support||r.workspace&&!user?.emailVerified)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,scoped:!!r.workspace,orders:!r.workspace||r.workspace.orders===true,credentials:!r.workspace&&!!r.credentials};}
+async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials,to_jsonb(s)->'workspace' workspace from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support||r.workspace&&!user?.emailVerified)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,scoped:!!r.workspace,orders:!r.workspace||r.workspace.orders===true,credentials:!r.workspace&&!!r.credentials,preview:r.workspace?.preview===true};}
 
 export async function supportListAvatar(pool,id){
  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||''))return null;
@@ -507,12 +508,12 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   await c.query('release savepoint admin_push_state');
  };
  if(action==='linkcatalog'){await c.query('commit');return supportLinkDirectory(await loadCatalog());}
- if(action==='profile'||action==='balance'){
+ if(['profile','balance','payments'].includes(action)){
   if(!uuid(q.id))throw fail(400,'Yazışma seçin.');
   if(!role.owner&&!role.orders)throw fail(403,'Bu müştərinin məlumatına baxmaq icazəniz yoxdur.');
   const target=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[q.id])).rows[0];
   if(!target?.user_id||!role.owner&&target.assigned_to&&target.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
-  const profile=action==='profile'?await supportCustomerProfile(c,q.id):await supportCustomerBalance(c,q.id,q.page);
+  const profile=action==='profile'?{...await supportCustomerProfile(c,q.id),canPreview:role.owner?!teamId:!!role.preview}:action==='payments'?await supportCustomerPayments(c,q.id,q):await supportCustomerBalance(c,q.id,q.page);
   await c.query('commit');
   return profile;
  }
@@ -655,7 +656,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    else if(!adminTimeline&&canViewOrders)result.readOrderEvents=await orderReceiptChanges(c,t.user_id);
   }
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
-   const {entries,counts}=await customerOrderBook(c,t.user_id);
+   const {entries,counts,terms}=await customerOrderBook(c,t.user_id),buckets=new Map(entries.map(x=>[x.id,x.bucket]));
+   const daysLeft=date=>date?Math.round((Date.parse(date)-Date.parse(bakuDate()))/86400000):null;
    const filter=['all','active','ended','cancelled'].includes(q.filter)?q.filter:'all';
    const shown=entries.filter(x=>filter==='all'||x.bucket===filter);
    if(q.focus)shown.sort((a,b)=>(b.id===q.focus)-(a.id===q.focus));
@@ -679,10 +681,11 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      const items=summary.items.map((item,i)=>({...item,product:item.product||deliveryLines(o)[i]?.title||o.product_title,
       image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
      const completedBy=summary.presentation.state==='completed'?[...completers.get(o.id)||[]].join(', '):null;
-     if(account)return {...summary,items,order_code:account.code,expiresOn:account.until,adminAssigned:true,bucket:account.bucket,completedBy:null,
+     if(account)return {...summary,items,order_code:account.code,expiresOn:account.until,days:daysLeft(account.until),adminAssigned:true,bucket:account.bucket,completedBy:null,
       presentation:{state:account.bucket==='active'?'completed':account.bucket==='cancelled'?'cancelled':'subscription_ended',label:account.bucket==='active'?'Aktiv':account.bucket==='cancelled'?'Ləğv edildi':account.released?'Geri alınıb':'Bitib'},
       hasReplacement:false,canViewDetails:role.owner,paymentConfirmed:false};
-     return {...summary,items,completedBy,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
+     const expiresOn=supportOrderExpiries(o.id,terms).filter(Boolean).sort().at(-1)||summary.expiresOn||null;
+     return {...summary,items,bucket:buckets.get(o.id),expiresOn,days:daysLeft(expiresOn),completedBy,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
     })};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}

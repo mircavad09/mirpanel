@@ -14,21 +14,6 @@ export function epointFailureText(e={}){
  if(!['failed','error','returned','canceled','cancelled'].includes(e.status))return '';
  return ['Ödəniş alınmadı',e.code?'Kod '+e.code:null,e.message,e.rrn?'RRN '+e.rrn:null].filter(Boolean).join(' · ');
 }
-export function copyEpointRrn(rrn){
- const copyButton=button('Kopyala',async()=>{
-  try{await navigator.clipboard.writeText(rrn);copyButton.textContent='Kopyalandı';}
-  catch{copyButton.textContent='Kopyalama alınmadı';}
- });
- copyButton.className='btn compact';copyButton.setAttribute('aria-label','RRN kopyala');return copyButton;
-}
-function evidenceDetails(e){
- const entry=el('div',null,'support-epoint-evidence');
- entry.append(el('small',epointEvidenceText(e)));
- if(e.rrn)entry.append(copyEpointRrn(e.rrn));
- const failed=epointFailureText(e);
- if(failed)entry.append(el('p',failed,'support-epoint-failed'));
- return entry;
-}
 const wallet=method=>/^(?:wallet|balance|balans|mirpanel balansı)$/i.test(method);
 const methodName=method=>wallet(method)?t('wallet'):/^(?:card|kart|bank kartı)$/i.test(method)?t('card'):method;
 export function supportPaymentText(payment={}){

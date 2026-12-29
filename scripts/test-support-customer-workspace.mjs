@@ -38,8 +38,8 @@ try{
  }else{
   const {supportCustomerProfile}=await import('../mirpanel-admin/community/support-customer-profile.mjs');
   const stats=await supportCustomerProfile(pool,ids.a);
-  assert.equal(stats.orderCount,2);assert.equal(stats.spentCents,'948');
-  assert.equal(directory.user.orderCount,stats.orderCount);assert.equal(directory.totalCents,Number(stats.spentCents));
+  assert.equal(stats.orderCount,orders.length,'the profile and the orders window count the same rows');assert.equal(stats.spentCents,'948');
+  assert.equal(directory.user.orderCount,2);assert.equal(directory.totalCents,Number(stats.spentCents));
   assert.deepEqual(detail.replacements.map(r=>r.reason),['Sınaq səbəbi 2','Sınaq səbəbi 1']);
   assert(!JSON.stringify(detail.replacements).includes('Test-Pass-123'));
   assert.equal(orders.find(o=>o.id===waiting).presentation.label,'Hazırlanır');

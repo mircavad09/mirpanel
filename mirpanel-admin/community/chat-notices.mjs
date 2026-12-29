@@ -130,7 +130,7 @@ export async function latestNoticeSql(db){
     and coalesce(o.checkout_snapshot#>>'{epointPayment,excessPayment}','false')<>'true') p`,
   ...(t.events?[`select e.user_id,e.kind,e.event_at,${t.event_reads?'e.read_at is not null':'false'},e.order_id,null::jsonb from ${S}order_chat_events e where ${owned}`]:[]),
   ...(t.items?[`select e.user_id,'completed',e.event_at,e.card?'readAt',e.order_id,null::jsonb from ${S}order_chat_item_events e where ${owned}`]:[]),
-  ...(t.replacements?[`select b.user_id,'replacement',min(b.created_at),null::boolean,(array_agg(b.id order by b.created_at,b.id))[1],null::jsonb from ${S}problem_stock_deliveries b group by b.user_id,b.order_id,b.request_id`]:[]),
+  ...(t.replacements?[`select b.user_id,'replacement',min(b.created_at),null::boolean,(array_agg(b.id order by b.created_at,b.id))[1],null::jsonb from ${S}problem_stock_deliveries b group by b.user_id,b.order_id,coalesce(to_jsonb(b)->>'request_id',b.id::text)`]:[]),
   ...(t.notices?[`select n.user_id,n.kind,n.event_at,n.read_at is not null,n.id,n.card from ${S}support_chat_notices n`,
    `select f.user_id,'refund',f.at,null::boolean,f.id,jsonb_build_object('cents',f.cents) from (${refundSql()}) f`]:[])
  ];

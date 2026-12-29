@@ -1,5 +1,8 @@
 // DS-1 fixtures: synthetic customers, orders and admin-bound accounts. Never a real person or account.
 import {randomUUID,randomBytes} from 'node:crypto';
+import {ensureEpointCheckout} from '../../mirpanel-admin/epoint-checkout.mjs';
+import {ensureEpointResults} from '../../mirpanel-admin/epoint-result.mjs';
+import {ensureEpointIdentifiers} from '../../mirpanel-admin/epoint-identifiers.mjs';
 import {ensureReadyStockManagement} from '../../mirpanel-admin/community/ready-stock-management.mjs';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
@@ -88,5 +91,18 @@ export function data(pool,security){
   await pool.query(`update ${S}netflix_room_units set legacy_assignment_id=$2 where id=$1`,[unit,id]);
   return {unit,id,code,email,name};
  }
- return {person,say,age,order,cancel,ledger,account,room};
+ // One card attempt of a balance top-up: paid, refused by the bank, left by the customer or still being checked.
+ async function attempt(user,{cents=2000,method='card',ago=100,paid=false,result='new',code=null,message=null,left=false,transaction=null}={}){
+  await ensureEpointCheckout(pool);await ensureEpointResults(pool);await ensureEpointIdentifiers(pool);
+  const id=randomUUID();
+  await seed(`insert into ${S}epoint_checkout_requests(id,user_id,cents,state,redirect_url,created_at,method,result_status,result_code,candidate_transaction,abandoned_at,abandon_reason)
+   values($1,$2,$3,'ready','https://example.com/pay',now()-make_interval(mins=>$4),$5,$6,$7,$8,case when $9 then now() end,case when $9 then 'customer_returned' end)`,[id,user,cents,ago,method,paid?'success':result,code,transaction,left]);
+  if(paid){
+   await seed(`insert into ${S}epoint_wallet_intents(id,user_id,cents,provider_transaction,status,credited_at) values($1::uuid,$2,$3,($1::uuid)::text,'success',now()-make_interval(mins=>$4))`,[id,user,cents,ago]);
+   await ledger(user,cents,'topup_credit','Balans artırma',{requestId:id,actor:user,ago});
+  }
+  if(message||paid)await seed(`insert into ${S}epoint_identifiers(id,evidence) values($1,$2)`,[id,paid?{rrn:'123456789012',transaction:'te-sinaq-1',status:'success'}:{message,code,status:'failed'}]);
+  return id;
+ }
+ return {attempt,person,say,age,order,cancel,ledger,account,room};
 }
