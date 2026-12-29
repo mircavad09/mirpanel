@@ -1,6 +1,6 @@
 import {openProblemForm} from './support-problem-ui.js?v=ms-1';
 import {supportLiveFeed} from './support-live-client.js?v=ds-1';
-import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-1';
+import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-2';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=ms-1';

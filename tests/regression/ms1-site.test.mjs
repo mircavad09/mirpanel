@@ -41,6 +41,9 @@ test('MS-1 site: one header, the support button everywhere, a steady page, the s
     }finally{await page.close();}};
    const jobs=[];for(const [c,w] of [[wide,1280],[small,390]])for(const [path,open] of [['/',false],['/profil',false],['/mehsul/hbo-max',true],['/sebet',false],['/odenis',false],['/balans',false]])jobs.push([c,w,path,open]);
    for(let i=0;i<jobs.length;i+=4)await Promise.all(jobs.slice(i,i+4).map(async([c,w,path,open])=>assert.deepEqual(await check(c,path,open),{on:true,over:[]},w+' '+path+(open?' cart window':''))));
+   // The sign-in page has it too, clear of the form's own button.
+   for(const c of [wide,small]){const p=await c.browser().newContext({viewport:c===wide?{width:1280,height:800}:{width:390,height:844}}),page=await p.newPage();await page.goto(O+'/hesab');await page.locator('.auth-submit').first().waitFor();await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(()=>{const f=document.querySelector('#aiSupportToggle'),r=f.getBoundingClientRect();return [!!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('#aiSupportToggle'),[...document.querySelectorAll('.auth-form-panel :is(button,input,a)')].some(n=>{const q=n.getBoundingClientRect();return q.width&&q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top;})];}),[true,false],'/hesab');await p.close();}
    const page=await small.newPage();await page.goto(O+'/mehsul/hbo-max');await page.waitForFunction(()=>window.MirpanelCart&&document.querySelector('#aiSupportToggle'));
    await page.evaluate(()=>document.querySelector('.browser-bottom-nav [data-browser-nav=cart]').click());await page.locator('.mir-cart-sum strong').waitFor();
    await page.locator('#aiSupportToggle').click();await page.locator('#aiSupportPanel.is-open').waitFor();await page.evaluate(()=>document.querySelector('#aiSupportClose').click());await page.locator('#aiSupportPanel').waitFor({state:'hidden'});

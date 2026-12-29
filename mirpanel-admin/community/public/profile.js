@@ -80,7 +80,7 @@ export async function renderProfile({app,state,api,readOnly=false,overview,logou
   about.value=p.about||'';error.textContent='';say.textContent='';paintPrefix();countAbout();saved=values();dirty=false;guard();
  }
  const verify=pill('Təsdiqlə',async()=>{verify.disabled=true;error.textContent='';try{await confirmEmail();}catch(e){error.textContent=e.message;}finally{verify.disabled=false;}},'mpa-link');
- async function confirmEmail(){const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=ms-1');if(!signal.aborted)await requestEmailConfirmation();}
+ async function confirmEmail(){const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=ms-2');if(!signal.aborted)await requestEmailConfirmation();}
  if(p.emailVerified===false){verify.setAttribute('aria-label','E-poçtu təsdiqlə');verify.textContent='E-poçtu təsdiqlə';verified.append(readOnly?node('em',{class:'mpa-yellow'},'Təsdiqlənməyib'):verify);}
  else verified.append(node('em',{class:'mpa-green'},glyph('ok',15),'Təsdiqlənib'));
  const save=node('button',{type:'submit',class:'mpa-b y'},'Yadda saxla'),cancel=pill('Ləğv et',()=>{if(!busy){reset();editor.hidden=true;}});

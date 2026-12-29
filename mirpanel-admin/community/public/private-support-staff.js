@@ -3,7 +3,7 @@ import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-ca
 import {openSupportOrders,supportDate} from './support-orders.js?v=ms-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=ms-1';
 import {supportLiveFeed,threadMark} from './support-live-client.js?v=ds-1';
-import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-1';
+import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-2';
 import {staffSupportDay,reactionPreview} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=pl-1';
