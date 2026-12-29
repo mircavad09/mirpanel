@@ -43,6 +43,15 @@ export function deliveryLines(o){
  return lines.length?lines.map((line,i)=>({...line,image:o.checkout_snapshot.items[i].image||''})):
   [{title:o.product_title,planName:o.plan_name,productId:o.product_id,image:o.checkout_snapshot?.image||'',quantity:Number(o.quantity||o.checkout_snapshot?.quantity||1),unitCents:Math.round(Number(o.amount)*100)/Number(o.quantity||o.checkout_snapshot?.quantity||1)}];
 }
+// One rule for a payment that never arrived: abandoned, refused by the bank or still unpaid at Epoint.
+// The order card, the support window's counts and the customer's profile all read it.
+export function unpaidOutcome(o){
+ if(o.payment_confirmed)return null;
+ const payment=o.checkout_snapshot?.epointPayment;
+ if(payment?.attemptAbandoned)return 'rejected';
+ if(['failed','error','returned'].includes(payment?.providerStatus))return payment.cancelled?'cancelled':'rejected';
+ return payment?.state==='awaiting_payment'?'unpaid':null;
+}
 export function customerStatus(o,records){
  if(['rejected','cancelled','expired'].includes(o.status))return o.status;
  if(o.fulfillment_cancellation){
@@ -53,8 +62,7 @@ export function customerStatus(o,records){
     line.quantity-cancellation.units.filter(unit=>unit.index===i).length)?'completed':'preparing';
   return 'completed';
  }
- if(!o.payment_confirmed&&o.checkout_snapshot?.epointPayment?.attemptAbandoned)return 'rejected';
- if(!o.payment_confirmed&&['failed','error','returned'].includes(o.checkout_snapshot?.epointPayment?.providerStatus))return o.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected';
+ const unpaid=unpaidOutcome(o);if(unpaid&&unpaid!=='unpaid')return unpaid;
  if(!paid(o))return o.status;
  if(o.checkout_snapshot?.tokenPurchaseCount)return 'completed';
  const renewals=renewalPresentations(o.checkout_snapshot);if(renewals.length===deliveryLines(o).length&&renewals.length&&renewals.every(r=>!r.due)&&!records.length)return 'renewal_waiting';

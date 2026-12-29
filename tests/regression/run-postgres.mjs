@@ -150,6 +150,7 @@ const checks=[
  ['--test','tests/regression/ms1-renewals.test.mjs'],
  ['--test','tests/regression/ms1-site.test.mjs'],
  ['--test','tests/regression/ms1-chat.test.mjs'],
+ ['--test','tests/regression/ms1-support.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],
  ['--test','tests/regression/payment-return-ui.test.mjs'],
  ['--test','tests/regression/apple-pay-dead-button.test.mjs'],

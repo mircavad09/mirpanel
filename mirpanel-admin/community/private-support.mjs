@@ -558,7 +558,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,(m.sender='customer' and m.problem_payload->>'kind'='report') problem_report,left(m.body,160) body,left(m.body,480) notice_body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer,
     coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq') notice_name,
     m.problem_payload->>'orderCode' notice_order_code,case when m.problem_payload->>'kind'='report' then left(m.problem_payload->>'description',160) end report_text,
-    (select p.order_code from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) open_problem,m.attachment_id is not null notice_attachment,f.mime notice_mime
+    (select p.order_code from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) open_problem,
+    coalesce(case when m.problem_payload->>'kind'='report' then m.problem_payload->>'title' end,(select p.product from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1)) notice_product,m.attachment_id is not null notice_attachment,f.mime notice_mime
     from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id
     left join ${S}community_profiles p on p.user_id=u.id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=t.id
     where ${notifySender} and m.deleted_at is null and m.seq>$4::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,ownerRedirectNotice,seq(q.after)])).rows;
@@ -701,7 +702,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      const account=bound.get(o.id);
      const summary=supportOrderSummary(o,account?[{order_id:o.id,line_index:0,quantity:1}]:records.filter(r=>r.order_id===o.id));
      const items=summary.items.map((item,i)=>({...item,product:item.product||deliveryLines(o)[i]?.title||o.product_title,
-      image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
+      image:artwork.get(deliveryLines(o)[i]?.productId)||item.image||null}));
      const completedBy=summary.presentation.state==='completed'?[...completers.get(o.id)||[]].join(', '):null;
      if(account)return {...summary,items,order_code:account.code,expiresOn:account.until,days:daysLeft(account.until),adminAssigned:true,bucket:account.bucket,completedBy:null,
       presentation:{state:account.bucket==='active'?'completed':account.bucket==='cancelled'?'cancelled':'subscription_ended',label:account.bucket==='active'?'Aktiv':account.bucket==='cancelled'?'Ləğv edildi':account.released?'Geri alınıb':'Bitib'},

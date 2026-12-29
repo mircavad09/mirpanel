@@ -33,8 +33,9 @@ function statusChip(order){
 function artwork(line,title){
  const art=el('span',title.trim().charAt(0).toUpperCase(),'ps-sheet-art');
  if(line.image)try{
-  const u=new URL(line.image,location.origin);
-  if(['https:','http:'].includes(u.protocol)){const img=el('img');img.alt='';img.src=u.href;img.onerror=()=>img.remove();art.append(img);}
+  // The panel also runs on Render's own address, where the product pictures do not exist.
+  const u=new URL(line.image,'https://mirpanel.com/');
+  if(['https:','http:'].includes(u.protocol)){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.onload=()=>art.classList.add('has-image');img.onerror=()=>img.remove();img.src=u.href;art.append(img);}
  }catch{}
  return art;
 }
