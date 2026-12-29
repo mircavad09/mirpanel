@@ -92,6 +92,8 @@ test('gold cart, checkout and both success views preserve payment request and na
    await screenshot('cart',width,page.locator('.mir-cart-drawer'));
    await cart.click();await page.waitForURL(host+'/odenis');
    const submit=page.locator('.checkout-final-submit'),terms=page.locator('.checkout-consent input');
+   // The page is drawn from the cart first and again, with a new button, when the quote is confirmed. Measure that last one.
+   await page.getByText('Davam etmək üçün şərtləri qəbul edin.',{exact:true}).waitFor();
    await terms.waitFor();await page.waitForFunction(()=>document.querySelector('.checkout-final-submit .mbtn-lock'));await gold(submit);
    assert(await submit.isDisabled());
    assert.equal(await submit.evaluate(el=>getComputedStyle(el).opacity),'0.45');

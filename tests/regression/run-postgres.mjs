@@ -1,5 +1,9 @@
 import {spawnSync} from 'node:child_process';
-const checks=[
+import {appendFileSync,readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+// The only list of the guard tests. Without options every line runs, one after another.
+// --shard=2/5 runs one of five even parts, --only=ms1 the lines whose file name contains it (several: --only=ms1,cart).
+export const checks=[
  ['--test','tests/regression/epinby-lease.test.mjs'],
  ['--test','tests/regression/support-burst.test.mjs'],
  ['--test','tests/regression/sv1-stock-signin.test.mjs'],
@@ -96,6 +100,7 @@ const checks=[
  ['--test','tests/regression/seller-english.test.mjs'],
  ['--test','tests/regression/notification-sounds.test.mjs'],
  ['--test','tests/regression/guard-registry.test.mjs'],
+ ['--test','tests/regression/ci1-shards.test.mjs'],
  ['--test','tests/regression/stock-alert-digest.test.mjs'],
  ['--test','tests/regression/desktop-sales-header.test.mjs'],
  ['--test','tests/regression/storefront-v2.test.mjs'],
@@ -150,7 +155,10 @@ const checks=[
  ['--test','tests/regression/ms1-renewals.test.mjs'],
  ['--test','tests/regression/ms1-site.test.mjs'],
  ['--test','tests/regression/ms1-chat.test.mjs'],
- ['--test','tests/regression/ms1-support.test.mjs','tests/regression/ms1-orders.test.mjs','tests/regression/ms1-report.test.mjs','tests/regression/ms1-recovery.test.mjs'],
+ ['--test','tests/regression/ms1-support.test.mjs'],
+ ['--test','tests/regression/ms1-orders.test.mjs'],
+ ['--test','tests/regression/ms1-report.test.mjs'],
+ ['--test','tests/regression/ms1-recovery.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],
  ['--test','tests/regression/payment-return-ui.test.mjs'],
  ['--test','tests/regression/apple-pay-dead-button.test.mjs'],
@@ -173,11 +181,64 @@ const checks=[
  ['scripts/test-netflix-direct-ready-stock.mjs'],
  ['scripts/test-scheduled-renewal-transition-postgres.mjs']
 ];
-if(!process.env.MIRPANEL_SHOP_TEST_PORT)throw Error('Disposable loopback PostgreSQL port required (MIRPANEL_SHOP_TEST_PORT)');
-let failed=0;
-for(const args of checks){
- const test=spawnSync(process.execPath,args,{stdio:'inherit',timeout:110000,killSignal:'SIGKILL',
-  env:{...process.env,MIRPANEL_P9_FIXTURE_EMAIL:'numune@example.com',MIRPANEL_P9_FIXTURE_PASSWORD:'Test-Pass-123'}});
- if(test.error||test.status!==0){console.error('FAIL',...args,test.error?.code||test.status);failed++;}
+
+const label=args=>args.filter(arg=>arg.endsWith('.mjs')).join(' + ');
+// Seconds measured in CI. They only make the parts even: a file that is not here still gets a part.
+const measured=JSON.parse(readFileSync(new URL('./durations.json',import.meta.url),'utf8'));
+const seconds=(args,times)=>{const known=times[args.find(arg=>arg.endsWith('.mjs'))];return known>0?known:10;};
+
+export function shardOf(list,index,total,times=measured){
+ const parts=Array.from({length:total},()=>({sum:0,items:[]}));
+ // The longest first, each to the part with the least work so far.
+ const order=list.map((args,at)=>({args,at,cost:seconds(args,times)})).sort((a,b)=>b.cost-a.cost||a.at-b.at);
+ for(const item of order){const part=parts.reduce((least,next)=>next.sum<least.sum?next:least);part.sum+=item.cost;part.items.push(item);}
+ return parts[index-1].items.sort((a,b)=>a.at-b.at).map(item=>item.args);
 }
-process.exitCode=failed?1:0;
+
+export function selectChecks(options,list=checks,times=measured){
+ let selected=list,shard;
+ const seen=new Set();
+ for(const option of options){
+  const [,name,value]=/^--(shard|only)=(.*)$/.exec(option)||[];
+  if(!name||seen.has(name))throw Error('Unknown or repeated option: '+option);
+  seen.add(name);
+  if(name==='shard'){
+   const [,index,total]=(/^([1-9]\d?)\/([1-9]\d?)$/.exec(value)||[]).map(Number);
+   if(!index||index>total)throw Error('--shard must look like 1/5: '+value);
+   shard=[index,total];
+  }else{
+   const wanted=value.split(',').map(part=>part.trim());
+   for(const part of wanted)if(!part||!list.some(args=>label(args).includes(part)))throw Error('--only found no test: '+(part||'(empty)'));
+   selected=list.filter(args=>wanted.some(part=>label(args).includes(part)));
+  }
+ }
+ if(!shard)return selected;
+ const part=shardOf(selected,...shard,times);
+ if(!part.length)throw Error('--shard has no test to run');
+ return part;
+}
+
+export function runChecks(list,{env=process.env,write=text=>console.log(text),warn=text=>console.error(text),stdio='inherit'}={}){
+ const results=[],{REGRESSION_RESULTS:file,...rest}=env;
+ for(const args of list){
+  const started=Date.now();
+  const test=spawnSync(process.execPath,args,{stdio,timeout:110000,killSignal:'SIGKILL',
+   env:{...rest,MIRPANEL_P9_FIXTURE_EMAIL:'numune@example.com',MIRPANEL_P9_FIXTURE_PASSWORD:'Test-Pass-123'}});
+  const ok=!test.error&&test.status===0;
+  if(!ok)warn(['FAIL',...args,test.error?.code||test.status].join(' '));
+  const result={name:label(args),seconds:((Date.now()-started)/1000).toFixed(1),ok};
+  results.push(result);
+  // Written after every file, so a part that is stopped half-way still shows what it did.
+  if(file)appendFileSync(file,[ok?'ok':'FAIL',result.seconds,result.name].join('\t')+'\n');
+ }
+ const failed=results.filter(result=>!result.ok),total=results.reduce((sum,result)=>sum+Number(result.seconds),0);
+ write('\n'+[...results].sort((a,b)=>a.ok-b.ok||b.seconds-a.seconds).map(result=>`${result.ok?'ok  ':'FAIL'} ${result.seconds.padStart(6)} s  ${result.name}`).join('\n')
+  +`\n${results.length} files, ${failed.length} failed, ${total.toFixed(0)} s`);
+ return failed.length;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const selected=selectChecks(process.argv.slice(2));
+ if(!process.env.MIRPANEL_SHOP_TEST_PORT)throw Error('Disposable loopback PostgreSQL port required (MIRPANEL_SHOP_TEST_PORT)');
+ process.exitCode=runChecks(selected)?1:0;
+}
