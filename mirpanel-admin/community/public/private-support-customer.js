@@ -240,7 +240,7 @@ export function mountPrivateSupport(host){
    if(seq>BigInt(data.thread.customerReadSeq||0))data.thread.customerReadSeq=String(seq);
    for(const m of messages.values())if(m.sender!=='customer'&&BigInt(m.seq)<=seq)m.read=true;
    data.unread=d.unread??data.unread;render();
-  }).concat(cards.length?[Promise.all(Array.from({length:Math.ceil(cards.length/100)},(_,i)=>readChatBell(cards.slice(i*100,(i+1)*100)))).then(ok=>{
+  }).concat(cards.length?[Promise.all(Array.from({length:Math.ceil(cards.length/100)},(_,i)=>readChatBell(cards.slice(i*100,(i+1)*100).map(key=>key.split('|')[0])))).then(ok=>{
    if(ok.includes(false))throw Error('ORDER_RECEIPT');
    if(epoch===turn)for(const id of cards)readOrderCards.add(id);
   })]:[]));
@@ -254,11 +254,11 @@ export function mountPrivateSupport(host){
     bottom:Math.min(innerHeight,root.bottom),right:Math.min(innerWidth,root.right)};
    const thread=data.thread;
    let max=BigInt(thread?.customerReadSeq||0);
-   const cards=new Set(orderCards.filter(card=>['paid','completed'].includes(card.kind)&&!readOrderCards.has(card.id)).map(card=>card.id));
+   const cards=new Map(orderCards.filter(card=>card.customerRead!==true&&!readOrderCards.has(card.id+'|'+card.at)).map(card=>[card.id,card.id+'|'+card.at]));
    for(const node of list.querySelectorAll('[data-read-seq],[data-order-chat]')){
     if(!receiptVisible(node.getBoundingClientRect(),viewport))continue;
     if(node.dataset.readSeq&&BigInt(node.dataset.readSeq)>max)max=BigInt(node.dataset.readSeq);
-    const id=node.dataset.orderChat;if(cards.has(id))receipts.add('card:'+id,1);
+    const id=node.dataset.orderChat;if(cards.has(id))receipts.add('card:'+cards.get(id),1);
    }
    if(thread&&max>BigInt(thread.customerReadSeq||0)&&max>(queuedReadSeq.get(thread.id)||0n)){
     queuedReadSeq.set(thread.id,max);receipts.add('thread:'+thread.id,max);

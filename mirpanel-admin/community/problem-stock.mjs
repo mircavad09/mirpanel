@@ -1,3 +1,4 @@
+import {notifyOrderCustomers} from './chat-notices.mjs';
 import {randomUUID} from 'node:crypto';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {deliveryLines,paid} from './order-delivery.mjs';
@@ -520,6 +521,7 @@ export async function problemStock(pool,security,actor,input,catalog){
   await markProblemUnits(db,{units,active,isRoom,actorRef,completed:new Set(chosen.map(({source})=>source.order.delivery_id)),bulk:input.bulk===true});
   if(input.draftId)await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
   await db.query('commit');
+  await notifyOrderCustomers(db,[...new Set(chosen.map(({source})=>source.order.id))]);
   return {sent:chosen.length};
  }catch(error){await db.query('rollback');throw error;}finally{db.release();}
 }

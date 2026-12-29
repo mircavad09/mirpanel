@@ -1,3 +1,4 @@
+import {notifyOrderCustomers} from './chat-notices.mjs';
 import {createHash} from 'node:crypto';
 import {deliveryLines,deliveryRecords} from './order-delivery.mjs';
 import {moneyCents} from '../admin-order-presentation.mjs';
@@ -232,6 +233,6 @@ export async function refundCompletedOrder(pool,actor,id,input=null,{owner=false
   if(!full||old)await reverseSellerDebits(c,o,chosenUnits,bindings,key);
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.completed_refunded','order',$2,$3)",[actor,id,{...event,destination:'mirpanel_wallet',bankRefund:false}]);
   await c.query("insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing",['cancellation:'+id+':'+previewToken,id]);
-  await c.query('commit');return {ok:true,refundCents,ledgerId:ledger.id,full,stockReturn};
+  await c.query('commit');await notifyOrderCustomers(c,[id]);return {ok:true,refundCents,ledgerId:ledger.id,full,stockReturn};
  }catch(e){await c.query('rollback');if(e.code==='55P03')throw fail('Sifariş hazırda başqa əməliyyatda yoxlanılır. Yenidən cəhd edin.');throw e;}finally{c.release();}
 }

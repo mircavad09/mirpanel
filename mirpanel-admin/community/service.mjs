@@ -19,6 +19,7 @@ import {mailMonitor,retryMail} from './mail-monitor.mjs';
 import {supportFaq} from './support-faq.mjs';
 import {supportAISettings,supportAIStats} from './support-ai-reply.mjs';
 import {supportLinkDirectory,legacySupportTranscript,SUPPORT_CHAT_VERSION} from './support-links.mjs';
+import {ensureChatNotices} from './chat-notices.mjs';
 import {ensurePrivateSupport,supportCustomer as privateCustomer,supportStaff as privateStaff,supportAssist,supportIdentity,newSupportGuest,adoptSupportGuest,supportOrderDetail,supportListAvatar} from './private-support.mjs';
 import {backfillReviewingTopups} from './balance-chat.mjs';
 import {createSupportPush,ensureSupportPush} from './support-push.mjs';
@@ -124,7 +125,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
-  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);void backfillReviewingTopups(workerPool).catch(()=>console.warn('TOPUP_CHAT_BACKFILL_FAILED'));await ensureSupportPush(pool);await ensureOrderPush(pool);await ensureProfileSettings(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
+  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureChatNotices(pool);void backfillReviewingTopups(workerPool).catch(()=>console.warn('TOPUP_CHAT_BACKFILL_FAILED'));await ensureSupportPush(pool);await ensureOrderPush(pool);await ensureProfileSettings(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
    void scanUnreadableDeliveries(pool,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))
     .catch(()=>console.warn('DELIVERY_CREDENTIAL_SCAN_FAILED'));}
   const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});

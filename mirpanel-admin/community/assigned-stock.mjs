@@ -8,6 +8,7 @@ import {paid} from './order-delivery.mjs';
 import {readyAccountPackage,freeStockReviewClause} from './ready-stock-management.mjs';
 import {replacementHeld} from './replacement-stock-hold.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
+import {ensureChatNotices,publishSwapCard} from './chat-notices.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -49,6 +50,7 @@ export async function assignedStock(pool,security,catalog,actor,input){
  const reason=write?optionalReason(input.reason,500,'Səbəb ən çox 500 simvol olmalıdır. Məxfi məlumat daxil etməyin.'):'';
  // A missing, empty and blank reason are one and the same repeated request.
  if(write&&!reason){input={...input};delete input.reason;}
+ if(action==='swap')await ensureChatNotices(pool);
  const fingerprint=hash(input),c=await pool.connect();
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
@@ -128,6 +130,9 @@ export async function assignedStock(pool,security,catalog,actor,input){
     }
    }
    await record(c,security,actor,input,s,t,previous,fingerprint);
+   const bought=s.a.checkout_snapshot;
+   await publishSwapCard(c,{id:input.requestId,user:s.a.user_id,orderCode:/^(?:LEG|RGA)/.test(s.a.order_code)?null:s.a.order_code,
+    product:kind==='room'?bought?.items?.[s.a.line_index]?.title||'Netflix Şəxsi':bought?.items?.[s.a.line_index]?.title||s.r.plan_snapshot?.title||s.productName||'Hesab'});
   }
   await c.query('commit');return {saved:true};
  }catch(e){await c.query('rollback');if(e.code==='23505')throw fail(409,'Bu otaq adı və ya hesab artıq istifadə olunur.');throw e;}finally{c.release();}

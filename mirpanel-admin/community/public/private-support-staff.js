@@ -296,7 +296,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   hint.textContent=filter==='unread'?'Hələ oxunmamış mesajı olan söhbətlər.':filter==='problems'?'Problem bildirən və ya adminə yönləndirilən müştərilər. "✅ Həll olundu" basanda buradan çıxır.':'Bütün söhbətlər, ən yenisi üstdə.';
   let lastDay='';
   for(const t of data.threads||[]){
-   const stamp=t.last_message_at||t.updated_at,day=staffSupportDay(stamp);if(day&&lastDay!==day){nextRows.push(el('div',day,'ps-queue-day'));lastDay=day;}
+   const stamp=t.last_activity_at||t.last_message_at||t.updated_at,day=staffSupportDay(stamp);if(day&&lastDay!==day){nextRows.push(el('div',day,'ps-queue-day'));lastDay=day;}
    const version=JSON.stringify([t,selected===t.id,data.owner,data.actor]),old=oldRows.get(t.id);if(old?.mpVersion===version){nextRows.push(old);continue;}
    const b=el('button');b.type='button';b.onclick=()=>void open(t.id).catch(say);b.dataset.threadId=t.id;b.className='ps-thread'+(t.id===selected?' is-selected':'')+(t.problem||t.redirected?' is-problem':'')+(t.unread?' is-unread':'');
    const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;
@@ -305,7 +305,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const preview=el('span',t.last_message||'Yeni yazışma');
    // A report shows what the customer wrote; everything after it is an ordinary last message.
    if(!notice&&t.last_report)preview.textContent=(t.last_report.description||'Problem bildirişi')+(t.last_report.images?' · '+t.last_report.images+' şəkil':'');
-   else if(notice||['bot','system'].includes(t.last_sender)){preview.classList.add('ps-thread-auto');preview.textContent='🤖 Avtomatik: '+(notice?t.notice_body:t.last_message||'');const read=notice?t.notice_read:t.last_read;const tick=el('i','✓✓','ps-list-tick'+(read?' is-read':''));tick.setAttribute('aria-label',read?'Oxundu':'Çatdırıldı');preview.prepend(tick,' ');}
+   else if(notice||['bot','system'].includes(t.last_sender)){const plain=notice||/^Balans artırma · /.test(t.last_message||'');preview.classList.add(plain?'ps-thread-notice':'ps-thread-auto');preview.textContent=plain?(notice?t.notice_body:t.last_message).replace(/^🔔 */,''):'🤖 Avtomatik: '+(t.last_message||'');const read=notice?t.notice_read:t.last_read;const tick=el('i','✓✓','ps-list-tick'+(read?' is-read':''));tick.setAttribute('aria-label',read?'Oxundu':'Çatdırıldı');preview.prepend(tick,' ');}
    else if(t.last_sender==='staff'){const tick=el('i','✓✓','ps-list-tick'+(t.last_read?' is-read':''));tick.setAttribute('aria-label',t.last_read?'Oxundu':'Çatdırıldı');preview.prepend(tick,' ',el('span',(t.last_author_id===data.actor?'Siz':t.last_author_name||'Əməkdaş')+': ','ps-thread-who'));}
    const body=el('div',null,'ps-thread-body'),line=el('div',null,'ps-thread-line'),sub=el('div',null,'ps-thread-line');
    line.append(el('strong',name),viewerStack(t.id));sub.append(preview,time);
@@ -423,8 +423,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     for(const m of [...d.messages,...changes])if(m.seq&&(!changes.includes(m)||messages.has(m.id)))messages.set(m.id,m);
     d.more=historyMore;d.revision=nextRevision;d.overview??=thread?.overview;d.orderEvents??=thread?.orderEvents;
     if(d.readOrderEvents?.length&&d.orderEvents){
-     const read=new Set(d.readOrderEvents);
-     d.orderEvents=d.orderEvents.map(event=>read.has(event.id)?{...event,customerRead:true}:event);
+     // 'id|time' is a card without its own row: a later event under the same id stays unread.
+     const read=new Set(d.readOrderEvents),timed=new Map(d.readOrderEvents.filter(x=>x.includes('|')).map(x=>x.split('|')));
+     d.orderEvents=d.orderEvents.map(event=>read.has(event.id)||Date.parse(timed.get(event.id))>=Date.parse(event.at)?{...event,customerRead:true}:event);
     }
    }
    thread=d;

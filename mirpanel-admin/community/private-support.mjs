@@ -5,7 +5,8 @@ import {recordAdminSupportPush} from '../admin-support-push.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount,problemThanks} from "./support-problem-form.mjs";
-import {adminOrderChatTimeline,resolveOrderChatReply,latestOrderReceipts,orderReceiptChanges} from './order-chat.mjs';
+import {adminOrderChatTimeline,resolveOrderChatReply,noticeTexts,orderReceiptChanges} from './order-chat.mjs';
+import {ensureChatNotices,latestNoticeSql} from './chat-notices.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
 import {adminCustomerOrder,adminOrderSummary,supportOrderSummary} from './admin-customer-order.mjs';
@@ -559,19 +560,22 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(action==='list'){
    const audience=['newcustomers','ordered'].includes(q.audience)?q.audience:'all';
    const presenceTable=(await c.query("select to_regclass('mirpanel_community.support_customer_presence') is not null ok")).rows[0].ok;
+   const latestNotice=await latestNoticeSql(c);
    const matched=await c.query(`
-    with matching as materialized (
+    with buyers as materialized (select distinct user_id from (select l.user_id,o.checkout_snapshot from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id
+      where o.status not in ('rejected','expired','cancelled','canceled') and (o.status in ('approved','completed') or o.payment_confirmed=true) offset 0) bought
+      where coalesce(checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment'),
+    ${latestNotice}, matching as materialized (
      select t.id,t.status,t.mode,t.user_id,t.assigned_to,t.updated_at,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
-      last_customer.seq customer_seq,problem.problem,${redirected} redirected,notice.body notice_body,notice.created_at notice_at,(notice.seq<=t.customer_read_seq) notice_read,case when ${visibility} then case when $7 then newest.body else last_customer.body end end last_message,
-      newest.created_at last_message_at,case when $7 then newest.sender end last_sender,(newest.sender in ('staff','system','bot') and newest.seq<=t.customer_read_seq) last_read,
+      last_customer.seq customer_seq,problem.problem,${redirected} redirected,t.customer_read_seq,case when ${visibility} then case when $7 then newest.body else last_customer.body end end last_message,
+      newest.created_at last_message_at,event.kind event_kind,event.at event_at,event.read event_read,event.ref event_ref,event.card event_card,greatest(newest.created_at,event.at) last_activity_at,case when $7 then newest.sender end last_sender,(newest.sender in ('staff','system','bot') and newest.seq<=t.customer_read_seq) last_read,
       case when $7 then newest.actor_id end last_author_id,case when $7 then writer.name end last_author_name,case when ${visibility} and $7 then newest.report end last_report,
       ${presenceTable?"coalesce(presence.seen_at>=clock_timestamp()-interval '60 seconds',false)":'false'} online,
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       ($8='' or coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'') ilike $8 or u.email ilike $8
        or exists(select 1 from ${S}community_order_owners so join public.payment_orders sorder on sorder.id=so.order_id where so.user_id=t.user_id and sorder.order_code ilike $8)) searched,
-      exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
-       and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
+      t.user_id is not null and t.user_id in(select user_id from buyers) buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      left join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
@@ -581,30 +585,32 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      left join ${S}"user" writer on writer.id=newest.actor_id
      ${presenceTable?`left join ${S}support_customer_presence presence on presence.user_id=t.user_id`:''}
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true
-     left join lateral(select seq,left(split_part(body,E'\n',1),160) body,created_at from ${S}support_messages where thread_id=t.id and sender in('bot','system') and body ~ '^(🔔 *)?(Sifariş|Ödəniş|Sifarişiniz)' order by seq desc limit 1) notice on true
      left join lateral(select jsonb_build_object('product',p.product,'orderCode',p.order_code,'description',left(p.description,160),'images',jsonb_array_length(p.files),'at',p.created_at) problem from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) problem on true
+     left join latest_notice event on event.user_id=t.user_id and ${role.owner||role.orders?visibility:'false'}
      where (${visibility} or $6::boolean or ${redirected})
       and (last_customer.seq is not null or exists(select 1 from ${S}support_messages m where m.thread_id=t.id and m.request_hash='${TOPUP_CHAT}'))
       and (${redirected} or problem.problem is not null or t.user_id is null or not exists(select 1 from ${S}support_threads newer where newer.user_id=t.user_id and (newer.updated_at,newer.id)>(t.updated_at,t.id)))
-    ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,last_sender,last_read,last_author_id,last_author_name,last_report,online,notice_body,notice_at,notice_read,redirected,problem from matching
+    ), paged as(select page.*,notice.body notice_body,notice.created_at notice_at,(notice.seq<=page.customer_read_seq) notice_read from (select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,event_kind,event_at,event_read,event_ref,event_card,last_activity_at,last_sender,last_read,last_author_id,last_author_name,last_report,online,customer_read_seq,redirected,problem from matching
      where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched and ($10='all' or ($10='ordered' and buyer) or ($10='newcustomers' and not buyer)) and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='redirected' and redirected) or ($5='unanswered' and unanswered) or ($5='problems' and (problem is not null or redirected)))
-     order by last_message_at desc nulls last,updated_at desc,id limit $9 offset $4)
-    select (select jsonb_agg(paged) from paged) threads,
+     order by last_activity_at desc nulls last,updated_at desc,id limit $9 offset $4) page
+     left join lateral(select seq,left(split_part(body,E'\n',1),160) body,created_at from ${S}support_messages where thread_id=page.id and sender in('bot','system') and body ~ '^(🔔 *)?(Sifariş|Ödəniş|Sifarişiniz)' order by seq desc limit 1) notice on true)
+    select (select jsonb_agg(paged order by paged.last_activity_at desc nulls last,paged.updated_at desc,paged.id) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'problems',count(distinct customer_identity) filter(where problem is not null or redirected),'unread',count(distinct customer_identity) filter(where unread>0),'redirected',count(distinct customer_identity) filter(where redirected),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched
    `,[role.owner,actor,status,(page-1)*size,filter,!!role.scoped,true,search,size+1,audience,problemThanks]);
    const rows=matched.rows[0].threads||[];
-   const receipts=role.owner||role.orders?await latestOrderReceipts(c,[...new Set(rows.filter(t=>t.user_id&&(role.owner||!t.assigned_to||t.assigned_to===actor)).map(t=>t.user_id))]):new Map();
+   const notices=await noticeTexts(c,rows.slice(0,size));
    const threads=rows.map(({avatar_path,...thread})=>{
     if(!role.owner&&thread.assigned_to&&thread.assigned_to!==actor){
      return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
       updated_at:thread.updated_at,redirected:thread.redirected,customer:'Yazışma · '+thread.id.slice(0,8)};
     }
-    const receipt=receipts.get(thread.user_id);
-    if(receipt&&(!thread.last_message_at||+new Date(receipt.event_at)>=+new Date(thread.last_message_at))&&
-     (!thread.notice_at||+new Date(receipt.event_at)>=+new Date(thread.notice_at))){
-     thread.notice_body=receipt.kind==='completed'?'Sifariş tamamlandı':'Ödəniş qəbul edildi';
-     thread.notice_at=receipt.event_at;thread.notice_read=receipt.read;
+    const event=notices.get(thread.id);
+    if(event&&(!thread.last_message_at||+new Date(thread.event_at)>=+new Date(thread.last_message_at))&&
+     (!thread.notice_at||+new Date(thread.event_at)>=+new Date(thread.notice_at))){
+     thread.notice_body=event;thread.notice_kind=thread.event_kind;
+     thread.notice_at=thread.event_at;thread.notice_read=thread.event_read;
     }
+    for(const key of ['customer_read_seq','event_kind','event_at','event_read','event_ref','event_card'])delete thread[key];
     if(adminTimeline&&role.owner){
      const listAvatarUrl=thread.user_id&&/^[a-f0-9-]{36}\.webp$/.test(avatar_path||'')
       ? '/api/admin/community/support/avatar?id='+thread.id : null;
