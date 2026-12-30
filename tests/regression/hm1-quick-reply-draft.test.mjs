@@ -21,6 +21,23 @@ const endSignIn=async(c,page,keep)=>{await page.route('**/api/**',route=>keep(ro
 const quiet=page=>page.addInitScript(()=>{const real=window.setTimeout;window.setTimeout=(f,ms,...a)=>real(f,ms===15000?3600000:ms,...a);});
 const REPLIES='**/api/{admin/,}team/personal-replies*';
 
+// The chat rebuilds its writing area when something new arrives. The area it replaced used to go on listening for
+// clicks "outside" and told the new one to close its list, so the next rebuild came back without the editor.
+test('the open editor survives two rebuilds of the chat with a press between them',{timeout:60000},async()=>{
+ const c=await p.context();await p.login(c);const page=await c.newPage();await quiet(page);
+ await p.chat(page,'/admin.html');await p.list(page);await page.locator('.sc-template-add').click();
+ const text='İki dəfə yenidən çəkilən söhbət';await editor(page).fill(text);
+ const rebuild=async()=>{
+  await page.evaluate(()=>{document.activeElement?.blur();document.querySelector('.ps-detail .ps-compose').dataset.old='1';});
+  await supportCustomer(p.h.pool,{userId:'a'},'send',{threadId:p.threadId,clientId:randomUUID(),body:'Sintetik mesaj'});
+  await page.locator('.ps-detail .ps-compose:not([data-old])').waitFor();await editor(page).waitFor();assert.equal(await editor(page).inputValue(),text);
+ };
+ const fail=route=>route.request().method()==='POST'?route.abort('internetdisconnected'):route.fallback();await page.route(REPLIES,fail);
+ await rebuild();await save(page).click();await problem(page,'İnternet bağlantısı yoxdur. Yenidən cəhd edin.');
+ await rebuild();await problem(page,'İnternet bağlantısı yoxdur. Yenidən cəhd edin.');
+ await page.locator('.sc-template-cancel').click();await editor(page).waitFor({state:'detached'});await c.close();
+});
+
 test('every failure keeps the text and names its cause; one message is created',{timeout:90000},async()=>{
  const c=await p.context();await p.login(c);const page=await c.newPage();
  await quiet(page);
