@@ -158,4 +158,4 @@ export function mountNetflixRegistry(host,api){
  },{once:true});
  mounted.set(host,load);void load();
 }
-import {sellerCopy} from './team-seller-finance.js?v=ms-1';
+import {sellerCopy} from './team-seller-finance.js?v=br-1a';

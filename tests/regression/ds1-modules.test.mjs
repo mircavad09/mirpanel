@@ -19,6 +19,6 @@ test('the staff page and the desk: every imported file answers 200 from the serv
    for(const [,x] of (await r.text()).matchAll(/(?:^|[;\s])import(?:[\s{][^'"();]*from)?\s*\(?['"]([^'"]+\.js[^'"]*)['"]/gm))await walk(new URL(x,p.h.base+path).pathname);
   };
   await walk('/community-assets/support-workspace.js');
-  for(const name of ['team-i18n','private-support-staff','support-profile-panel','support-assigned-problem','order-notice-title'])assert.ok(seen.has('/community-assets/'+name+'.js'),name+' is checked');
+  for(const name of ['team-i18n','private-support-staff','support-profile-panel','problem-stock-admin','order-notice-title'])assert.ok(seen.has('/community-assets/'+name+'.js'),name+' is checked');
  }finally{globalThis.fetch=direct;await p.close();}
 });

@@ -6,9 +6,11 @@ const itemsOf=s=>s.cartVersion===2&&Array.isArray(s.items)?s.items:[s];
 const fieldType=(kind,def)=>def&&!def.privateConfirmation&&def.enabled!==false&&typeof def.key==='string'&&
  !unsafe.test(def.key+' '+def.label)&&!/confirm|təkrar/i.test(def.key+' '+def.label)&&
  (def.type===kind||(kind==='email'?/email|e.poçt|gmail/i:/pass(word)?|şifrə|parol/i).test(def.key+' '+def.label));
-export const ownAccountLine=item=>!!(item?.detailsCipher&&Array.isArray(item.fields)&&
+// The form asks the customer for an e-mail and a password: the product works on the customer's own account.
+export const asksOwnLogin=fields=>Array.isArray(fields)&&fields.some(def=>fieldType('email',def))&&fields.some(def=>fieldType('password',def));
+export const ownAccountLine=item=>!!(item?.detailsCipher&&
  item.accountType!=='ready_account'&&item.deliveryType!=='ready_account'&&!item.readyStock&&!item.roomStock&&
- item.fields.some(def=>fieldType('email',def))&&item.fields.some(def=>fieldType('password',def)));
+ asksOwnLogin(item.fields));
 export const hasOwnAccountInputs=order=>itemsOf(order.checkout_snapshot||{}).some(ownAccountLine);
 // The callbacks must be scoped to the signed-in order owner. References are
 // taken only from the saved order, never from the browser.

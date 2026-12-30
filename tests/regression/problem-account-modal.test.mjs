@@ -125,7 +125,7 @@ test('XR-1: owner opens a stale or missing source, retries and submits exactly t
      }
      await broken.click();await dialog.getByText('Müvəqqəti xəta',{exact:true}).waitFor();
      await dialog.getByRole('button',{name:'Yenidən cəhd et',exact:true}).click();
-     await dialog.getByRole('button',{name:/Stokdan|📦 Stok/}).click();
+     await dialog.getByRole('button',{name:/Stokdan|Stok/}).click();
      await dialog.getByText('numune@example.com',{exact:true}).waitFor();
      if(out)await dialog.screenshot({path:out+'/xr1-'+scenario+'-'+engine.name()+'-'+width+'.png'});
      await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).click();

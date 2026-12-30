@@ -159,13 +159,21 @@ export async function closeRefundedProblems(c,{orderId,deliveryIds,actor}){
   await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread})]);
  return rows.length;
 }
+// The stock page knows the binding but not the conversation: take the one with the open report, else the latest.
+async function bindingThread(c,assignmentId,actor){
+ const {rows:[t]}=await c.query(`select to_regclass('${S}netflix_room_legacy') rooms,to_regclass('${S}ready_stock_management') accounts`);
+ const owners=[t.rooms&&`select user_id from ${S}netflix_room_legacy where id=$1`,t.accounts&&`select user_id from ${S}ready_stock_management where assignment_id=$1`].filter(Boolean);
+ return owners.length?(await c.query(`select t.id from ${S}support_threads t where t.user_id in (${owners.join(' union ')}) and t.status<>'closed' and (t.assigned_to is null or t.assigned_to=$2)
+  order by exists(select 1 from ${S}support_problem_reports p where p.thread_id=t.id and p.order_id=$1 and p.resolved_at is null) desc,t.updated_at desc,t.id limit 1`,[assignmentId,actor])).rows[0]?.id:null;
+}
 async function assignmentThread(c,threadId,assignmentId,actor){
+ threadId??=await bindingThread(c,assignmentId,actor);
  const thread=(await c.query(`select id,user_id from ${S}support_threads where id=$1 and status<>'closed' and (assigned_to is null or assigned_to=$2) for update`,[threadId,actor])).rows[0];
  return thread&&(await assignedAccounts(c,thread.user_id)).some(x=>x.id===assignmentId)?thread:null;
 }
 export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId,assignmentId},teamId=null){
  if(assignmentId!=null){
-  if(!problemId(assignmentId)||!problemId(threadId))throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');
+  if(!problemId(assignmentId)||threadId!=null&&!problemId(threadId))throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');
   orderId=assignmentId;deliveryId=null;
  }else if(!problemId(orderId)||!problemId(deliveryId)||(threadId!=null&&!problemId(threadId)))
   throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');

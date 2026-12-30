@@ -1,5 +1,5 @@
-import '/team-i18n.js?v=ms-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=ms-1';
+import '/team-i18n.js?v=br-1a';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=br-1a';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  let viewCsrf='',sendCsrf='';
@@ -11,7 +11,7 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
   }
   const r=await fetch((action.startsWith('wallet/')?'/api/admin/community/':'/api/admin/community/support/')+action+query,options),d=await r.json();if(!r.ok){if(r.status===401||r.status===403)sendCsrf='';throw Object.assign(Error(d.error||'Dəstək yüklənmədi.'),{status:r.status});}return d;
  }finally{clearTimeout(timer);}};
- const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=ms-1';css.dataset.privateSupport='';document.head.append(css);
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=br-1a';css.dataset.privateSupport='';document.head.append(css);
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onProblem:event=>{open();void desk?.openNewReport(event).catch(()=>{});},onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
  const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;if(!desk){desk=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/',mutateWallet:window.MirpanelTeam?undefined:(kind,input)=>api('wallet/'+kind,input)});const header=root.querySelector(':scope > header');if(header)window.mountAdminPhonePush?.(header);}void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
  const pushThread=id=>{

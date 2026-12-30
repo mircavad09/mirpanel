@@ -25,6 +25,9 @@ function searchDate(value){
  const parts=Object.fromEntries(bakuDay.formatToParts(day).map(p=>[p.type,p.value]));
  return Number(parts.day)+' '+addedMonths[Number(parts.month)-1]+(parts.year===bakuDay.formatToParts(new Date()).find(p=>p.type==='year').value?'':' '+parts.year);
 }
+// A binding of the admin has no order number of its own here: the unit, its e-mail and its customer say it is the same one.
+const sameBinding=(row,sale)=>!row.historical&&!row.data.deliveryId&&!!(row.data.legacyAssignmentId||row.data.assigned)&&
+ !['replaced','pending'].includes(sale.type)&&!sale.chain?.after&&!!sale.memberNumber&&String(sale.memberNumber)===String(row.data.customer?.memberNumber??row.data.customer?.id);
 export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction,onSoldView,onBulkDelete}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
@@ -333,7 +336,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const catalogRows=(state.q?state.rows:state.planRows).filter(row=>row.bucket===state.bucket);
   const rows=sortStockRows(sold?[...sold.results,...(groupedSearch?sold.relatedResults||[]:[])].map(sale=>{
    const live=catalogRows.find(row=>(!groupedSearch||!row.historical)&&unitKey(row)===unitKey(sale)&&row.email?.toLowerCase()===sale.email?.toLowerCase()&&
-    (row.saleKey===sale.saleKey||row.orderCode===sale.orderCode));
+    (row.saleKey===sale.saleKey||row.orderCode===sale.orderCode||sameBinding(row,sale)));
    if(live)return {...live,data:{...live.data,...sale}};
    return {...sale,bucket:'sold',data:sale,historical:true,manage:true};
   }):catalogRows.filter(row=>!state.q||state.matches.has(unitKey(row)+':'+(row.saleKey||''))||state.matches.has(unitKey(row)+':')));

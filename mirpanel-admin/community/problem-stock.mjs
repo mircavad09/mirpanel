@@ -11,6 +11,7 @@ import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
+import {fold,ownAccountSale,roomKey,sameLogin,sameLoginMessage,stockLoginMessage,stockRoomMessage} from './replacement-login.mjs';
 
 const S='mirpanel_community.';
 const table=S+'problem_stock_deliveries';
@@ -18,7 +19,6 @@ const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const defaultReason='Əvvəlki hesabda texniki problem yarandı.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const available=async db=>!!(await db.query('select to_regclass($1) as name',[table])).rows[0]?.name;
-const fold=value=>String(value??'').trim().toLowerCase();
 const stockAccount=(security,row)=>{try{return decoded(security,row.message_cipher,row.id).account;}catch{return null;}};
 
 async function setup(db){
@@ -221,7 +221,7 @@ function credentialInput(input,needsRoom){
  return {email,password,...(roomName?{roomName,roomCode}:{})};
 }
 
-async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false,enumerate=false){
+async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false,enumerate=false,typed=null){
  const targets=[],eligible=row=>hold?replacementHeld(row)&&Object.keys(hold).every(key=>row.replacement_hold[key]===hold[key]):!replacementHeld(row);
  if(isRoom){
   const rows=(await db.query(`select r.id,g.created_by stock_actor from ${S}netflix_room_sellable r
@@ -233,7 +233,8 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    const end=target?.stock_end||target?.group_end;
    if(!target?.sellable||!eligible(target)||!end||end<source.term.expiresOn)continue;
    const account=decoded(security,target.account_cipher,target.group_id);
-   if(fold(account.email)===fold(source.value.email))continue;
+   // An automatic offer is always another e-mail; a typed room is only the exact room the operator named.
+   if(typed?fold(account.email)!==fold(typed.email)||roomKey(target.room_name)!==roomKey(typed.roomName):fold(account.email)===fold(source.value.email))continue;
    targets.push({id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)});
    if(first)break;
   }
@@ -263,6 +264,20 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
   if(enumerate)return {targets,capacity};
  }
  return targets;
+}
+
+// A room typed by hand is sold once: a free one leaves the stock with this order, a taken one is refused.
+async function typedRoom(db,security,actor,source,input){
+ const [free]=await stockTargets(db,security,actor,source,true,new Set([source.unit.id]),null,null,true,false,input);
+ if(free){
+  if(free.password!==input.password||free.roomCode!==String(input.roomCode??'').trim())throw fail(409,'Stokdakı otağın şifrəsi və ya PIN-i uyğun gəlmir. Stokdan seçin.');
+  return free;
+ }
+ const {rows}=await db.query(`select r.id,r.group_id,g.account_cipher from ${S}netflix_room_units r join ${S}netflix_room_groups g on g.id=r.group_id
+  where to_jsonb(r)->>'room_key'=$1 and to_jsonb(r)->>'deleted_at' is null and r.id<>$2
+   and (r.delivery_id is not null or to_jsonb(r)->>'legacy_assignment_id' is not null or r.availability<>'review')`,[roomKey(input.roomName),source.unit.id]);
+ if(rows.some(row=>fold(decoded(security,row.account_cipher,row.group_id).email)===fold(input.email)))throw fail(409,stockRoomMessage);
+ return null;
 }
 
 // The same candidate query and transaction locks are used for preview and send.
@@ -328,7 +343,9 @@ async function bulkPreview(db,security,actor,found,isRoom,selections){
    where p.old_unit_id=any($1::uuid[]) order by p.created_at desc,p.id desc`,[ids])).rows;
   const seen=new Set(reportIds);
   for(const event of history){
-   if(fold(previousReplacementEmail(decoded(security,event.cipher,event.id)))!==email)continue;
+   const change=decoded(security,event.cipher,event.id);
+   // The same e-mail with a new login is a working account again, not a broken one.
+   if(fold(previousReplacementEmail(change))!==email||fold(change.credentials?.email)===email)continue;
    brokenAt??=event.created_at;
    if(seen.has(event.delivery_id))continue;
    seen.add(event.delivery_id);
@@ -469,6 +486,7 @@ export async function problemStock(pool,security,actor,input,catalog){
   if(pinned&&chosen.some(({inputRow})=>!inputRow.targetId))throw fail(400,'Hər sifariş üçün stok hesabını seçin.');
   const automatic=input.bulk===true&&!pinned?await bulkTargets(db,security,actor,chosen,isRoom,unavailable):null;
   if(automatic&&automatic.size!==chosen.length)throw fail(409,'Stokda uyğun hesab yoxdur.');
+  const kept=new Set(),taken=new Set();let changedPassword=false;
   for(const {inputRow,source} of chosen){
    const {order,value,unit}=source;
    const hold=input.draftId?{draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId}:null;
@@ -479,11 +497,14 @@ export async function problemStock(pool,security,actor,input,catalog){
     if(matching.length>1)throw fail(409,'Bu e-poçt bir neçə stok sətrindədir. Stokdan seçin.');
     if(matching.length&&matching[0].password!==inputRow.password)throw fail(409,'Stokdakı hesabla şifrə uyğun gəlmir. Stokdan seçin.');
     target=matching[0]||null;
-    if(!target&&(await genericUnits(db,input.productId)).some(row=>row.plan_key===unit.plan_key&&!row.deleted_at&&fold(stockAccount(security,row)?.email)===fold(inputRow.email)))
-     throw fail(409,'Bu e-poçt stoka bağlıdır və hazırda seçilə bilmir.');
+    if(!target&&(await genericUnits(db,input.productId)).some(row=>row.plan_key===unit.plan_key&&!row.deleted_at&&row.delivery_id!==order.delivery_id&&fold(stockAccount(security,row)?.email)===fold(inputRow.email)))
+     throw fail(409,stockLoginMessage);
    }
+   if(isRoom&&!target&&typeof inputRow.email==='string'&&roomKey(inputRow.roomName))target=await typedRoom(db,security,actor,source,inputRow);
    const credentials=credentialInput(target||inputRow,isRoom||!!value.roomName);
-   if(fold(credentials.email)===fold(value.email))throw fail(400,'Problemli hesabdan fərqli e-poçt seçin.');
+   const sold=order.checkout_snapshot?.items?.[order.line_index]||order.checkout_snapshot;
+   if(sameLogin(credentials,value)&&!ownAccountSale(sold,catalog?.products?.find(p=>p.id===source.line.productId)))throw fail(400,sameLoginMessage);
+   if(fold(credentials.email)===fold(value.email)){kept.add(order.delivery_id);changedPassword||=credentials.password!==value.password;}
    const id=randomUUID(),reason=input.reason?.trim()||defaultReason;
    if([value.password,credentials.password].some(secret=>secret&&reason.includes(secret)))
     throw fail(400,'Səbəb sahəsinə şifrə yazmayın.');
@@ -496,7 +517,7 @@ export async function problemStock(pool,security,actor,input,catalog){
    await db.query(`insert into ${table}(id,request_id,delivery_id,order_id,user_id,old_unit_id,new_unit_id,actor,fingerprint,cipher)
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[id,input.requestId,order.delivery_id,order.id,order.user_id,unit.id,target?.id||null,actorRef,fingerprint,cipher]);
    if(target){
-    unavailable.add(target.id);
+    unavailable.add(target.id);taken.add(target.id);
     if(isRoom){
      await db.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [id,unit.id,order.delivery_id,actorRef,source.term.expiresOn]);
@@ -518,7 +539,10 @@ export async function problemStock(pool,security,actor,input,catalog){
    await db.query(`insert into ${S}customer_order_mail(event_key,order_id,delivery_id) values($1,$2,$3)`,
     ['replacement:problem:'+id,order.id,order.delivery_id]);
   }
-  await markProblemUnits(db,{units,active,isRoom,actorRef,completed:new Set(chosen.map(({source})=>source.order.delivery_id)),bulk:input.bulk===true});
+  // The account that stays with its customer is working again. Only free copies with the old password need a check.
+  const broken=kept.size<chosen.length;
+  await markProblemUnits(db,{units:broken||changedPassword?units.filter(row=>!taken.has(row.id)):[],
+   active:broken?active.filter(row=>!kept.has(row.order.delivery_id)):[],isRoom,actorRef,completed:new Set(chosen.map(({source})=>source.order.delivery_id)),bulk:input.bulk===true});
   if(input.draftId)await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
   await db.query('commit');
   await notifyOrderCustomers(db,[...new Set(chosen.map(({source})=>source.order.id))]);
@@ -594,10 +618,11 @@ export async function problemStockMail(db,security,order,job,origin){
  if(!replacement)throw fail(409,'Əvəzləmə qeydi tapılmadı.');
  const title=deliveryLines(order)[order.line_index]?.title||order.product_title;
  const subject='🔁 Əvəzləmə — Sifariş №'+order.order_code;
- const body=title+' hesabınızda texniki problem yarandığı üçün sizə yeni hesab verildi. Müddətiniz dəyişmir.';
+ const same=fold(replacement.oldEmail)===fold(replacement.credentials.email);
+ const body=title+(same?' hesabınızın giriş məlumatları yeniləndi. Müddətiniz dəyişmir.':' hesabınızda texniki problem yarandığı üçün sizə yeni hesab verildi. Müddətiniz dəyişmir.');
  const href=origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(order.order_code);
  const {email,password}=replacement.credentials;
- const retired=replacement.oldEmail;
+ const retired=same?null:replacement.oldEmail;
  return {user:{email:order.email},subject,textBody:`${body}\n\nYENİ · E-poçt: ${email}\nŞifrə: ${password}${retired?'\nKöhnə hesab (artıq işləmir): '+retired:''}\n\nSifarişə bax → ${href}`,
   htmlBody:`<div lang="az" style="font:16px Arial,sans-serif"><p>${escape(body)}</p><div style="background:#edf7ff;border:1px solid #1f5a80;padding:12px;border-radius:8px"><p><strong>YENİ</strong> · E-poçt: <strong>${escape(email)}</strong></p><p>Şifrə: <strong>${escape(password)}</strong></p></div>${retired?`<p>Köhnə hesab (artıq işləmir): <s>${escape(retired)}</s></p>`:''}<p><a style="display:inline-block;padding:10px;background:#f5c400;color:#111;border-radius:8px" href="${escape(href)}">Sifarişə bax →</a></p></div>`};
 }

@@ -1,6 +1,6 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=dp1-b';
+import {createStockBrowser} from './ready-stock-browser.js?v=br-1a';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=sx-1';
+import {openProblemStock} from './problem-stock-admin.js?v=br-1a';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -160,13 +160,17 @@ export function mountReadyStock(host,api){
   await refresh().catch(()=>{});
   return result;
  },onProblem:(row,button)=>openProblemStock({
+  // Bound by the admin: no payment order, so the same window works on the binding itself.
+  binding:window.MirpanelTeam?.role!=='seller'&&!row.historical&&!row.data.deliveryId&&!row.data.replacementEventId&&assigned({...row.data,legacyAssignmentId:row.kind==='account'?row.data.assigned:row.data.legacyAssignmentId})?
+   {unitId:row.id,kind:row.kind,swap:window.MirpanelTeam?null:assignedCommand}:null,
   api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value,...(row.data.replacementEventId?{eventId:row.data.replacementEventId}:{})},button,productName:row.product,translate:ui,
   deliveryId:row.data.deliveryId,orderCode:row.orderCode,
   ownerAnchor:!window.MirpanelTeam&&row.orderId&&row.data.deliveryId?{orderId:row.orderId,deliveryId:row.data.deliveryId,productId:product.value}:null,
-  report:{deliveryId:row.data.deliveryId,orderId:row.orderId,code:row.orderCode,plan:row.plan},
+  report:{deliveryId:row.data.deliveryId,orderId:row.orderId,code:row.orderCode||row.data.orderCode,plan:row.data.plan||row.plan,title:row.product,image:row.productImage,expiresOn:row.data.paidUntil,
+   customer:typeof row.data.customer==='string'?row.data.customer:row.data.customer?.name},
   readCurrent:(row,reveal)=>api('/api/admin/payment-orders/'+encodeURIComponent(row.orderId)+'/delivered-accounts?'+new URLSearchParams({problemDelivery:row.deliveryId,reveal:reveal?'1':'0'})),
   ...(window.MirpanelTeam?.role!=='seller'?{
-   resolveWorking:row=>api('/api/admin/community/support/problem-account-works',{method:'POST',body:JSON.stringify({orderId:row.orderId,deliveryId:row.deliveryId})}),
+   resolveWorking:row=>api('/api/admin/community/support/problem-account-works',{method:'POST',body:JSON.stringify(row.assignmentId?{assignmentId:row.assignmentId}:{orderId:row.orderId,deliveryId:row.deliveryId})}),
    openDraft:(threadId,text)=>window.dispatchEvent(new CustomEvent('mirpanel:problem-account-draft',{detail:{threadId,text}}))
   }:{}),
   refund:window.MirpanelTeam?.role!=='seller',onSent:refresh

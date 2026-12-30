@@ -88,7 +88,7 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
    assert.equal(await dialog.locator('input:checked').count(),2);
    await dialog.getByRole('checkbox',{name:'Sifarişi seç 101'}).uncheck();
-   await dialog.getByRole('button',{name:/📦 Stok/}).click();
+   await dialog.getByRole('button',{name:/Stok/}).click();
    await send.waitFor();
    const bounds=await send.boundingBox();
    assert(bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=812);
@@ -106,7 +106,7 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    await page.goto('http://127.0.0.1:'+server.address().port+'/?seller');
    await open.click();
    await dialog.getByRole('button',{name:/Account is faulty|really faulty|actually faulty/i}).click();
-   await dialog.getByRole('button',{name:/📦 (From stock|Stock)/}).click();
+   await dialog.getByRole('button',{name:/(From stock|Stock)/}).click();
    await dialog.getByRole('button',{name:/Send replacement · 2/i}).waitFor();
    assert(!/[əşığöüç]/i.test(await dialog.innerText()));
    assert(!/Test One|Test Two/.test(await dialog.innerText()));
@@ -129,8 +129,8 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    assert.equal(await dialog.locator('input:checked').count(),0);
    await all.click();
    assert.equal(await dialog.locator('input:checked').count(),7);
-   await dialog.getByRole('button',{name:/📦 Stok/}).click();
-   await dialog.getByRole('button',{name:/📦 Stok.*✓/}).waitFor();
+   await dialog.getByRole('button',{name:/Stok/}).click();
+   await dialog.getByRole('button',{name:/Stok.*✓/}).waitFor();
    const pinned=await send.boundingBox();
    assert(pinned.y+pinned.height<=812);
    if(output)await dialog.screenshot({path:output+'/seven-'+width+'.png'});

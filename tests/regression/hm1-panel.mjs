@@ -9,13 +9,13 @@ import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
 export const STAFF={username:'qa.staff',password:'Synthetic-staff-1'},SELLER={username:'qa.seller.a',password:'Synthetic-seller-1'};
-export async function openPanel(){
+export async function openPanel(options={}){
  process.env.MIRPANEL_RUNTIME_ROLE='web';
  const probe=createServer();await new Promise((ok,no)=>probe.once('error',no).listen(0,'127.0.0.1',ok));
  const {port}=probe.address();await new Promise(ok=>probe.close(ok));
  const clockFile=join(tmpdir(),'hm1-clock-'+randomUUID());writeFileSync(clockFile,'0');
  let thread;
- const h=await startTeamShell({port,clockFile,prepare:async pool=>{
+ const h=await startTeamShell({...options,port,clockFile,prepare:async pool=>{
   thread=(await supportCustomer(pool,{userId:'a'},'start')).thread.id;
   await supportCustomer(pool,{userId:'a'},'send',{threadId:thread,clientId:randomUUID(),body:'Salam, sınaq mesajı'});
  }});
