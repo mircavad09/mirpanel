@@ -95,7 +95,7 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
  if(input?.netflixRegistry)return netflixRegistry(pool,security,secret,actor,input.netflixRegistry);
  if(input?.netflixSheetImport)return netflixSheetImport(pool,security,secret,typeof catalog==='function'?await catalog():catalog,actor,input.netflixSheetImport);
  if(input?.netflixAccountRestock)return netflixAccountRestock(pool,security,secret,actor,input.netflixAccountRestock);
- if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock);
+ if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock,secret);
  if(input?.readyDeliverySettings)return saveReadyDeliverySettings(pool,catalog,actor,input.readyDeliverySettings);
  if(input?.accountManage)return manageReadyAccount(pool,security,catalog,actor,input.accountManage,reviewActor);
  if(input?.netflixRoomCards)return saveNetflixRoomCards(pool,security,secret,actor,input.netflixRoomCards);

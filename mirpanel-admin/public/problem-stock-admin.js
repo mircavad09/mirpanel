@@ -10,7 +10,7 @@ function stamp(value){
  if(!value||!Number.isFinite(date.getTime()))return '';
  return dateLabel(value)+' · '+bakuTime.format(date);
 }
-const orderRef=row=>'№'+row.code;
+const orderRef=row=>row.code?'№'+row.code:'';
 const initials=name=>String(name||'').trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toLocaleUpperCase();
 function productLogo(image,name){
  const fallback=element('span',initials(name));fallback.className='problemStockLogo';fallback.setAttribute('aria-hidden','true');
@@ -23,9 +23,9 @@ function productLogo(image,name){
 
 const english={
  'Yeni e-poçt':'New email','Yeni şifrə':'New password','Yeni otaq adı':'New room name','Yeni PIN':'New PIN',
- 'Səbəb (istəyə görə)':'Reason (optional)','📦 Stokdan':'📦 From stock','☑ Hamısı':'☑ All','{n} seçili':'{n} selected',
+ 'Səbəb (istəyə görə)':'Reason (optional)','Stokdan':'From stock','☑ Hamısı':'☑ All','{n} seçili':'{n} selected',
  '↓ daha {n}':'↓ {n} more','✓ Hesab işləyir':'✓ Account works','✗ Həqiqətən xarabdır':'✗ Actually faulty',
- '✗ Xarab işarələndi':'✗ Marked faulty','✗ Xarabdır':'✗ Faulty','✓ İşləyir':'✓ Works','📦 Stok':'📦 Stock',
+ '✗ Xarab işarələndi':'✗ Marked faulty','✗ Xarabdır':'✗ Faulty','✓ İşləyir':'✓ Works','Stok':'Stock',
  '📤 Satıcıya göndər':'📤 Send to seller',
  'YENİ HESAB VER · AKTİV':'NEW ACCOUNT · ACTIVE',
  'YENİ HESAB VER (YALNIZ “✗ XARABDIR” BASILANDAN SONRA AKTİV OLUR)':'NEW ACCOUNT (ENABLED AFTER MARKING FAULTY)',
@@ -33,10 +33,43 @@ const english={
  'Stokda uyğun hesab yoxdur.':'No matching stock account.','Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.':'Manual replacement is unavailable for this order.'
 };
 
-export async function openProblemStock({api,endpoint,source,ownerAnchor,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report,refund=false}){
+// An account the admin bound from the stock has no payment order. The window and its steps stay the same;
+// only the requests go to the binding. `swap` is given to the owner alone, `readSaved` shows staff what they may already see.
+function boundAccount({id,unitId,kind,swap,readSaved,report}){
+ const address=()=>id?{kind,assignmentId:id}:{kind,id:unitId};
+ let current=null,sent=null;
+ const anchor=()=>({deliveryId:id||unitId,orderId:id||unitId,code:/^(?:LEG|RGA)/i.test(report?.code||'')?'':report?.code||'',customer:report?.customer,plan:report?.plan,expiresOn:current?.paidUntil||report?.expiresOn});
+ async function open(){
+  if(swap){current=await swap({...address(),action:'open'});id=current.assignmentId||id;}
+  else current=await readSaved?.()||{};
+  return current;
+ }
+ return {anchor,room:kind==='room',editable:!!swap,open,
+  assignmentId:()=>id,
+  lines:()=>current?.email||current?.password?[{title:report?.title,plan:report?.plan,image:report?.image,accounts:[{deliveryId:anchor().deliveryId,at:current.at,history:current.replacements||[],
+   fields:[['email',current.email],['password',current.password],['roomName',current.name],['roomCode',current.pin]].filter(([,value])=>value).map(([key,value])=>({key,value}))}]}]:[],
+  async request(action,extra={}){
+   if(action==='bulk'&&!extra.rows)return {rows:[{...anchor(),reported:true}],email:current?.email};
+   if(action==='bulk'){
+    const {targets=[]}=await swap({...address(),action:'targets'}),old=String(current?.email||'').toLowerCase();
+    const next=targets.find(target=>target.compatible&&String(target.email||'').toLowerCase()!==old);
+    return {rows:[{...anchor(),nextEmail:next?.email||null,nextUnitId:next?.id||null}]};
+   }
+   // The key and the body stay the same after a lost answer, so a repeated press never replaces twice.
+   if(sent?.requestId!==extra.requestId){
+    const [row]=extra.rows,write={...address(),requestId:extra.requestId,revision:current.revision,reason:extra.reason};
+    sent=row.targetId?{...write,action:'swap',targetId:row.targetId,disposition:'review'}:
+     {...write,action:'replace',email:row.email,password:row.password,...(kind==='room'?{name:row.roomName,pin:row.roomCode}:{})};
+   }
+   await swap(sent);return {sent:1};
+  }};
+}
+export async function openProblemStock({api,endpoint,source,ownerAnchor,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report,refund=false,binding=null}){
  if(document.querySelector('dialog[open]'))return;
+ const bound=binding&&boundAccount({...binding,report});
+ if(bound){source=null;ownerAnchor=null;refund=false;deliveryId=orderCode=undefined;}
  if(!document.querySelector('link[data-problem-stock-modal]')){
-  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=pl-1',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
+  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=br-1a',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
  }
  const language=translate('Bağla')==='Bağla'?'az':'en';
  const t=text=>language==='en'?(english[text]||translate(text)):text;
@@ -62,11 +95,12 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
  dialog.addEventListener('pointerdown',event=>{outsidePress=outside(event);});
  dialog.addEventListener('click',event=>{if(matchMedia('(width < 768px)').matches&&outsidePress&&outside(event)&&!busy)dialog.close();outsidePress=false;});
  let context,contextError;
- const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,
+ const request=(action,extra={})=>bound?bound.request(action,extra):api(endpoint,{method:'POST',body:JSON.stringify({...source,
   ...(ownerAnchor?{kind:ownerAnchor.productId==='netflix'?'room':'account',productId:ownerAnchor.productId,anchor:ownerAnchor,revision:context?.revision}:{}),action,...extra})});
  try{
   if(ownerAnchor)try{context=await request('context');}catch(error){contextError=error;}
-  const {rows}=ownerAnchor?{rows:[context?.anchor||report]}:source?await request('open'):{rows:[report]};
+  if(bound)try{await bound.open();readCurrent=async(_row,again)=>{if(again&&bound.editable)await bound.open();return {lines:bound.lines()};};}catch(error){contextError=error;}
+  const {rows}=bound?{rows:[bound.anchor()]}:ownerAnchor?{rows:[context?.anchor||report]}:source?await request('open'):{rows:[report]};
   if(!dialog.open)return;
   const anchor=deliveryId?rows.find(row=>row?.deliveryId===deliveryId)||report:
    orderCode?rows.find(row=>String(row?.code)===String(orderCode)):rows[0];
@@ -76,7 +110,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
   const current=element('section'),actions=element('div'),works=element('button',t('✓ Hesab işləyir, problem müştəridədir'));
   const broken=element('button',t('✗ Hesab həqiqətən xarabdır')),loading=element('p',t('Yüklənir…'));
   current.className='problemStockCurrent';actions.className='problemStockDecision';
-  works.type=broken.type='button';works.disabled=true;broken.disabled=!source&&!ownerAnchor;
+  works.type=broken.type='button';works.disabled=true;broken.disabled=bound?!bound.editable:!source&&!ownerAnchor;
   if(readCurrent){const ribbon=element('span',t('YENİ'));ribbon.className='problemStockNew';current.append(ribbon,loading);}
   const decisionStatus=element('p');decisionStatus.setAttribute('role','status');
   const retry=element('button',t('Yenidən cəhd et'));retry.type='button';retry.hidden=true;
@@ -86,7 +120,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
   actions.append(works,broken);current.append(actions,refundRow,decisionStatus,retry);content.append(current);
   const blocked=contextError&&[400,403,404,409].includes(contextError.status);
   if(contextError){decisionStatus.textContent=t(contextError.message);retry.hidden=!!blocked;broken.disabled=!!blocked;}
-  else if(broken.disabled)decisionStatus.textContent=t('Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.');
+  else if(broken.disabled)decisionStatus.textContent=t(bound?'Hesabı yalnız admin əvəzləyə bilər.':'Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.');
   if(source&&window.MirpanelTeam?.role!=='seller'&&window.MirpanelTeamChat?.shareProblem){
    const share=element('button',t('📤 Satıcıya göndər'));share.type='button';share.className='problemStockShare';content.append(share);
    share.onclick=async()=>{
@@ -101,23 +135,24 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
   function input(name,type='text'){
    const node=element('input');node.type=type;node.placeholder=t(name);node.setAttribute('aria-label',t(name));return node;
   }
-  const entry=element('div'),emailInput=input('Yeni e-poçt','email'),password=input('Yeni şifrə','password'),stock=element('button',t('📦 Stokdan'));
+  const entry=element('div'),emailInput=input('Yeni e-poçt','email'),password=input('Yeni şifrə','password'),stock=element('button',t('Stokdan'));
   stock.type='button';stock.setAttribute('aria-pressed','false');entry.className='problemStockEntry';
   emailInput.autocomplete=password.autocomplete='off';
   entry.append(emailInput,password,stock);
   const room=element('div'),roomName=input('Yeni otaq adı'),roomCode=input('Yeni PIN');
   room.className='problemStockRoom';roomCode.inputMode='numeric';roomCode.maxLength=4;room.append(roomName,roomCode);
-  room.hidden=source?.kind!=='room'&&!anchor.roomName;
+  room.hidden=bound?!bound.room:source?.kind!=='room'&&!anchor.roomName;
   const reason=input('Səbəb (istəyə görə)');reason.maxLength=500;
   const hint=element('p');hint.className='problemStockHint';hint.hidden=true;
   const stockPreview=element('p');stockPreview.style.overflowWrap='anywhere';
   fields.append(legend,entry,stockPreview,room,reason,hint);content.append(fields);footer.hidden=false;send.disabled=true;
   function labelSend(count){
-   send.textContent='🔁 '+t('Əvəzləməni göndər')+' · '+count;
+   send.textContent=t('Əvəzləməni göndər')+' · '+count;
    const suffix=element('span',' '+t('sifariş'));suffix.className='problemStockDesktopText';send.append(suffix);
   }
   labelSend(1);
   let productImage;
+  if(bound&&resolveWorking&&!blocked)works.disabled=false;
   if(readCurrent)void Promise.resolve().then(()=>readCurrent(anchor)).then(data=>{
    if(!current.isConnected)return;
    const line=data?.lines?.find(line=>line.accounts?.some(account=>account.deliveryId===anchor.deliveryId));
@@ -134,7 +169,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
   works.onclick=async()=>{
    if(busy)return;
    works.disabled=broken.disabled=true;setBusy(true);
-   try{const {threadId}=await resolveWorking(anchor);dialog.close();await openDraft?.(threadId,workingDraft);}
+   try{const {threadId}=await resolveWorking(bound?{...anchor,assignmentId:bound.assignmentId()}:anchor);dialog.close();await openDraft?.(threadId,workingDraft);}
    catch(error){status.textContent=t(error.message);works.disabled=false;broken.disabled=dialog.classList.contains('problemStockBulk');}
    finally{setBusy(false);}
   };
@@ -144,6 +179,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
    broken.disabled=true;setBusy(true);
    try{
     if(ownerAnchor&&!context){context=await request('context');contextError=null;}
+    if(bound&&contextError){await bound.open();contextError=null;}
     const result=await request('bulk');
     if(!dialog.open)return;
     if(!result.rows.some(row=>!row.replacement))throw Error('Bu hesab üçün aktiv sifariş tapılmadı.');
@@ -152,7 +188,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
     mobileSubtitle.className='problemStockMobileText';const desktopSubtitle=element('span',meta.join(' · '));desktopSubtitle.className='problemStockDesktopText';
     subtitle.replaceChildren(desktopSubtitle,mobileSubtitle);
     setBusy(false);renderBulk(result);
-    if(ownerAnchor)fields.scrollIntoView({block:'nearest'});
+    if(ownerAnchor||bound)fields.scrollIntoView({block:'nearest'});
    }catch(error){decisionStatus.textContent=t(error.message);retry.hidden=false;}
    finally{broken.disabled=dialog.classList.contains('problemStockBulk');setBusy(false);}
   };
@@ -221,7 +257,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
      info.className='problemStockBuyerStatus'+(reported?' is-reported':'');label.append(info);
     }
    }
-   status.textContent='';content.replaceChildren(status,card,list,fields);footer.hidden=false;
+   status.textContent='';footer.prepend(status);content.replaceChildren(card,list,fields);footer.hidden=false;
    legend.textContent=t('YENİ HESAB VER · AKTİV');hint.hidden=false;
    function updateMore(){
     const remaining=Math.max(0,Math.ceil((buyers.scrollHeight-buyers.clientHeight-buyers.scrollTop-1)/(buyers.firstElementChild?.offsetHeight||1)));
@@ -235,7 +271,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
    function selectionChanged(){
     revision++;stockMode=available=checking=false;offeredUnits=[];delete entry.dataset.stock;
     stockPreview.textContent='';
-    stock.setAttribute('aria-pressed','false');responsiveLabel(stock,'📦 Stokdan','📦 Stok');emailInput.placeholder=t('Yeni e-poçt');
+    stock.setAttribute('aria-pressed','false');responsiveLabel(stock,'Stokdan','Stok');emailInput.placeholder=t('Yeni e-poçt');
     status.textContent='';paint();
    }
    all.onclick=()=>{
@@ -255,12 +291,12 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
      const offered=matched.map(row=>row?.nextEmail);
      offeredUnits=matched.map(row=>row?.nextUnitId);
      available=offered.every(Boolean);
-     if(ownerAnchor)available&&=offeredUnits.every(Boolean);
+     if(ownerAnchor||bound)available&&=offeredUnits.every(Boolean);
      if(available){
       entry.dataset.stock='true';emailInput.value=password.value=roomName.value=roomCode.value='';
       emailInput.placeholder=offered[0];stock.setAttribute('aria-pressed','true');
-      if(ownerAnchor)stockPreview.textContent=offered.join(' · ');
-      responsiveLabel(stock,'📦 Stokdan','📦 Stok');stock.append(' ✓');
+      if(ownerAnchor||bound)stockPreview.textContent=offered.join(' · ');
+      responsiveLabel(stock,'Stokdan','Stok');stock.append(' ✓');
      }
      status.textContent=available?'':t('Stokda uyğun hesab yoxdur.');
     }catch(error){if(turn===revision)status.textContent=t(error.message);}
@@ -277,7 +313,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
     send.disabled=busy||!pending&&!(stockMode?available:manual());
     labelSend(stockMode||!manual()?count:1);
    }
-   responsiveLabel(stock,'📦 Stokdan','📦 Stok');paint();
+   responsiveLabel(stock,'Stokdan','Stok');paint();
    send.onclick=async()=>{
     if(send.disabled)return;
     pending??={requestId:crypto.randomUUID(),reason:reason.value,...(stockMode?{bulk:true,rows:selected().map((row,i)=>({...row,...(offeredUnits[i]?{targetId:offeredUnits[i]}:{})}))}:{confirmRepeat:true,rows:[{

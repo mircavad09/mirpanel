@@ -42,15 +42,16 @@ test('bound account: the form, the problem tab, the swap window and the new acco
   const s=await p.context();await p.login(s);const panel=await s.newPage();await panel.goto(p.h.base+'/admin.html#canli-destek',{waitUntil:'domcontentloaded'});
   await panel.getByRole('button',{name:/Problemli/}).first().click();
   const row=panel.locator(`.ps-thread[data-thread-id="${thread}"]`);await row.waitFor();assert.match(await row.textContent(),/Spotify Premium/);assert.doesNotMatch(await panel.locator('body').innerText(),/RGA|LEG[0-9A-F]/);
-  await row.click();const dialog=panel.locator('.ps-assigned-dialog');
+  await row.click();const dialog=panel.locator('.problemStockDialog');
   await panel.locator('.ps-log .mp-problem-report').waitFor();await panel.waitForTimeout(800);
   if(!await dialog.count())await panel.locator('.ps-log .mp-problem-report').getByRole('button',{name:/Sifarişi aç|Hesabı aç/}).click();
-  await dialog.getByText(account.email).waitFor();assert.doesNotMatch(await dialog.innerText(),/Geri ödəniş|qaytar/i);
-  await dialog.getByRole('button',{name:'Yeni hesab ver'}).click();
-  await dialog.locator('.ps-assigned-target',{hasText:fresh.email}).click();
-  assert.equal(await dialog.locator('input[type=date]').isVisible(),false);assert.ok((await dialog.locator('input[type=radio]').first().boundingBox()).width<=20);
+  // BR-1: the same window as for a paid order; an account the admin bound has no payment to refund.
+  await dialog.getByText(account.email,{exact:true}).waitFor();assert.doesNotMatch(await dialog.innerText(),/Geri ödəniş|qaytar/i);
+  await dialog.getByRole('button',{name:/Hesab həqiqətən xarabdır/}).click();await dialog.getByRole('button',{name:'Stokdan',exact:true}).click();
+  await dialog.getByRole('button',{name:/^Stokdan ✓$/}).waitFor();
   if(shots)await panel.screenshot({path:shots+'/problem-evezleme-1280.png'});
-  await dialog.getByRole('button',{name:'Əvəzlə',exact:true}).dblclick();await dialog.waitFor({state:'detached'});
+  await dialog.getByRole('button',{name:/^Əvəzləməni göndər/}).dblclick();await dialog.getByText('1 sifarişə əvəzləmə göndərildi.').waitFor();
+  await panel.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
   const now=(await pool.query(`select unit_id from ${S}ready_stock_management where user_id=$1 and unit_id=$2`,[user,fresh.unit])).rowCount;assert.equal(now,1,'the customer has the new account');
   assert.equal((await pool.query(`select 1 from ${S}support_problem_reports where thread_id=$1 and resolved_at is null`,[thread])).rowCount,0);
   await panel.locator('.ps-thread-preview',{hasText:'Hesabınız dəyişdirildi · Spotify Premium'}).waitFor({state:'attached'}).catch(async()=>{

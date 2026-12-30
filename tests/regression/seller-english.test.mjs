@@ -78,6 +78,11 @@ test('seller account language survives another device and English interface stri
     await page.locator('#adminSidebar [data-view="'+route+'"]').first().evaluate(n=>n.click());
     // Ready stock is lazy-mounted, then localized by the team shell observer.
     if(route==='readyStock')await page.locator('#readyStockView').getByRole('heading',{name:'Ready stock by product',exact:true}).waitFor();
+    // The list itself comes after the heading; it must be there, and translated, before it is read.
+    if(route==='readyStock'){
+     await page.locator('#readyStockView .readyStockBrowser').waitFor({state:'attached'});
+     await page.waitForFunction(()=>!/Cəmi:/.test(document.querySelector('#readyStockView').textContent));
+    }
     // The rows arrive after the heading: without this wait an untranslated row was seen only on a fast server.
     if(route==='sellerFinance')await page.locator('#sellerFinanceView .paymentCostRow').first().waitFor();
     await scan(page,'#'+route+'View','seller-'+route+'-'+width);

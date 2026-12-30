@@ -66,6 +66,7 @@
 .problemStockMore{margin-top:5px;color:#ffd84d;text-align:center;font-size:11px}
 .problemStockMore:empty{display:none}
 .problemStockBulkFooter{flex:none;padding-top:8px}
+.problemStockBulkFooter [role=status]{margin:0 0 8px;color:#ff9a9a;font-size:13px;overflow-wrap:anywhere}
 .problemStockDialog .problemStockSend.btn{display:block;width:100%;min-height:44px;margin:0;padding:10px;border:0;border-radius:12px;background:linear-gradient(90deg,#ffd84d,#f0a500);color:#111;font:800 15px "Segoe UI",Arial,sans-serif}
 .problemStockDialog .problemStockSend.btn:disabled{background:#3a3320;color:#a39465}
 @media(width < 768px){

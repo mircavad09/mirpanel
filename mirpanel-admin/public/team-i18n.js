@@ -223,7 +223,7 @@
   ['Boş — satışda','Available — on sale','خالی — فروخت کے لیے','खाली — बिक्री पर'],['Satışda deyil','Not on sale','فروخت کے لیے نہیں','बिक्री पर नहीं'],
   ['Kopyala','Copy','کاپی کریں','कॉपी करें'],['Kopyalandı','Copied','کاپی ہو گیا','कॉपी हुआ'],['Admin','Admin','ایڈمن','एडमिन'],
   ['Kopyalama alınmadı.','Could not copy.','کاپی نہیں ہو سکی۔','कॉपी नहीं हो सका।'],
-  ['Hesab tapılmadı.','No account found.','کوئی اکاؤنٹ نہیں ملا۔','कोई खाता नहीं मिला।'],
+  ['Hesab tapılmadı.','No account found.','کوئی اکاؤنٹ نہیں ملا۔','कोई खाता नहीं मिला।'],['Hesab tapılmadı','No account found','کوئی اکاؤنٹ نہیں ملا','कोई खाता नहीं मिला'],
   ['Hesab reyestri yüklənmədi. Yenidən cəhd edin.','Account registry could not load. Try again.','اکاؤنٹ رجسٹر لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔','खाता रजिस्टर लोड नहीं हुआ। फिर कोशिश करें।']
  ].map(([az,...translations])=>[az,translations]));
  const EXTRA=[
@@ -509,7 +509,11 @@
   ['Bu problemli e-poçt yenidən satışa çıxarıla bilməz.','This faulty account cannot be put back on sale.'],
   ['Stokda uyğun hesab yoxdur.','No compatible stock available.'],
   ['Seçilmiş sifarişin aktiv hesabı dəyişib. Siyahını yeniləyin.','The account for a selected order has changed. Reopen this dialog.'],
-  ['Problemli hesab','Problem account'],['⚠ Problemli hesab','⚠ Problem account'],['Stokdan','From stock'],['📦 Stokdan','📦 From stock'],
+  ['Problemli hesab','Problem account'],['⚠ Problemli hesab','⚠ Problem account'],['Stokdan','From stock'],['Hesabı yalnız admin əvəzləyə bilər.','Only the admin can replace this account.'],
+  ['Yeni məlumat köhnə ilə eynidir. Şifrəni və ya otağı dəyişin.','The new details are the same as the old ones. Change the password or the room.'],
+  ['Bu e-poçt stoka bağlıdır və hazırda seçilə bilmir.','This email belongs to stock and cannot be used right now.'],
+  ['Bu otaq stoka bağlıdır və hazırda seçilə bilmir.','This room belongs to stock and cannot be used right now.'],
+  ['Stokdakı otağın şifrəsi və ya PIN-i uyğun gəlmir. Stokdan seçin.','The password or PIN does not match the stock room. Choose it from stock.'],
   ['Yoxlama tələb olunur','Needs review'],['Satılmayıb','Unsold'],['Satılıb','Sold'],['Müddəti bitib','Expired'],
   ['Otaq adı','Room name'],['Otaq bölgüsü','Room assignments'],['Otaq PIN-i — yalnız bu otaq','Room PIN — this room only'],
   ['Bank təsdiqi gözlənilir','Awaiting bank confirmation'],['Stok tarixi tələb olunur','Stock expiry date required'],

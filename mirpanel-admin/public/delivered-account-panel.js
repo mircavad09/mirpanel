@@ -55,6 +55,8 @@ export function renderDeliveredAccounts(host,data,english=false,inline=false){
    for(const item of account.history||[]){
     const old=el('div',null,'deliveredAccountOld');
     const email=el('s',item.email||t('Məlumat saxlanılmayıb','Not recorded'));email.dataset.i18nData='';old.append(el('small',t('Köhnə hesab','Old account')),email);
+    if(item.email&&account.fields?.some(field=>field.key==='email'&&String(field.value).trim().toLowerCase()===item.email.trim().toLowerCase()))
+     old.replaceChildren(el('small',t('Hesab eynidir, giriş məlumatı yenilənib','Same account, login details renewed')));
     if(Number.isFinite(Date.parse(item.at)))old.append(el('time',date.format(new Date(item.at))));
     unit.append(old);
    }

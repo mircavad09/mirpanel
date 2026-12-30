@@ -7,6 +7,9 @@ const mask=email=>typeof email==='string'&&email.includes('@')?email.slice(0,1)+
 const identity=value=>String(value??'').trim().normalize('NFKC').toLowerCase();
 export function summarizeSoldMatches(rows){
  const buyers=new Map(),seen=new Set(),results=[],accounts=new Map();
+ // A sale that still runs on this e-mail (a new password or another room) is not a broken account.
+ const place=row=>JSON.stringify([identity(row.email)||row.id,String(row.saleKey||row.orderCode||row.eventId||row.id)]);
+ const working=new Set(rows.filter(row=>row.type==='replacement'&&!row.chain?.after&&!row.problemPending).map(place));
  for(const row of [...rows].sort((a,b)=>new Date(b.soldAt)-new Date(a.soldAt)||
   String(a.eventId??'').localeCompare(String(b.eventId??'')))){
   const {kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,replacedAt,expiresOn,customer,memberNumber,customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,replacementEventId,active,shared}=row;
@@ -25,7 +28,7 @@ export function summarizeSoldMatches(rows){
   accounts.set(account,summary);
   if(!summary.seen.has(sale)){
    summary.seen.add(sale);summary.sales++;
-   if(type==='replaced'||chain?.after||problemPending)summary.problem++;
+   if(!working.has(place(row))&&(type==='replaced'||chain?.after||problemPending))summary.problem++;
    else if(active!==false)summary.active++;
    if(type==='replacement'||chain?.before)summary.replacements++;
   }
@@ -115,7 +118,7 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
    where old_room.group_id=r.group_id) or exists(select 1 from public.payment_audit_log a
     where a.entity_id::text=d.order_id::text and a.action='order.stock_problem_pending' and a.metadata->>'deliveryId'=d.id::text and a.metadata->>'currentEvent' is null))`);
  if(!sources.length)return [];
- const {rows}=await db.query(`with events as (${sources.join(' union all ')}), history as (
+ const {rows}=await db.query(`with events(unit_id,order_id,delivery_id,user_id,created_at,event_id,cipher,order_count,stored_code,assignment_id,new_unit_id,priority) as (${sources.join(' union all ')}), history as (
  select *
  from events where order_id is not null or stored_code is not null
  order by unit_id,coalesce(delivery_id::text,order_id::text,stored_code),priority,created_at desc,event_id desc
@@ -191,9 +194,15 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
     row.priority===5?audit?.credentials?.roomName||room:room,row.priority===5?audit?.credentials?.roomCode:pin,
     row.order_code,row.member_number,row.customer]}];
  });
+ // The same e-mail with new login data is one account that goes on, not a step to another account.
+ const renewed=edge=>identity(edge.from)===identity(edge.to);
+ for(let i=projected.length-1;i>=0;i--){
+  const {edge,type,kind}=projected[i];
+  if(type==='replaced'&&edge&&renewed(edge)&&(kind==='account'||edge.fromId===edge.toId))projected.splice(i,1);
+ }
  const bySale=new Map();
  for(const row of projected){
-  if(!row.edge)continue;
+  if(!row.edge||renewed(row.edge))continue;
   const edges=bySale.get(row.saleKey)||[];
   edges.push(row.edge);bySale.set(row.saleKey,edges);
  }

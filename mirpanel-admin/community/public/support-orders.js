@@ -129,6 +129,9 @@ function renderDetail(data,body){
    el('p','Əməkdaş: '+replacement.actor),el('p','Səbəb: '+(replacement.reason||'Qeyd edilməyib')),
    el('p',replacement.durationChanged?'Müddət dəyişib':'Müddət dəyişmir'));
   if(replacement.newEmail)box.append(el('p','YENİ · '+replacement.newEmail,'ps-replacement-new'));
+  if(replacement.newEmail&&replacement.newEmail.trim().toLowerCase()===String(replacement.previousEmail||'').trim().toLowerCase()){
+   box.append(el('p','Hesab eynidir, giriş məlumatı yenilənib'));body.append(box);continue;
+  }
   const retired=el('p','Köhnə hesab (artıq işləmir) · ');
   retired.append(el('s',replacement.previousEmail||'Məlumat saxlanılmayıb'));box.append(retired);
   body.append(box);

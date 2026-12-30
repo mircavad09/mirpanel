@@ -1,4 +1,4 @@
-import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=ms-1';
+import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=br-1a';
 import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
