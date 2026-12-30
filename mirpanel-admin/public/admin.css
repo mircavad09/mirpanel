@@ -1873,7 +1873,7 @@ th {
 .spotifyClaimModal button[aria-pressed]{display:flex;align-items:center;gap:10px}.spotifyClaimModal button[aria-pressed]::before{content:'';width:14px;height:14px;border-radius:50%;border:2px solid #666}.spotifyClaimModal button[aria-pressed=true]::before{border-color:#e8e8ea;background:radial-gradient(#e8e8ea 45%,transparent 50%)}
 
 /* Orders: one section row, one search row, one-line cards that open with a press. */
-#paymentOrdersView .paymentOrderTabs{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+#paymentOrdersView .paymentOrderTabs{display:flex;gap:8px;margin:12px 0 14px;overflow-x:auto;scrollbar-width:none;max-width:100%}
 #paymentOrdersView .paymentOrderTabs[hidden]{display:none}
 #paymentOrdersView .paymentOrderTabs::-webkit-scrollbar,.moChips::-webkit-scrollbar{display:none}
 #paymentOrdersView .paymentOrderTab{display:flex;flex:1 0 auto;gap:7px;align-items:center;justify-content:center;min-height:44px;padding:9px 13px;margin:0;border:1px solid #2f3238;border-radius:10px;background:#16181c;color:#f0f1f4;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -2050,7 +2050,7 @@ th {
  .moDetails{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
- #paymentOrdersView .paymentOrderTabs{gap:6px;margin-bottom:9px}
+ #paymentOrdersView .paymentOrderTabs{gap:6px;margin-block:9px}
  #paymentOrdersView .paymentOrderTab{flex:none;padding:7px 11px;font-size:13px}
  .moChip{min-height:38px}
  .moTool>span{display:none}

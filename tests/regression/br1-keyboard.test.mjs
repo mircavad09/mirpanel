@@ -78,6 +78,12 @@ test('BR-1 phone keyboard: the operator sees the conversation while typing',{tim
    await page.evaluate(()=>keyboard(0));await text.evaluate(n=>n.blur());await settle(page);await p.list(page);const sheet=page.locator('.sc-template-sheet');await text.focus();await page.evaluate(()=>keyboard(380));await settle(page);
    assert(await sheet.isVisible());await sheet.getByRole('option',{name:'Problem formu'}).click();assert.match(await text.inputValue(),/hansı məhsulla bağlı/);await s.c.close();
   }),
+  t.test('a picture that grows late does not push the last message away',async()=>{
+   const s=await open(390,844),{page,text}=s,log=page.locator('.ps-log'),left=()=>log.evaluate(n=>Math.round(n.scrollHeight-n.scrollTop-n.clientHeight));
+   assert(await left()<=2);await log.evaluate(n=>{n.querySelector('.sc-media img').style.cssText='height:520px;max-height:none';n.dispatchEvent(new Event('scroll'));});await settle(page);
+   await text.focus();await page.evaluate(()=>keyboard(380));await settle(page);assert(await left()<=2,'the last message is '+await left()+'px below');
+   await log.evaluate(n=>{n.scrollTop-=320;});await settle(page);await page.evaluate(()=>keyboard(0));await settle(page);assert(await left()>80,'a scroll upwards is respected');await s.c.close();
+  }),
   t.test('the operator has the same screen',async()=>{
    const s=await open(390,844,{who:STAFF,path:'/team'}),{page,text}=s;await text.focus();await page.evaluate(()=>keyboard(380));await settle(page);
    const bar=await box(page,'.sc-bar'),gap=464-bar.y-bar.height;assert(gap>=0&&gap<=8,String(gap));assert((await box(page,'.ps-log')).height>=278);const title=await box(page,'.ps-chat-title');assert(title.height>=44&&title.height<=50,String(title.height));

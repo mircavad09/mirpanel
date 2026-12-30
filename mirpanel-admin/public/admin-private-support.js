@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=br-1a';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=kl-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=br-1c';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  let viewCsrf='',sendCsrf='';
