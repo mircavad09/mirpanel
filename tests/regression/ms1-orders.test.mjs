@@ -39,10 +39,10 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
   const tap=async q=>{const n=page.locator(q).first();await n.waitFor({state:'attached'});await n.evaluate(e=>e.click());};
   await tap('#adminSidebar [data-view="paymentOrders"]');
   const card=o=>page.locator(`#paymentOrdersList [data-payment-order-id="${o.id}"]`);
-  const open=async o=>{await card(o).waitFor();const b=card(o).locator('.paymentOrderCardToggle');if(await b.getAttribute('aria-expanded')!=='true')await b.evaluate(e=>e.click());await card(o).locator('.moDetails').waitFor();return card(o);};
+  const open=async o=>{await card(o).waitFor();const b=card(o).locator('.paymentOrderCardToggle');if(await b.getAttribute('aria-expanded')!=='true')await b.evaluate(e=>e.click());await card(o).locator('.moDetails').waitFor();await card(o).locator('.moInfo').evaluate(e=>{e.open=true;});await card(o).scrollIntoViewIfNeeded();return card(o);};
   const text=async n=>(await n.innerText()).replace(/\s+/g,' ');
   const noOverflow=async where=>assert.deepEqual(await page.evaluate(()=>{const w=innerWidth,out=[];if(document.documentElement.scrollWidth>w)out.push('page '+document.documentElement.scrollWidth);
-   for(const r of document.querySelectorAll('.moCard .moRow'))if(r.offsetParent){const cells=[...r.children].map(e=>[e,e.getBoundingClientRect()]).filter(([,b])=>b.width);for(const [e,b] of cells)if(b.right>r.getBoundingClientRect().right+1)out.push('cell '+e.className);
+   for(const r of document.querySelectorAll('.moCard :is(.moRow,.moHead)'))if(r.offsetParent){const cells=[...r.children].map(e=>[e,e.getBoundingClientRect()]).filter(([,b])=>b.width);for(const [e,b] of cells)if(b.right>r.getBoundingClientRect().right+1)out.push('cell '+e.className);
     for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){const a=cells[i][1],b=cells[j][1];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2&&!/Toggle|Select/.test(cells[i][0].className+cells[j][0].className))out.push(cells[i][0].className+' x '+cells[j][0].className);}}
    return out;}),[],where);
   return {page,c,tap,card,open,text,noOverflow,errors,calls,tab:k=>tap(`[data-payment-order-tab="${k}"]`)};
@@ -62,28 +62,28 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
   await sizes('waiting card: what was asked, no delivery until the reply; an open card survives a refresh',async(p,width)=>{
    await p.tap('[data-payment-pending-stage=customer]');
    const late=await p.open(data.customer[0]),fresh=p.card(data.customer[1]);
-   await late.locator('[data-order-request] dt').first().waitFor();
-   assert.match(await p.text(late.locator('[data-order-request]')),/Səbəb Şifrə səhvdir Göndərilib 26 dekabr, 20:10 Göndərən Nümunə İşçi Müştəri oxuyub 26 dekabr, 22:22/);
-   assert.match(await p.text(late.locator('.moRow')),/3 gündür cavab yoxdur.*|Cavab gözlənilir/);
+   await late.locator('[data-order-request] b').waitFor();
+   assert.equal(await p.text(late.locator('[data-order-request]')),'Müştəridən gözlənilir: Şifrə səhvdir');
+   assert.match(await p.text(late.locator('.moInfo')),/Göndərilib 26 dekabr, 20:10 Göndərən Nümunə İşçi Müştəri oxuyub 26 dekabr, 22:22/);
+   assert.match(await p.text(late.locator('.moHead')),/3 gündür cavab yoxdur.*|Cavab gözlənilir/);
    assert(await late.locator('.moLate').count()>=2&&!await fresh.locator('.moLate').count(),'only an old question is red');
-   await p.open(data.customer[1]);await fresh.locator('[data-order-request] dt').first().waitFor();
-   const unknown=await p.text(fresh.locator('[data-order-request]'));assert.match(unknown,/Müştəri oxuyub Xeyr/);assert.doesNotMatch(unknown,/Göndərən/);
+   await p.open(data.customer[1]);await fresh.locator('[data-order-request] b').waitFor();
+   const unknown=await p.text(fresh.locator('.moInfo'));assert.match(unknown,/Müştəri oxuyub Xeyr/);assert.doesNotMatch(unknown,/Göndərən/);
    for(const card of [late,fresh]){assert.equal(await card.locator('[data-order-delivery]:visible').count(),0);assert.equal(await card.locator('[data-cancel-fulfillment]:visible').count(),1);
     assert.match(await p.text(card),/Müştəri cavab verəndə sifariş özü “Təhvil verilməli” siyahısına keçir\./);assert.doesNotMatch(await p.text(card),/Təhvil qeydi yoxdur|Hazırlanır/);}
-   await late.getByText('musteri@example.com',{exact:true}).waitFor();
+   await late.scrollIntoViewIfNeeded();await late.getByText('musteri@example.com',{exact:true}).waitFor();
    const reads=p.calls.length;await p.tap('#paymentOrdersRefresh');await p.page.waitForFunction(()=>!document.querySelector('#paymentOrdersList[aria-busy]'));
    assert(p.calls.length>=reads);await p.page.waitForTimeout(300);
    assert.equal(await late.locator('.moDetails').isVisible(),true,'a refresh does not close the card');
-   if(width<700)assert((await p.page.locator('.moCard').nth(1).evaluate(n=>n.querySelector('.moRow').getBoundingClientRect().height))<=240);
+   if(width<700)assert((await p.page.locator('.moCard').nth(1).evaluate(n=>n.querySelector('.moHead').getBoundingClientRect().height))<=90);
   });
   await sizes('cancelled cards: full, partial and missing refunds as they are',async(p,width)=>{
    await p.tab('cancelled');const [full,part,none,unpaid]=data.cancelled;
    const seen=[];for(const o of [full,part,none,unpaid]){const c=await p.open(o);await c.locator('.moAccount').getByText(/Hesab verilməyib|kohne@example\.com/).waitFor();seen.push(await p.text(c));assert.equal(await c.locator('[data-order-delivery]').count(),0);}
-   assert.match(seen[0],/Ləğv etdi: Nümunə İşçi.*3,60 ₼.*Səbəb Müştəri fikrini dəyişdi.*Müştəri ödəyib 3,60 ₼ Qaytarılıb 3,60 ₼ Hara MirPanel balansı/);
-   if(width>700){assert.match(seen[0],/balansa qaytarılıb/);assert.match(seen[1],/2,50 ₼ balansa qaytarılıb/);}
-   assert.match(seen[1],/Səbəb Yazılmayıb.*Müştəri ödəyib 5,99 ₼ Qaytarılıb 2,50 ₼/);assert.match(seen[1],/kohne@example\.com/);assert.doesNotMatch(seen[1],/Ləğv etdi|Ləğv edən/,'nobody is invented');
-   assert.match(seen[2],/Qaytarılıb Qaytarılmayıb/);assert.doesNotMatch(seen[2],/balansa qaytarılıb/);
-   assert.match(seen[3],/Ödəniş alınmayıb/);assert.doesNotMatch(seen[3],/qaytarılıb/);
+   assert.match(seen[0],/Ləğv etdi: Nümunə İşçi.*Ödənilib 3,60 ₼ Qaytarılıb 3,60 ₼ Hara Balansa.*Ləğvin səbəbi Müştəri fikrini dəyişdi/);
+   assert.match(seen[1],/Ödənilib 5,99 ₼ Qaytarılıb 2,50 ₼ Hara Balansa.*Ləğvin səbəbi Yazılmayıb/);assert.match(seen[1],/kohne@example\.com/);assert.doesNotMatch(seen[1],/Ləğv etdi|Ləğv edən/,'nobody is invented');
+   assert.match(seen[2],/Qaytarılıb Qaytarılmayıb/);assert.doesNotMatch(seen[2],/Balansa/);
+   assert.match(seen[3],/Ödənilib Alınmayıb/);assert.doesNotMatch(seen[3],/qaytarılıb|Balansa/i);
    for(const s of seen)assert.doesNotMatch(s,technical);
    await p.noOverflow('cancelled');
   });
@@ -92,13 +92,13 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
    await p.card(data.ended[0]).locator('[data-expiring-order-select]').evaluate(n=>n.click());await p.page.getByRole('button',{name:'1 sifarişi təsdiqlə'}).waitFor();
    await p.tab('today');const [first,auto,claim]=data.today;await p.card(first).getByText('Tamamladı: Nümunə İşçi',{exact:true}).waitFor();await p.card(auto).getByText('Avtomatik təhvil',{exact:true}).waitFor();
    const steps=(await p.open(claim)).locator('[data-order-steps]');await steps.getByText('Nümunə Satıcı götürdü').waitFor();
-   assert.match(await p.text(steps),/Sifariş gəldi.*götürdü.*təhvil verdi/);assert.doesNotMatch(await p.text(p.card(claim).locator('.moRow')),/götürdü/,'the heading stays one line');
+   assert.match(await p.text(steps),/Sifariş gəldi.*götürdü.*təhvil verdi/);assert.doesNotMatch(await p.text(p.card(claim).locator('.moHead')),/götürdü/,'the heading stays one line');
    await p.page.locator('#paymentCurrentMonthReport').getByText('Bu gün mənfəət').waitFor();
    await p.tab('pending');await p.card(data.delivery[0]).waitFor();
-   const picture=p.card(data.delivery[0]).locator('.moRow img');await picture.evaluate(async n=>{await n.decode();});
+   const picture=p.card(data.delivery[0]).locator('.moGoods img');await picture.evaluate(async n=>{await n.decode();});
    assert.match(await picture.evaluate(n=>n.currentSrc),/^https:\/\/mirpanel\.com\//);
    const box=await picture.evaluate(n=>{const b=n.getBoundingClientRect();return b.width/b.height;});assert(Math.abs(box-16/9)<.12,'16:9, not '+box);
-   assert.equal(await p.card(data.delivery[4]).locator('.moRow img').count(),0,'no picture is invented');
+   assert.equal(await p.card(data.delivery[4]).locator('.moGoods img').count(),0,'no picture is invented');
   });
   await t.test('a month moves the figures and the list together; the last choice wins; a failure can be retried',async()=>{
    let slow=0,fail=false,release;const gate=new Promise(r=>release=r);
@@ -127,7 +127,7 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
   await sizes('staff see the same cards without any money report',async p=>{
    await p.open(data.delivery[0]);const text=await p.text(p.page.locator('#paymentOrdersView'));assert.doesNotMatch(text,/Alış mayası|Komissiya|qazanc|Qazanc|mənfəət/);
    assert.equal(await p.page.locator('#paymentMonthlyReports').count(),0);
-   await p.tap('[data-payment-pending-stage=customer]');const c=await p.open(data.customer[0]);await c.locator('[data-order-request] dt').first().waitFor();await p.noOverflow('staff');
+   await p.tap('[data-payment-pending-stage=customer]');const c=await p.open(data.customer[0]);await c.locator('[data-order-request] b').waitFor();await p.noOverflow('staff');
   },'staff');
   await t.test('real server: staff and seller answers hold no cost or profit; the seller screen stays English',async()=>{
    const money=/"(finance|costCents|feeCents|profitCents|costPriceSnapshot|profitSnapshot|costEvidence|estimatedProfitCents|purchaseCost)"/;
