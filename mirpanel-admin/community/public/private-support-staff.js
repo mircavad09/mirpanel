@@ -1,5 +1,5 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ms-1';
+import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=cb-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=br-1a';
 import {supportProfilePanel} from './support-profile-panel.js?v=br-1a';
 import {supportLiveFeed,threadMark} from './support-live-client.js?v=ds-1';
@@ -71,7 +71,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   startView:startView||(admin&&!window.MirpanelTeam?userId=>adminRequest('/api/admin/community/customer-view',{method:'POST',body:JSON.stringify({userId,surface:'storefront'})}):null)});
  const extraStates=new Map(),chatPositions=new Map();let composer;
  let noticeMotion=createNoticeMotion(),noticeWave=createNoticeWave();const previousBalanceEvents=new Map();
- if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=ds-1';css.dataset.orderChatStyle='';document.head.append(css);}
+ if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=cb-1';css.dataset.orderChatStyle='';document.head.append(css);}
  const reportTyping=typingReporter(api),typing=typingBubble();
  const mobile=matchMedia('(width < 1024px)'),phone=matchMedia('(width < 768px),(height < 500px) and (width < 1024px)'),viewport=window.visualViewport;
  const tablet=matchMedia('(768px <= width < 1280px)'),english=window.MirpanelTeam?.role==='seller';
@@ -484,6 +484,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     }
     for(const m of [...d.messages,...changes])if(m.seq&&(!changes.includes(m)||messages.has(m.id)))messages.set(m.id,m);
     d.more=historyMore;d.revision=nextRevision;d.overview??=thread?.overview;d.orderEvents??=thread?.orderEvents;
+    if(d.infoEvents&&d.orderEvents)d.orderEvents=[...d.orderEvents.filter(event=>event.kind!=='info'),...d.infoEvents];
     if(d.readOrderEvents?.length&&d.orderEvents){
      // 'id|time' is a card without its own row: a later event under the same id stays unread.
      const read=new Set(d.readOrderEvents),timed=new Map(d.readOrderEvents.filter(x=>x.includes('|')).map(x=>x.split('|')));

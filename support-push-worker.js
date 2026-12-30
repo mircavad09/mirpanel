@@ -7,10 +7,10 @@ const orderCode=value=>/^[A-Za-z0-9-]{1,40}$/.test(value||'');
 async function showOrder(d){
  if(!/^[a-f0-9-]{36}$/i.test(d.id||''))return;let v;
  try{const r=await fetch('/api/community/profile-push/check?event='+d.id,{credentials:'include',cache:'no-store'});if(!r.ok)return;v=await r.json();if(!v.allowed||!orderCode(v.order)||!await once(d.id))return;}catch{return;}
- await self.registration.showNotification('MirPanel',{body:v.text,icon:'/assets/logo.png',tag:'mirpanel-order-'+d.id,renotify:false,data:{order:v.order}});
+ await self.registration.showNotification('MirPanel',{body:v.text,icon:'/assets/logo.png',tag:'mirpanel-order-'+d.id,renotify:false,data:{order:v.order,card:v.card}});
 }
 self.addEventListener('push',event=>event.waitUntil((async()=>{let d;try{d=event.data.json();}catch{return;}if(d?.kind==='order')return showOrder(d);if(!/^[a-f0-9-]{36}$/i.test(d?.id||'')||!/^[a-f0-9-]{36}$/i.test(d?.thread||''))return;
  try{const r=await fetch('/api/community/support/push/check?id='+d.thread+'&event='+d.id,{credentials:'include',cache:'no-store'});if(!r.ok||!(await r.json()).allowed||!await once(d.id))return;}catch{return;}
  await self.registration.showNotification('MirPanel canlı dəstək',{body:'MirPanel dəstəyi sizə cavab verdi',icon:'/assets/logo.png',tag:'mirpanel-support-'+d.id,renotify:false,data:{thread:d.thread}});
 })()));
-self.addEventListener('notificationclick',e=>{e.notification.close();const {thread:id,order}=e.notification.data||{},path=orderCode(order)?'/profil?tab=sifarislerim&order='+order:/^[a-f0-9-]{36}$/i.test(id||'')?'/?support='+id:null;if(!path)return;e.waitUntil((async()=>{const url=self.location.origin+path,windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of windows)if(new URL(c.url).origin===self.location.origin){await c.navigate(url);await c.focus();return;}await self.clients.openWindow(url);})());});
+self.addEventListener('notificationclick',e=>{e.notification.close();const {thread:id,order,card}=e.notification.data||{},path=/^[a-f0-9-]{36}$/i.test(card||'')?'/?chatCard='+card:orderCode(order)?'/profil?tab=sifarislerim&order='+order:/^[a-f0-9-]{36}$/i.test(id||'')?'/?support='+id:null;if(!path)return;e.waitUntil((async()=>{const url=self.location.origin+path,windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of windows)if(new URL(c.url).origin===self.location.origin){await c.navigate(url);await c.focus();return;}await self.clients.openWindow(url);})());});

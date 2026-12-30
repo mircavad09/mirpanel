@@ -70,7 +70,8 @@
    try{const r=await fetch('/api/payments/my-orders/'+encodeURIComponent(req.orderId)+'/info-request',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Göndərilmədi. Yenidən cəhd edin.');
     req.status='customer_updated';req.customerStatus='delivery_waiting';req.statusLabel=d.statusLabel||(password?'Hazırlanır':'Təhvil gözlənilir');
     requests=requests.map(r=>r.id===req.id?req:r);
-    for(const i of form.querySelectorAll('input,textarea'))i.value='';paintCard(req,true);cardRefresh(req.orderId);}
+    for(const i of form.querySelectorAll('input,textarea'))i.value='';paintCard(req,true);cardRefresh(req.orderId);
+    if(req.id)window.dispatchEvent(new CustomEvent('mirpanel:order-info-sent',{detail:{requestId:req.id,orderId:req.orderId,from:'order'}}));}
    catch(err){error.textContent=err.message;}finally{busy=false;send.disabled=false;void load();}
   };
  }
@@ -126,5 +127,10 @@
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load);else load();
  window.addEventListener('mirpanel:orders-loaded',()=>{if(!loaded)void load();else paint();});
  window.addEventListener('mirpanel:account',event=>{const key=event.detail?.user_id||event.detail?.id||null;if(key===accountKey)return;accountKey=key;epoch++;requests=[];loaded=true;paint();loaded=false;if(key&&document.getElementById('browserOrders'))void load();});
+ // The same request answered in the chat card of this page.
+ window.addEventListener('mirpanel:order-info-sent',event=>{
+  const req=event.detail?.from==='chat'&&requests.find(r=>r.id===event.detail.requestId);if(!req)return;
+  req.status='customer_updated';req.customerStatus='delivery_waiting';req.statusLabel=req.reason==='password'?'Hazırlanır':'Təhvil gözlənilir';paintCard(req,true);cardRefresh(req.orderId);void load();
+ });
  setInterval(()=>{if(!document.hidden&&document.getElementById('browserOrders'))void load();},15000);
 })();

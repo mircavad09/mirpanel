@@ -1,10 +1,10 @@
 import {openProblemForm} from './support-problem-ui.js?v=ms-1';
 import {supportLiveFeed} from './support-live-client.js?v=ds-1';
 import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=kl-1';
-import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
+import {staffSupportAfterHours,staffSupportDay,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=ms-1';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ms-1';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=cb-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=ms-1';
@@ -85,20 +85,57 @@ export function mountPrivateSupport(host){
  // An order's "Operatora yaz" only types the order number; the customer writes and sends the message.
  const takeDraft=()=>{const note=window.MirpanelSupportDraft;if(typeof note!=='string'||!note||readOnly()||data.authenticated!==true)return;delete window.MirpanelSupportDraft;if(!text.value.includes(note.trim())){text.value=text.value.trim()?text.value.trimEnd()+'\n'+note:note;syncSend();}if(opened)requestAnimationFrame(()=>{text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length);});};
  window.addEventListener('mirpanel:support-draft',takeDraft);
+ const cardParam=new URLSearchParams(location.search).get('chatCard');let wantedCard=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cardParam||'')?cardParam.toLowerCase()+':info':null;
  const previewNote=el('p','Müştəri kimi baxış · çat yalnız oxumaq üçündür.','support-private-status');previewNote.hidden=!readOnly();panel.insertBefore(previewNote,form);
  const notifications=customerNotifications(host,{call,start,getData:()=>data,askQuestion:question=>{
   if(readOnly())return;
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },openHelp:()=>faq.openHelp(),open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=ds-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=cb-1';document.head.append(cardStyles);
  let orderCards=[],motionAccount=null,motionThread=null,orderMotion=createNoticeMotion(),balanceMotion=createNoticeMotion(),firstOrderFeed=true;
  let noticeWave=createNoticeWave();
+ // Cards with a form keep their node while nothing about them changed, so a half-written answer survives new messages.
+ const infoNodes=new Map(),shownInfo=new Set();let infoKnown,seekInfo=false;
+ const infoNode=event=>{
+  const key=JSON.stringify([event.state,event.answered,event.note,event.resetLink,event.image,event.lines,event.orderCode,event.at,event.changedAt,readOnly()]),old=infoNodes.get(event.id);
+  if(old?.key===key)return old.node;
+  const node=orderChatCard(event,{send:readOnly()?null:sendInfo});infoNodes.set(event.id,{key,node});return node;
+ };
+ const answered=()=>({state:'sent',answered:true,note:undefined,resetLink:undefined,customerRead:true});
+ async function sendInfo(event,values){
+  let r,d={};
+  try{r=await fetch('/api/payments/my-orders/'+encodeURIComponent(event.orderId)+'/info-request',{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:event.requestId,...(event.productLineId?{productLineId:event.productLineId}:{}),...values})});d=await r.json().catch(()=>({}));}
+  catch{orderFeed.refresh();throw Error('Bağlantı alınmadı. Yenidən cəhd edin.');}
+  if(!r.ok){if(r.status===409)orderFeed.refresh();throw Error(d.error||'Göndərilmədi. Yenidən cəhd edin.');}
+  orderFeed.patch(event.id,answered());
+  // The answered card is shorter: its green title stays in sight.
+  {const top=infoNodes.get(event.id)?.node.getBoundingClientRect().top-area.getBoundingClientRect().top;if(chatVisible()&&top<8){area.scrollTop+=top-8;recordScroll();}}
+  window.dispatchEvent(new CustomEvent('mirpanel:order-info-sent',{detail:{requestId:event.requestId,orderId:event.orderId,from:'chat'}}));
+  orderFeed.refresh();
+ }
+ window.addEventListener('mirpanel:order-info-sent',e=>{if(e.detail?.from==='chat'||!e.detail?.requestId)return;orderFeed.patch(e.detail.requestId+':info',answered());orderFeed.refresh();});
+ // Opening the chat shows the unanswered card once, wherever its day is.
+ function showInfo(){
+  if(!seekInfo||!chatVisible())return;
+  const waiting=orderCards.filter(card=>card.kind==='info'&&card.state==='waiting'&&card.customerRead!==true&&!shownInfo.has(card.id));
+  const target=orderCards.find(card=>card.id===wantedCard)||waiting.at(-1),node=target&&infoNodes.get(target.id)?.node;
+  if(!node?.isConnected)return;
+  seekInfo=false;wantedCard=null;shownInfo.add(target.id);
+  const box=node.getBoundingClientRect(),root=area.getBoundingClientRect();
+  area.scrollTop+=box.top-root.top-Math.max(8,(root.height-box.height)/2);position={top:area.scrollTop,bottom:scroll()};
+ }
+ for(const type of ['wheel','touchmove','keydown'])area.addEventListener(type,()=>{seekInfo=false;},{passive:true});
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
  const orderFeed=orderChatFeed({
   account:()=>account,
   active:()=>data.authenticated===true&&!window.MirpanelPreview&&!window.MirpanelManagement,
-  changed:(cards,nextPage,history)=>{orderCards=cards;firstOrderFeed=history;orderHistory.hidden=nextPage==null;render();saveView();},
+  changed:(cards,nextPage,history)=>{
+   orderCards=cards;firstOrderFeed=history;orderHistory.hidden=nextPage==null;render();saveView();
+   // The badge counts these cards too; without an open conversation nothing else would ask for the new number.
+   const known=JSON.stringify(cards.filter(card=>card.kind==='info').map(card=>[card.id,card.state]));
+   if(known!==infoKnown){const first=infoKnown===undefined;infoKnown=known;if(!first||known!=='[]')void refresh();}
+  },
   present:event=>{
    if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
    const showTime=()=>{const node=[...list.querySelectorAll('[data-order-chat]')].find(n=>n.dataset.orderChat===event.id);if(node&&toggle.getAttribute('aria-expanded')==='true'){node.dataset.chatRevealed='';node.scrollIntoView({block:'nearest'});}};
@@ -137,7 +174,7 @@ export function mountPrivateSupport(host){
  function place(){
   if(!chatVisible())return;
   area.scrollTop=!position||position.bottom?area.scrollHeight:position.top;
-  placed=true;
+  placed=true;showInfo();
  }
  text.addEventListener('input',()=>{syncSend();saveView();});
  let logFingerprint,loadFailed=false;
@@ -156,6 +193,11 @@ export function mountPrivateSupport(host){
    const animate=new Set([...orderMotion(orderCards,{history:firstOrderFeed}),...balanceMotion(balanceEvents)]);
    const wave=noticeWave(timeline);
    const appendEvent=event=>{
+    if(event.kind==='info'){
+     const day=staffSupportDay(event.at);if(day!=='Bu gün'){list.append(el('div',day,'mp-info-day'));openDay=day;}
+     list.append(infoNode(event));return;
+    }
+    dayAfterInfo(event.at);
     const node=orderChatCard(event,{reply:m=>extras.reply(m),animate:animate.has(event.id),wave:wave(event)});
     if(event.readSeq)node.dataset.readSeq=event.readSeq;
     // Reply to a notice from the same press-and-hold menu as a message.
@@ -163,7 +205,10 @@ export function mountPrivateSupport(host){
     if(answer){const box=el('div',null,'sc-message-actions');messageMenu(node,box,{id:event.id},{reply:()=>answer.click(),error:s=>state.textContent=s,lift:true,target:()=>node.querySelector('.mp-chat-order')||node});answer.hidden=true;node.append(box);}
     list.append(node);
    };
+   // An older card stands under its own day; what follows it gets its day back.
+   let openDay='';const dayAfterInfo=at=>{if(!openDay)return;const day=staffSupportDay(at);if(day!==openDay)list.append(el('div',day,'mp-info-day'));openDay='';};
    logFingerprint=fingerprint;
+   const typed=list.contains(document.activeElement)&&document.activeElement.closest('.mp-info-form')?document.activeElement:null,caret=typed&&[typed.selectionStart,typed.selectionEnd];
    list.replaceChildren();
    let orderIndex=0,above=null;
    // One run of the same sender: the name stands over the first message, the picture beside the last.
@@ -190,10 +235,12 @@ export function mountPrivateSupport(host){
     // The time and the ticks stand once under a run, unless they really differ.
     row.classList.toggle('sc-run-quiet',more&&Boolean(m.read)===Boolean(below.read)&&Date.parse(below.created_at)-Date.parse(m.created_at)<300000);
     above=m;
+    dayAfterInfo(m.created_at);
     list.append(row);
    }
    while(orderIndex<timeline.length)appendEvent(timeline[orderIndex++]);
-   for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();list.append(row);}
+   for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();dayAfterInfo(Date.now());list.append(row);}
+   if(typed?.isConnected&&document.activeElement!==typed){typed.focus({preventScroll:true});try{typed.setSelectionRange(...caret);}catch{/* E-mail fields keep no caret. */}}
   }
   const aiTyping=aiEnabled()&&(optimisticTyping||data.typingIsAI);
   const typeSender=aiTyping?'bot':'staff';
@@ -208,7 +255,7 @@ export function mountPrivateSupport(host){
   syncSend();previewNote.hidden=!readOnly();text.disabled=busy||readOnly();for(const b of form.querySelectorAll('.sc-tools button'))b.disabled=busy||readOnly();handoff.disabled=busy||readOnly();paintHeader();older.hidden=!data.more;badge.hidden=!(data.unread>0);badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
-  mark();
+  showInfo();mark();
  }
  let headerTimer;
  function paintHeader(){
@@ -229,7 +276,7 @@ export function mountPrivateSupport(host){
   if(same&&d.thread&&Date.parse(data.thread?.lastCustomerAt)>(Date.parse(d.thread.lastCustomerAt)||0))d.thread.lastCustomerAt=data.thread.lastCustomerAt;
   if(same&&d.messages?.length&&latest(d.messages)<latest([...messages.values()]))d={...d,thread:{...d.thread,mode:data.thread.mode,status:data.thread.status,assigned:data.thread.assigned,operatorName:data.thread.operatorName,operator:data.thread.operator}};
   if(same&&d.thread)for(const key of ['staffReadSeq','customerReadSeq'])d.thread[key]=String(BigInt(d.thread[key]||0)>BigInt(data.thread[key]||0)?d.thread[key]||0:data.thread[key]||0);
-  const signedIn=data.authenticated===true;const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
+  const signedIn=data.authenticated===true,infoChanged=d.infoMark!==undefined&&d.infoMark!==(data.infoMark??'');const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();else if(infoChanged)orderFeed.refresh();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
  const readOrderCards=new Set();
  const queuedReadSeq=new Map();
  let receiptFrame;
@@ -248,7 +295,9 @@ export function mountPrivateSupport(host){
    data.unread=d.unread??data.unread;render();
   }).concat(cards.length?[Promise.all(Array.from({length:Math.ceil(cards.length/100)},(_,i)=>readChatBell(cards.slice(i*100,(i+1)*100).map(key=>key.split('|')[0])))).then(ok=>{
    if(ok.includes(false))throw Error('ORDER_RECEIPT');
-   if(epoch===turn)for(const id of cards)readOrderCards.add(id);
+   if(epoch!==turn)return;
+   for(const id of cards)readOrderCards.add(id);
+   if(cards.some(id=>id.split('|')[0].endsWith(':info')))void refresh();
   })]:[]));
   if(results.some(result=>result.status==='rejected'))throw Error('READ_RECEIPT_RETRY');
  },canRead);
@@ -273,6 +322,8 @@ export function mountPrivateSupport(host){
   });
  }
  new ResizeObserver(mark).observe(list);
+ // The phone's keyboard makes the chat shorter: the button under the field stays in sight.
+ new ResizeObserver(()=>{const active=document.activeElement;if(list.contains(active))active.closest('.mp-info-form')?.querySelector('.mp-info-send')?.scrollIntoView({block:'nearest'});}).observe(area);
  let feed;function connectFeed(){feed??=supportLiveFeed('/api/community/support/events',refresh,{reconnectOnWake:true});}
  async function start(){if(data.thread&&data.thread.status!=='closed')return data.thread.id;if(!startTask){const before=chosenThread;startTask=call('start',{},'',{keepalive:true}).then(d=>{if(!stopped&&chosenThread===before){chosenThread=d.thread.id;if(!account)guestView=d.guestView||null;absorb(d,true);}return d.thread.id;}).finally(()=>startTask=null);}const id=await startTask;if(!stopped){connectFeed();feed.reconnect();}return id;}
  function queue(body,extra={}){if(stopped||readOnly()||extras.state.preparing)return;if(data.authenticated===false){guestGate(true);return;}if(!extra.topic&&!extra.handoff&&data.guestLimitReached&&!data.authenticated){login.hidden=false;state.textContent='Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin';return;}const draft=extra.faqHandoff!==undefined?{}:{...extras.state,...(extras.state.reply?.order&&(extra.topic||extra.handoff)?{reply:null}:{})},threadId=data.thread?.status!=='closed'?data.thread?.id:null;if(!extra.topic&&!extra.handoff){text.value='';text.style.height='';extras.clear();reportTyping.sent();text.focus({preventScroll:true});}if(aiEnabled()&&!draft.file&&!extra.handoff&&!extra.topic&&(!data.thread||data.thread.mode==='bot'||data.thread.mode==='agent'&&!data.thread.operator)){optimisticTyping=new Date(Date.now()+22000).toISOString();}jumpToLatest=true;const files=!extra.topic&&!extra.handoff&&draft.files?.length?draft.files:[{}];for(const [i,file] of files.entries())outbox.enqueue({body:i===0?body:'',extra,draft:{...draft,...file},payload:file.file||draft.problemPrompt?undefined:{...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},threadId,queueKey:'customer'});}
@@ -304,7 +355,7 @@ export function mountPrivateSupport(host){
    if(data.accountId===accountId&&data.thread?.id===result.thread?.id)absorb(result);
   }catch{if(greetingCheckedFor===accountId)greetingCheckedFor=null;}
  }
- window.addEventListener('mirpanel:support-open',e=>{opened=e.detail===true;tick();placed=false;if(opened){requestAnimationFrame(place);void refresh().then(()=>{takeDraft();return checkFirstOpen();});}else{typing.clear();saveView();}});
+ window.addEventListener('mirpanel:support-open',e=>{opened=e.detail===true;seekInfo=opened;tick();placed=false;if(opened){requestAnimationFrame(place);void refresh().then(()=>{takeDraft();return checkFirstOpen();});}else{typing.clear();saveView();}});
  area.addEventListener('scroll',()=>{recordScroll();if(scroll())fresh.hidden=true;mark();});
  window.addEventListener('online',()=>{receipts.wake();mark();void refresh();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){receipts.wake();mark();void refresh();}});
  window.addEventListener('mirpanel:support-thread',event=>{const id=event.detail?.threadId;if(!/^[a-f0-9-]{36}$/i.test(id||''))return;const open=()=>{if(stopped)return;if(busy){setTimeout(open,100);return;}if(chosenThread!==id){messages.clear();data={thread:null,messages:[]};}chosenThread=id;jumpToLatest=true;void refresh();};open();});
@@ -312,7 +363,7 @@ export function mountPrivateSupport(host){
   delete window.MirpanelSupportDraft;epoch++;life.abort();life=new AbortController();void notifications.accountChange();feed?.stop();feed=null;
   data={thread:null,messages:[]};faq.reset();guestView=null;messages.clear();outbox.clear();position=null;placed=false;chosenThread='';
   guestGate(false);if(!keepGuestDraft){text.value='';extras.clear();}
-  busy=false;startTask=null;receipts.reset();queuedReadSeq.clear();readOrderCards.clear();fresh.hidden=true;orderFeed.reset();clearView();render();
+  busy=false;startTask=null;receipts.reset();queuedReadSeq.clear();readOrderCards.clear();fresh.hidden=true;infoNodes.clear();shownInfo.clear();infoKnown=undefined;orderFeed.reset();clearView();render();
  }
  function switchAccount(next){
   if(next===account)return;
@@ -339,5 +390,5 @@ export function mountPrivateSupport(host){
    if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
   }
  }catch{}
- void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();takeDraft();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();takeDraft();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp||wantedCard)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();if(wantedCard&&data.authenticated===false)guestGate(true);});
 }

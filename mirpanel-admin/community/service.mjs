@@ -20,6 +20,7 @@ import {supportFaq} from './support-faq.mjs';
 import {supportAISettings,supportAIStats} from './support-ai-reply.mjs';
 import {supportLinkDirectory,legacySupportTranscript,SUPPORT_CHAT_VERSION} from './support-links.mjs';
 import {ensureChatNotices} from './chat-notices.mjs';
+import {ensureInfoChat} from './order-info-chat.mjs';
 import {ensurePrivateSupport,supportCustomer as privateCustomer,supportStaff as privateStaff,supportAssist,supportIdentity,newSupportGuest,adoptSupportGuest,supportOrderDetail,supportListAvatar} from './private-support.mjs';
 import {backfillReviewingTopups} from './balance-chat.mjs';
 import {createSupportPush,ensureSupportPush} from './support-push.mjs';
@@ -125,7 +126,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
-  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureChatNotices(pool);void backfillReviewingTopups(workerPool).catch(()=>console.warn('TOPUP_CHAT_BACKFILL_FAILED'));await ensureSupportPush(pool);await ensureOrderPush(pool);await ensureProfileSettings(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
+  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureChatNotices(pool);void backfillReviewingTopups(workerPool).catch(()=>console.warn('TOPUP_CHAT_BACKFILL_FAILED'));await ensureSupportPush(pool);await ensureOrderPush(pool);await ensureInfoChat(pool);await ensureProfileSettings(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
    void scanUnreadableDeliveries(pool,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))
     .catch(()=>console.warn('DELIVERY_CREDENTIAL_SCAN_FAILED'));}
   const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
@@ -377,7 +378,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
- if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=kl-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=br-1c"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=kl-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=cb-1"></script></body></html>');return true;}
  if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
   res.setHeader('Cache-Control','no-store');
   json(res,200,{online:supportEvents.operatorOnline});return true;

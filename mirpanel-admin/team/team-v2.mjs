@@ -16,6 +16,7 @@ import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
 import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,spotifyClaimTransition} from './spotify-two-sellers.mjs';
 import {retryAllowed} from '../community/mail-monitor.mjs';
+import {notifyCustomerThread} from '../community/chat-notices.mjs';
 
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
@@ -388,6 +389,8 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
+    // Open chats draw the card at once. The report is already saved, so a failure here changes nothing.
+    if(owner)await notifyCustomerThread(c,owner).catch(()=>{});
     return {queuedMail:!!owner,product,id,orderId:order.id,userId:owner,createdAt:request.created_at,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
@@ -494,7 +497,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     await c.query('begin');
     // Only the order's owner (user_id) can answer; another account gets 403.
     await c.query('select id from public.payment_orders where id=$1 for update',[orderId]);
-    const r=(await c.query(`select id,user_id,reason,status,requested_role,product_line_id from ${S}order_info_requests where order_id=$1 and status<>'resolved' for update`,[orderId])).rows[0];
+    const r=(await c.query(`select id,user_id,reason,note,status,requested_role,product_line_id from ${S}order_info_requests where order_id=$1 and status<>'resolved' for update`,[orderId])).rows[0];
     const owner=(await c.query(`select o.id,o.status,o.completed_at,o.quantity,o.checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id and l.user_id=$2 where o.id=$1`,[orderId,userId])).rows[0];
     if(!owner||r?.user_id!=null&&r.user_id!==userId)throw fail(404,'Sifariş tapılmadı.');
     if(!r||isClosedPasswordOrder(owner)&&!(r.reason==='password'&&r.requested_role==='seller'&&await sellerCorrectionDelivery(c,owner,await correctionRequestSeller(c,orderId),security)))throw fail(409,'Sorğu artıq bağlanıb.');
@@ -503,14 +506,17 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     if(b?.requestId!=null&&b.requestId!==r.id)throw fail(409,'Daha yeni sorğu var. Səhifəni yeniləyin.');
     const fields=r.reason==='password'?['password','email']:PROBLEM_REASONS[r.reason].fields,values={};
     for(const f of fields){const v=b?.[f];if(v==null||v==='')continue;const s=String(v).trim();if(!s||s.length>200||/[\u0000-\u001f]/.test(s))throw fail(400,'Məlumat düzgün deyil.');if(f==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw fail(400,'E-poçt ünvanı düzgün deyil.');values[f]=s;}
-    if((!Object.keys(values).length&&fields.length)||(r.reason==='password'&&!values.password))throw fail(400,'Yeni məlumatı yazın.');
     const note=b?.note?String(b.note).trim().slice(0,500):'';if(note)values.note=note;
+    // "Other" asks a question of its own: the written answer is the information.
+    const answered=note&&r.reason==='other'&&!isNoAccess(r.reason,r.note);
+    if((!Object.keys(values).some(key=>key!=='note')&&!answered&&fields.length)||(r.reason==='password'&&!values.password))throw fail(400,'Yeni məlumatı yazın.');
     if(r.product_line_id)values.productLineId=r.product_line_id;
     await c.query(`update ${S}order_info_requests set status='customer_updated',update_cipher=$2,updated_fields=$3,updated_at=clock_timestamp(),customer_responded_at=clock_timestamp(),user_id=coalesce(user_id,$4) where id=$1`,[r.id,security.encryptSecret(JSON.stringify(values)),JSON.stringify(Object.keys(values).filter(k=>k!=='note'&&k!=='productLineId')),userId]);
     const claim=(await spotifyClaimRows(c,[orderId])).get(orderId);
     if(claim?.waiting)await changeSpotifyClaim(c,{id:orderId},[],null,'reply');
     await audit(c,{id:null,login:'müştəri',role:'customer'},'order.customer-update',orderId,{fields:Object.keys(values).filter(k=>k!=='note'&&k!=='productLineId'),reason:r.reason});
     await c.query('commit');
+    await notifyCustomerThread(c,userId).catch(()=>{});
     return {ok:true,status:'customer_updated',customerStatus:'delivery_waiting',statusLabel:r.reason==='password'?'Hazırlanır':'Təhvil gözlənilir'};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },

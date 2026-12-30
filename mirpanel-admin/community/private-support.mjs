@@ -6,6 +6,7 @@ import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../t
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount,problemThanks} from "./support-problem-form.mjs";
 import {adminOrderChatTimeline,resolveOrderChatReply,noticeTexts,orderReceiptChanges} from './order-chat.mjs';
+import {infoChatState,infoTeamCards} from './order-info-chat.mjs';
 import {ensureChatNotices,latestNoticeSql} from './chat-notices.mjs';
 import {customerOrderBook} from './support-customer-orders.mjs';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
@@ -346,8 +347,9 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   const threads=(await c.query(`select * from ${S}support_threads where (user_id=$1 or (user_id is null and guest_hash=$2)) order by (status<>'closed') desc,updated_at desc limit 30`,[identity.userId,identity.guestHash])).rows;
   let t=q.id?await owned(c,identity,q.id, q.revision!==undefined):threads[0];
   const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
+  const info=await infoChatState(c,identity.userId);
   const guestUsed=!identity.userId&&identity.guestHash?!!(await c.query(`select 1 from ${S}support_guest_usage where guest_hash=$1 and first_message is not null`,[identity.guestHash])).rowCount:false;
-  result={config:cfg,...(t?await transcript(c,t,q,viewer):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
+  result={config:cfg,...(t?await transcript(c,t,q,viewer):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread:unread+info.unread,infoMark:info.mark,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
  }else if(action==='start'){
   if(!identity.userId&&!identity.guestHash)throw fail(401,'Dəstək sessiyası alınmadı.');
   await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.userId||identity.guestHash]);
@@ -381,7 +383,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
   else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:(await problemChoices(c,identity.userId,loadCatalog)).map(({assignment,...choice})=>choice)};}
   else if(action==='thread')result=await transcript(c,t,q,viewer);
-  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,customerReadSeq:String(t.customer_read_seq),unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
+  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,customerReadSeq:String(t.customer_read_seq),unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)+(await infoChatState(c,identity.userId)).unread};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
   else if(action==='send'&&b.problemReport){
    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb.');
@@ -676,7 +678,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
    if(overview)result.overview={...overview,registeredAt:profile?.registered_at};
    if(overview&&!adminTimeline)result.orderEvents=await adminOrderChatTimeline(c,t.user_id);
-   else if(!adminTimeline&&canViewOrders)result.readOrderEvents=await orderReceiptChanges(c,t.user_id);
+   else if(!adminTimeline&&canViewOrders){result.readOrderEvents=await orderReceiptChanges(c,t.user_id);result.infoEvents=await infoTeamCards(c,t.user_id);}
   }
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
    const {entries,counts,terms}=await customerOrderBook(c,t.user_id),buckets=new Map(entries.map(x=>[x.id,x.bucket]));

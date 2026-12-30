@@ -1,5 +1,6 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=ds-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=cb-1';
+import {orderInfoCard,orderInfoStep} from './order-info-card.js?v=cb-1';
 import {supportDate} from './support-staff-display.js?v=ms-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
@@ -144,6 +145,7 @@ function noticeMessage(event,{admin=false,reply}){
 export function orderChatCard(event,options={}){
  const {admin=false,openOrder,animate=false,wave}=options;
  if(event.kind==='topup')return topupCard(event,options);
+ if(event.kind==='info')return orderInfoCard(event,options);
  if(['balance','refund'].includes(event.kind))return balanceCard(event,options);
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const itemNotice=(paid&&(event.lines?.length>1||event.lines?.[0]?.itemIndex!=null))||event.kind==='replacement'||(event.kind==='completed'&&event.progress&&(event.itemIndex!=null||event.lines?.length===1));
@@ -218,7 +220,7 @@ export function orderChatCard(event,options={}){
 }
 
 export function orderChatFeed({changed,present,active,account}){
- let items=new Map(),pending=[],nextPage=null,running=false,generation=0,paused=false,routing=false,holdUntil=0,loaded=false;
+ let items=new Map(),pending=[],nextPage=null,running=false,again=false,generation=0,paused=false,routing=false,holdUntil=0,loaded=false;
  const path='/api/community/order-chat';
  const afterCheckout=()=>location.pathname==='/odenis'||location.pathname.startsWith('/odenis/epoint/')||
   Boolean(document.querySelector('[data-order-chat-success],[data-order-chat-pending]')?.getClientRects().length);
@@ -229,6 +231,8 @@ export function orderChatFeed({changed,present,active,account}){
   const r=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000),...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
   if(!r.ok)throw Error();return r.json();
  }
+ // A card with a form changes in place: answered, delivered or read.
+ const newer=event=>{const old=items.get(event.id);return event.kind==='info'&&orderInfoStep(event)>=orderInfoStep(old)&&JSON.stringify(event)!==JSON.stringify(old);};
  async function refresh(page=0){
   if(running||paused||!active()||document.hidden)return;
   running=true;const gen=generation;
@@ -238,7 +242,7 @@ export function orderChatFeed({changed,present,active,account}){
    if(!page){pending=d.pending||[];if(!items.size)nextPage=d.nextPage;}
    else nextPage=d.nextPage;
    let altered=false;
-   for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)||event.at!==items.get(event.id).at&&!pending.includes(event)){items.set(event.id,event);altered=true;}
+   for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)||event.at!==items.get(event.id).at&&!pending.includes(event)||newer(event)){items.set(event.id,event);altered=true;}
    if(!page&&permitted()&&location.pathname==='/'&&new URLSearchParams(location.search).get('chatHome')==='1'&&focus&&[...items.values()].some(e=>e.kind==='paid'&&e.orderCode===focus))void playCheckoutSound('order-home',focus);
    if(altered||page||!loaded)update(!loaded||!!page);loaded=true;
    if(!page&&permitted()&&pending.length){
@@ -254,7 +258,7 @@ export function orderChatFeed({changed,present,active,account}){
      break;
     }
    }
-  }catch{}finally{running=false;if(gen!==generation&&active()&&!paused)queueMicrotask(()=>refresh());}
+  }catch{}finally{running=false;if((again||gen!==generation)&&active()&&!paused){again=false;queueMicrotask(()=>refresh());}}
  }
  const wake=()=>void refresh();
  const timer=setInterval(wake,15000);
@@ -262,6 +266,6 @@ export function orderChatFeed({changed,present,active,account}){
  window.addEventListener('mirpanel:route-leave',()=>{routing=true;});
  for(const event of ['mirpanel:route-ready','mirpanel:navigated'])window.addEventListener(event,()=>{routing=false;wake();});
  window.addEventListener('pagehide',()=>paused=true);window.addEventListener('pageshow',()=>{paused=false;routing=false;wake();});
- return {refresh:wake,restore(cards,page){items=new Map(cards.map(event=>[event.id,event]));nextPage=page;update();},
+ return {refresh(){if(running)again=true;else wake();},patch(id,changes){const old=items.get(id);if(old&&orderInfoStep({...old,...changes})>orderInfoStep(old)){items.set(id,{...old,...changes});update(false);}},restore(cards,page){items=new Map(cards.map(event=>[event.id,event]));nextPage=page;update();},
   snapshot:()=>({cards:[...items.values()],page:nextPage}),older:()=>{if(nextPage!==null)void refresh(nextPage);},reset(){generation++;items=new Map();pending=[];nextPage=null;holdUntil=0;loaded=false;update();wake();},stop(){paused=true;clearInterval(timer);}};
 }
