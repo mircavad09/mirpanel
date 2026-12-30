@@ -155,8 +155,14 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    await card.getByText('№ TEST-15451',{exact:true}).waitFor();
    const panel=card.locator('.deliveredAccountPanel');
    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+   assert.equal(await card.locator('.moDetails').isVisible(),true,'a card is open by default');
+   await card.locator('.moGiven').scrollIntoViewIfNeeded();
+   await panel.getByText('0408',{exact:true}).waitFor({timeout:5000});
+   const reads=await page.evaluate(()=>window.panelReads);
+   await page.evaluate(()=>{for(const toggle of document.querySelectorAll('.paymentOrderCardToggle'))toggle.click();});
    assert.equal(await card.locator('.moDetails').isVisible(),false);
-   assert.equal(await page.evaluate(()=>window.panelReads),0,'a closed card reads no account');
+   assert.equal(await card.getByText('0408',{exact:true}).count(),0,'a closed card keeps no account in the page');
+   await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.panelReads),reads,'a closed card reads no account');
    if(output)await card.screenshot({path:output+'/'+(width===390?'mobile':'desktop')+'-closed.png'});
    if(width===390){const height=(await card.boundingBox()).height;assert(height<=210,'closed completed mobile card exceeds 210px: '+height);}
    await card.locator('.paymentOrderCardToggle').evaluate(n=>n.click());
@@ -168,10 +174,10 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    assert.equal(await card.locator('[data-order-line-fields] s').count(),0);
    await panel.locator('.deliveredAccountField:not(.deliveredAccountFrom)').last().getByRole('button',{name:'Kopyala'}).click();
    assert.equal(await page.evaluate(()=>window.copied.at(-1)),'0408');
-   assert.equal(await page.evaluate(()=>window.panelReads),1);
+   assert.equal(await page.evaluate(()=>window.panelReads),reads+1);
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
    if(width===1280){
-    assert.equal((await card.locator('.moDetails').evaluate(n=>getComputedStyle(n).gridTemplateColumns)).split(' ').length,3,'the open card uses three columns on desktop');
+    assert.equal((await card.locator('.moBody').evaluate(n=>getComputedStyle(n).gridTemplateColumns)).split(' ').length,3,'the open card uses three columns on desktop');
    }
    if(output){
     await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});

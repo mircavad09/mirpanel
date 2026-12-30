@@ -3,6 +3,7 @@ import {createPanelServices,ensurePanel} from './panel-services.mjs';
 import {createDeployStartup,installDeployShutdown,startupUnavailable} from './deploy-startup.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
+import {reportOrderRows} from './order-report-rows.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
 import {createRuntimeCatalog,editorCatalogDisplay,gitBlob} from './runtime-catalog.mjs';
 import {createCatalogStorage} from './runtime-catalog-storage.mjs';
@@ -1516,6 +1517,8 @@ const paymentSystem = createPaymentSystem({
   deliveryCompletions: filter=>ownerCommunity.deliveryCompletions(filter),
   orderRefunds: async ids => readOrderFeeFacts(await ownerCommunity.integrationPool(),ids),
   epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
+  epinbySavedCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.known(catalog),
+  reportOrderRows: async filters=>reportOrderRows(await ownerCommunity.integrationPool(),filters),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   renewalProgress: ids=>ownerCommunity.renewalProgress(ids),
   orderResponseTimes:async ids=>orderResponseTimes(await ownerCommunity.integrationPool(),ids),
@@ -1705,7 +1708,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=kl-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=br-1c"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));

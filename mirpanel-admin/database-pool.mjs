@@ -19,8 +19,10 @@ export function runForRoute(path,work){
  const customer=/^\/api\/(?:auth\/|payments\/(?:shop\/|epoint\/|(?:my-orders|panel|inventory|storefront|orders|receipts)(?:\/|$))|community\/(?!staff\/|support-workspace\/|order-mail-webhook)|webhooks\/epinby$)/.test(path);
  const name=path==='/api/team/seller-orders'?'seller-orders':undefined;
  const route=routeTemplate(path);countRoute(route);
- return background.run({kind:customer?'customer':'panel',name,route},work);
+ return background.run({kind:customer?'customer':'panel',name,route,waited:{ms:0}},work);
 }
+// How long the queries of this request have waited for a connection so far, added together.
+export const poolWaitedMs=()=>background.getStore()?.waited?.ms??0;
 export function poolOperation(name,work){
  const scope=background.getStore();
  return background.run({...scope,kind:scope?.kind??'panel',name},work);
@@ -92,7 +94,7 @@ async function acquire(entry,connect){
  try{
   const waitingSince=performance.now(),label=scope?.route??(limited?'(background)':'(other)');
   try{await turn(entry,kind);}catch(error){countWait(label,performance.now()-waitingSince,true);throw error;}
-  held=true;countWait(label,performance.now()-waitingSince);
+  held=true;countWait(label,performance.now()-waitingSince);if(scope?.waited)scope.waited.ms+=performance.now()-waitingSince;
   if(kind==='customer')entry.customerWait?.(performance.now()-waitingSince);
   for(let attempt=0;;attempt++){
    try{

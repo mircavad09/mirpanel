@@ -195,8 +195,15 @@
   const sender=s.history?.find(x=>x.id===s.id)?.by||s.history?.[0]?.by;
   const values=[['Səbəb',s.reason==='other'&&s.note?s.note:reasons[s.reason]||s.reasonLabel?.az||'Digər'],['Göndərilib',stamp(s.createdAt)],
    ...(sender?[['Göndərən',sender]]:[]),['Müştəri oxuyub',s.readAt?stamp(s.readAt):'Xeyr']];
-  const version=JSON.stringify(values);if(host.dataset.version===version&&host.firstElementChild)return;host.dataset.version=version;
-  host.replaceChildren(el('dl',{class:'moRows','data-team-no-translate':''},...values.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value)))));
+  // The order card shows one short line; when it was sent and read waits under "Ətraflı".
+  const more=host.closest('.moOrder')?.querySelector('[data-order-request-more]');
+  const put=(node,rows,build)=>{const version=JSON.stringify(rows);if(node.dataset.version===version&&node.firstElementChild)return;node.dataset.version=version;node.replaceChildren(...build(rows));};
+  if(more){
+   put(host,values.slice(0,1),([[,reason]])=>[el('p',{class:'moText','data-team-no-translate':''},'Müştəridən gözlənilir: ',el('b',{},reason))]);
+   put(more,values.slice(1),rows=>rows.map(([label,value])=>el('div',{'data-team-no-translate':''},el('span',{},label),el('b',{},value))));
+   return;
+  }
+  put(host,values,rows=>[el('dl',{class:'moRows','data-team-no-translate':''},...rows.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value))))]);
  }
  function paintCards(){
   for(const card of cards()){

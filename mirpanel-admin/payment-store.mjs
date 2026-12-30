@@ -154,7 +154,7 @@ export function rowMethod(row, stats = {}) {
   };
 }
 
-export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}={}) {
+export function createPaymentStore(config,{epinbyCatalogCosts,epinbySavedCosts,epinbyOrderCosts}={}) {
   let receiptCleanupOffset = 0;
   const shopCleanupOffsets={cart:0,topup:0};
   if (!config.supabaseUrl || !config.supabaseSecretKey) throw new Error("Supabase ödəniş konfiqurasiyası tamamlanmayıb.");
@@ -399,10 +399,11 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
     browserOrdersReady(){return rpc('browser_orders_ready');},
     browserOrderPage(owner,before,beforeId){return rpc('browser_orders_page',{p_owner_hash:owner,p_before:before,p_before_id:beforeId,p_limit:21});},
     async browserOwnedOrder(owner,id){const{data,error}=await client.from('browser_order_owners').select('payment_orders!inner(id,receipt_path,receipt_deleted_at,receipt_mime)').eq('token_hash',owner).eq('order_id',id).maybeSingle();if(error)throw paymentError(error);return data?.payment_orders||null;},
-    async planCosts(catalog) {
+    // `saved`: the last supplier prices already checked. A report must not wait for the supplier's site.
+    async planCosts(catalog,{saved=false}={}) {
       const [{ data, error },supplierCosts] = await Promise.all([client.from("payment_plan_costs")
         .select("product_id,plan_id,cost_amount,updated_at")
-        .order("product_id", { ascending: true }),epinbyCatalogCosts?.(catalog)]);
+        .order("product_id", { ascending: true }),(saved&&epinbySavedCosts||epinbyCatalogCosts)?.(catalog)]);
       if (error) throw paymentError(error);
       return catalogCostRows(catalog, data || [],supplierCosts);
     },
@@ -441,7 +442,9 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes, planStopFacts, includeEpoint=false } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes, planStopFacts, reportRows, onStage, includeEpoint=false } = {}) {
+      // Name and milliseconds of one stage, for the ORDER_REPORT_TIME line.
+      const timed=async(name,work)=>{const from=performance.now();try{return await work();}finally{onStage?.(name,performance.now()-from);}};
       // Team seller: only orders whose every line is an assigned product, filtered before paging.
       const sellerSet = Array.isArray(sellerProducts) ? new Set(sellerProducts) : null;
       const sellerMatch = row => { const ids = new Set([row.product_id, row.snapshot_product, ...(Array.isArray(row.cart_items) ? row.cart_items.map(line => line?.productId) : [])].filter(id => typeof id === 'string' && id && !id.startsWith('__'))); return ids.size > 0 && [...ids].every(id => sellerSet.has(id)); };
@@ -470,7 +473,9 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // The report reads the chosen range once: `recent` already holds the exact completion time of every order it contains.
       const reportOnly = input.reportOnly==='true';
       const reportEnd = reportOnly && financeScope && filters.dateTo ? bakuDayBounds(filters.dateTo).endExclusive : null;
-      const recentRequest = deliveryCompletions && rangeStart && !fast ? deliveryCompletions({since:rangeStart,...(reportEnd?{until:reportEnd}:{})}).then(rows=>new Map(rows.map(o=>[o.id,o.completedAt]))) : Promise.resolve(new Map());
+      // BR-1: with `reportRows` one query brings the range, its deliveries and its finished times together.
+      const oneRead = Boolean(reportOnly && financeScope && reportRows && deliveryCompletions && pendingDeliveries && !sellerSet);
+      const recentRequest = deliveryCompletions && rangeStart && !fast && !oneRead ? deliveryCompletions({since:rangeStart,...(reportEnd?{until:reportEnd}:{})}).then(rows=>new Map(rows.map(o=>[o.id,o.completedAt]))) : Promise.resolve(new Map());
       void recentRequest.catch(() => {});
       const recent = reportOnly && financeScope ? null : await recentRequest;
 
@@ -655,11 +660,19 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
               : completedView||completions.has(row.id)?{...summary,status:'completed',completed_at:completedAt}:summary);
           }
       };
+      if(oneRead){
+        const read=await timed('orders',()=>reportRows({since:rangeStart,until:reportEnd,statuses,cancelled:includeCancelled,search:filters.search,methodId:filters.methodId}));
+        const candidates=matchProduct?read.rows.filter(matchProduct):read.rows;
+        const asked=completedView?candidates:candidates.filter(row=>!read.completions.has(row.id)&&['approved','completed'].includes(row.status)&&row.completed_at);
+        const [renewalStates,pending]=await Promise.all([timed('renewals',()=>loadRenewals(candidates)),
+          timed('waiting',async()=>new Set(asked.length?await pendingDeliveries(asked.map(row=>row.id)):[]))]);
+        keepCandidates(candidates,renewalStates,pending,read.completions);
+      }
       const facetConcurrency=input.reportOnly==='true' && filters.tab==='all' ? 3 : 1;
-      for(let offset=0;offset<candidateBatches.length;offset+=facetConcurrency){
+      if(!oneRead)for(let offset=0;offset<candidateBatches.length;offset+=facetConcurrency){
         await Promise.all(candidateBatches.slice(offset,offset+facetConcurrency).map(scanFacetBatch));
       }
-      if (!recent && rangeStart) {
+      if (!recent && rangeStart && !oneRead) {
         // Only orders the range scan could not see: approved earlier, delivered or cancelled inside the range.
         const known=await recentRequest,ids=[...known.keys()].filter(id=>!scanned.has(id));
         const batches=[];for(let i=0;i<ids.length;i+=100)batches.push(ids.slice(i,i+100));
@@ -704,11 +717,14 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const detailedFinance = input.reportOnly==='true' && filters.tab==='all';
       const financeForRows = async completed => {
         const ids=completed.map(row=>row.id);
+        // Today's plan cost is an estimate for the orders that kept none, so only their products are asked.
+        const unpriced=completed.filter(row=>row.cost_price_snapshot==null||row.cost_lines_snapshot?.some(line=>line.unitCost==null));
+        const partly=completed.filter(row=>row.cart_items?.length>(row.cost_lines_snapshot?.length||0)&&row.cart_items.length>1);
+        const needed=new Set([...unpriced,...partly].flatMap(row=>[row.product_id,...(row.cart_items||[]).map(line=>line.productId)]).map(String));
         const [refundRows,supplierCosts,costRows,planStops]=await Promise.all([
-          ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null,
-          detailedFinance&&completed.some(row=>row.cost_price_snapshot==null||row.cost_lines_snapshot?.some(line=>line.unitCost==null))
-            ? this.planCosts({products:catalog}) : [],
-          planStopFacts?.(ids)
+          ids.length?timed('refunds',()=>orderRefunds(ids)):[],ids.length&&epinbyOrderCosts?timed('supplierCharges',()=>epinbyOrderCosts(ids)):null,
+          detailedFinance&&unpriced.length?timed('planCosts',()=>this.planCosts({products:catalog.filter(product=>needed.has(String(product.id)))},{saved:true})) : [],
+          oneRead?null:planStopFacts?.(ids) // already in the rows of the report
         ]);
         const currentCosts=detailedFinance?new Map(costRows.filter(row=>row.costAmount!=null).map(row=>[JSON.stringify([row.productId,String(row.planId)]),row.costAmount])):undefined;
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
@@ -718,8 +734,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount, cancelledCount], methodRows, statistics, reportOrders] = await Promise.all([
         query,
         countsRequest,
-        methodsRequest,
-        listOnly ? Promise.resolve(null) : financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true,includeBreakdown:input.summaryOnly!=='true'})) :
+        reportOnly?timed('methods',()=>methodsRequest):methodsRequest,
+        listOnly ? Promise.resolve(null) : financeView ? financeRequest.then(rows=>timed('statistics',()=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true,includeBreakdown:input.summaryOnly!=='true'}))) :
         exactSearch || renewalView || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
           p_tab: filters.tab,
           p_search: filters.search || null,

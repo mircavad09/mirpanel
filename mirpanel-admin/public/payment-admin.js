@@ -21,7 +21,7 @@
   const fieldRequests = new Map();
   const fieldCache = new Map();
   let fieldSession = 0;
-  const fieldsObserver = new IntersectionObserver(entries=>{for(const {target,isIntersecting} of entries)if(isIntersecting){fieldsObserver.unobserve(target);void loadCardFields(target);}});
+  const fieldsObserver = new IntersectionObserver(entries=>{for(const {target,isIntersecting} of entries)if(isIntersecting){fieldsObserver.unobserve(target);void loadCardFields(target);}},{rootMargin:'120px 0px'});
   const mobileOrderFilters = () => matchMedia("(max-width:650px)").matches;
   const orderPages = new Map();
   const orderRequests = new Map();
@@ -184,12 +184,12 @@
   }
   function artworkMarkup(order) {
     const lines=order.artwork?.length?order.artwork:order.items?.length?order.items:[{title:order.productTitle,planName:order.planName,quantity:order.quantity||1}];
-    const limit=1,units=[];let total=0;
-    for(const line of lines){const quantity=Number.isSafeInteger(Number(line.quantity))&&Number(line.quantity)>0?Number(line.quantity):1;total+=quantity;for(let i=0;i<quantity&&units.length<limit;i++)units.push(line);}
+    const units=[],seen=new Set();
+    for(const line of lines){const key=line.title||'';if(seen.has(key))continue;seen.add(key);if(units.length<3)units.push(line);}
     const fallback='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v9l9 5 9-5V8M12 13v9"/></svg>';
-    return `<div class="paymentOrderArtwork" role="group" aria-label="Sifariş məhsulları">${units.map(line=>{const label=[line.title||'Məhsul',line.planName].filter(Boolean).join(' · ');let src='';try{const u=new URL(line.image||'', 'https://mirpanel.com/');if(line.image&&u.protocol==='https:'&&!u.username&&!u.password)src=u.href;}catch{}return `<figure class="paymentOrderArtworkUnit" tabindex="0" aria-label="${escp(label)}" title="${escp(label)}"><div class="paymentOrderArtworkFrame">${fallback}${src?`<img src="${escp(src)}" alt="" width="64" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</div></figure>`;}).join('')}${total>units.length?`<span class="paymentOrderArtworkMore" aria-label="Daha ${total-units.length} məhsul vahidi">+${total-units.length}</span>`:''}</div>`;
+    return `<div class="paymentOrderArtwork" data-pictures="${units.length}" role="group" aria-label="Sifariş məhsulları">${units.map(line=>{const label=[line.title||'Məhsul',line.planName].filter(Boolean).join(' · ');let src='';try{const u=new URL(line.image||'', 'https://mirpanel.com/');if(line.image&&u.protocol==='https:'&&!u.username&&!u.password)src=u.href;}catch{}return `<figure class="paymentOrderArtworkUnit" tabindex="0" aria-label="${escp(label)}" title="${escp(label)}"><div class="paymentOrderArtworkFrame">${fallback}${src?`<img src="${escp(src)}" alt="" width="64" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</div></figure>`;}).join('')}</div>`;
   }
-  const deliveredPanels=()=>import('/delivered-account-panel.js?v=br-1a');
+  const deliveredPanels=()=>import('/delivered-account-panel.js?v=br-1c');
   function mountDeliveredPanels(container){
     if(!container)return;
     void deliveredPanels().then(({mountDeliveredAccountPanel})=>{
@@ -198,8 +198,6 @@
       }
     }).catch(()=>{});
   }
-  const copyIcon='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
-  const copyButton=(attribute,value,label)=>`<button type="button" class="moCopy" ${attribute}="${escp(value)}" aria-label="${escp(label)} kopyala" title="${escp(label)} kopyala">${copyIcon}</button>`;
   const azAmount=(value,currency="AZN")=>{
     const [whole,part]=Math.abs(Number(value||0)).toFixed(2).split(".");
     return (Number(value)<0?"-":"")+whole.replace(/\B(?=(\d{3})+$)/g," ")+","+part+" "+(!currency||currency==="AZN"?"₼":currency);
@@ -230,8 +228,8 @@
   }
   setInterval(()=>{if(document.visibilityState==="visible")paintSince();},60000);
 
-  const moRows=rows=>`<dl class="moRows">${rows.filter(Boolean).map(([label,value,{cls="",note="",copy="",html=false}={}])=>`<div${cls?` class="${cls}"`:""}><dt>${escp(label)}</dt><dd>${html?value:escp(value)}${copy}</dd>${note?`<small>${escp(note)}</small>`:""}</div>`).join("")}</dl>`;
-  const moCol=(title,body,cls="")=>`<section class="moCol${cls?" "+cls:""}"><h4>${escp(title)}</h4>${body}</section>`;
+  // The order card writes "Kopyala" beside the value.
+  const copyText=(attribute,value,label)=>`<button type="button" class="moCopyText" ${attribute}="${escp(value)}" aria-label="${escp(label)} kopyala">Kopyala</button>`;
 
   // What really came back to the customer: only a recorded refund counts, with its own amount.
   function refundInfo(order){
@@ -239,9 +237,9 @@
     const paid=order.paymentConfirmed?Math.round(Number(order.amount||0)*100):0;
     const cash=value=>azAmount(value/100,order.currency);
     if(state==="wallet_refunded"&&Number.isSafeInteger(cents)&&cents>0)
-      return {paid,cents,amount:cash(cents),where:"MirPanel balansı",note:cents>=paid?"balansa qaytarılıb":cash(cents)+" balansa qaytarılıb"};
+      return {paid,cents,amount:cash(cents),where:"Balansa",note:cents>=paid?"balansa qaytarılıb":cash(cents)+" balansa qaytarılıb"};
     if(["manual_required","card_pending"].includes(state)&&order.paymentConfirmed)
-      return {paid,cents:0,amount:"Hələ qaytarılmayıb",where:"Karta, əl ilə qaytarılmalıdır",note:"əl ilə qaytarılmalıdır"};
+      return {paid,cents:0,amount:"Hələ qaytarılmayıb",where:"Karta, əl ilə",note:"əl ilə qaytarılmalıdır"};
     return {paid,cents:0,amount:paid?"Qaytarılmayıb":"0,00 ₼",where:"",note:paid?"qaytarılmayıb":"ödənilməyib"};
   }
   function cancelledBy(order){
@@ -258,7 +256,7 @@
     const pending = tab === "pending" && !idLookup;
     const expiring = tab === "expiring" && !idLookup;
     const deliveryQueue = pending && ["delivery","customer"].includes(paymentState.pendingStage);
-    const expanded = paymentState.openOrders.get(order.id) ?? false;
+    const expanded = paymentState.openOrders.get(order.id) ?? true;
     const {fields,manage}=paymentState.permissions;
     const displayStatus = order.status==='renewal_waiting'?order.status:deliveryQueue || order.deliveryPending ? "preparing" : order.status;
     const cancelled = tab==='cancelled'||idLookup&&order.rawStatus==='cancelled';
@@ -273,11 +271,10 @@
     const deliveryEnabled=!order.waitingSince&&!fullyDelivered&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation&&!order.externalPayment?.hold;
     const reviewing = pending && displayStatus === "reviewing" && !order.paymentConfirmed && order.paymentSource!=='epoint';
     const waiting=!!order.waitingSince&&!cancelled&&!fullyDelivered;
-    const evidence=order.epointEvidence;
     const method = order.paymentSource==='wallet' ? 'MirPanel balansı' : order.paymentMethodLabel || 'Məlumat yoxdur';
+    const methodCard=/[•*]{2,}\s*\d{4}\s*$/u.exec(method)?.[0]||'',methodName=method.slice(0,method.length-methodCard.length).trim()||method;
     const selected = expiring && paymentState.selectedOrderIds.has(order.id);
     const titles=[...new Set(items.map(x=>x.title||order.productTitle).filter(Boolean))].join(' + ')||'Məhsul';
-    const plan=items.length>1?items.length+' məhsul · '+units+' ədəd':[items[0].planName||order.planName,units>1?units+' ədəd':''].filter(Boolean).join(' · ');
     const detailId = `paymentOrderDetails-${escp(order.id)}`;
     const timeId = `paymentOrderCreatedAt-${escp(order.id)}`;
     const signature=JSON.stringify([order,tab,deliveryQueue,expanded,fields,manage,selected,idLookup,bakuOrderDay(new Date())]);
@@ -288,7 +285,7 @@
       if(orderCardVersions.size>400)orderCardVersions.delete(orderCardVersions.keys().next().value);
     }
 
-    // Closed row.
+    // Head: number, state, time and one short note.
     const refund=refundInfo(order),who=cancelled?cancelledBy(order):'';
     const status=cancelled?'Ləğv edilib':order.subscriptionEnded||expiring&&order.expiry?.code==='expired'?'Bitib':expiring?order.expiry?.label:
       waiting?'Cavab gözlənilir':order.supplierProgress?.waitingBalance?'Epinby balansı gözlənilir':order.supplierProgress?.processing?'İcra olunur':
@@ -301,80 +298,85 @@
       expiring&&order.expiresOn?[(order.expiry?.code==='expired'?'Bitdi: ':'Bitir: ')+dayWhen(order.expiresOn),'']:
       fullyDelivered&&order.completedAt?[shortWhen(order.completedAt),'']:
       [shortWhen(order.createdAt)||'Sifariş vaxtı məlum deyil',displayStatus==='preparing'&&order.createdAt?`<span data-since="${escp(order.createdAt)}" data-since-kind="delivery"></span>`:''];
-    const note=cancelled?refund.note:!teamView&&fullyDelivered&&displayProfit!=null?(displayProfit<0?'zərər ':'qazanc ')+cash(Math.abs(displayProfit)):method;
     const customerName=order.customerName||(order.customerNumber?'#'+order.customerNumber:'Məlumat yoxdur');
     const customer=order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customerName)}</a>`:`<b>${escp(customerName)}</b>`;
 
-    // Money (owner only).
-    const paidRow=['Ödənilib',order.planStop?.stopped?azAmount(order.amount,order.currency):finance.saleCents==null&&order.paymentConfirmed?azAmount(order.amount,order.currency):cash(finance.saleCents),{note:finance.saleCents==null&&!order.paymentConfirmed?'Ödəniş hələ təsdiqlənməyib':''}];
-    const percent=order.externalPayment?.feeBasisPoints!=null&&order.paymentConfirmed?' ('+String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'%)':'';
-    const moneyCol=teamView||cancelled?'':moCol('Pul',moRows([paidRow,
-      order.planStop?.stopped?['Tanınan gəlir',cash(finance.saleCents)]:null,
-      ['Komissiya'+percent,order.paymentSource==='wallet'||finance.feeState==='not_applicable'?cash(0):cash(finance.feeCents),{note:order.paymentSource==='wallet'||finance.feeCents!=null?'':finance.feeReason||''}],
-      ['Alış mayası',cash(finance.costCents),{note:finance.costReason||''}],
-      [estimatedProfit?'Təxmini qazanc':displayProfit<0?'Zərər':'Qazanc',cash(displayProfit),{cls:displayProfit==null?'':displayProfit<0?'moLoss':'moGain',note:displayProfit==null?finance.profitReason||'':''}]
-    ]),'moMoney');
+    // Money (owner only): four large figures; a cancelled order shows what came back.
+    const saleKnown=!order.planStop?.stopped&&finance.saleCents!=null;
+    const figure=(label,value,cls='')=>`<div${cls?` class="${cls}"`:''}><small>${escp(label)}</small><b>${escp(value)}</b></div>`;
+    const walletFree=order.paymentSource==='wallet'||finance.feeState==='not_applicable';
+    const moneyCol=teamView?'':`<div class="moPay">${cancelled?
+      figure('Ödənilib',refund.paid?azAmount(refund.paid/100,order.currency):'Alınmayıb','isPaid')+(refund.paid?figure('Qaytarılıb',refund.amount)+(refund.where?figure('Hara',refund.where):''):''):
+      figure(order.paymentConfirmed||saleKnown?'Ödənilib':'Məbləğ',saleKnown?cash(finance.saleCents):azAmount(order.amount,order.currency),'isPaid')+
+      figure('Maya',cash(finance.costCents))+figure('Komissiya',walletFree?cash(0):cash(finance.feeCents))+
+      figure(estimatedProfit?'Təxmini qazanc':displayProfit<0?'Zərər':'Qazanc',cash(displayProfit),displayProfit==null?'':displayProfit<0?'moLoss':'moGain')}</div>`;
 
-    // Payment evidence.
-    const failed=['failed','error','returned','canceled','cancelled'].includes(evidence?.status);
-    const external=order.externalPayment;
-    const externalNote=external?(external.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':external.issue?external.issue:external.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — bank nəticəsi gözlənilir'):'';
-    const paymentCol=moCol('Ödəniş',moRows([
-      ['Üsul',method],
-      evidence?.rrn?['RRN',evidence.rrn,{copy:copyButton('data-copy-epoint-rrn',evidence.rrn,'RRN')}]:null,
-      evidence?.transaction?['Əməliyyat',evidence.transaction,{copy:copyButton('data-copy-value',evidence.transaction,'Əməliyyat')}]:null,
-      evidence?.cardMask?['Kart',evidence.cardMask]:null,
-      order.paymentConfirmedAtBaku?['Təsdiq',String(order.paymentConfirmedAtBaku).replace(/\b(\d{2}\.\d{2})\.\d{4}\b/,'$1')]:null,
-      order.customerNumber?['Müştəri ID','#'+order.customerNumber]:null
-    ])+(externalNote?`<p class="moText">${escp(externalNote)}</p>`:'')
-      +(external?.providerStatus==='returned'?'<p class="moText">Bank ödənişi qaytarılmış göstərir. Sifarişin ləğvi və qaytarılan dəqiq məbləğ ayrıca təsdiqlənir.</p>':'')
-      +(failed?`<p class="moText moLate">Ödəniş alınmadı${evidence.code?' · Kod '+escp(evidence.code):''}${evidence.message?' · '+escp(evidence.message):''}</p>`:''));
-
-    // Customer's own details and every product line.
+    // Every product on its own; the price is written only where there are several.
     const single=items.length===1&&units===1;
-    const lineRows=items.map((line,index)=>{
-      const left=remaining?.[index];
-      return `<li>${single?'':`<div class="moLine"><b>${escp(line.title||order.productTitle)}</b><small>${escp([line.planName||order.planName,Number(line.quantity||1)+' ədəd'].filter(Boolean).join(' · '))}</small>${line.unitCents!=null?`<span>${escp(azAmount(line.unitCents*line.quantity/100,order.currency))}</span>`:''}</div>`}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}${left!=null&&!single?`<div class="moLeft"><span>Qalıb</span><b>${Number(left)} ədəd</b></div>`:''}</li>`;
-    }).join('');
-    const linesCol=single&&!fields?'':moCol(single?'Müştərinin verdiyi hesab':'Məhsullar',`<ul class="moLines">${lineRows}</ul>`,single?'moOwn':'moMany');
+    const productCol=`<div class="moGoods">${artworkMarkup(order)}<div class="moNames">${items.map((line,index)=>{
+      const left=remaining?.[index],price=!teamView&&items.length>1&&line.unitCents!=null?azAmount(line.unitCents*line.quantity/100,order.currency):'';
+      return `<div class="moName"><b class="paymentOrderProductName">${escp(line.title||order.productTitle||'Məhsul')}</b><small class="paymentOrderPackage">${escp([line.planName||order.planName,Number(line.quantity||1)+' ədəd',price,left>0&&!single&&!cancelled&&!fullyDelivered?'qalıb '+Number(left)+' ədəd':''].filter(Boolean).join(' · '))}</small></div>`;
+    }).join('')}</div></div>
+      <div class="moWho"><span>Müştəri</span>${customer}</div>
+      <div class="moWho"><span>Ödəniş</span><b class="moMethod">${escp(methodName)}</b></div>`;
 
+    // Accounts: what the customer gave and what was delivered.
+    const hasDelivery=cancelled||fullyDelivered||partlyDelivered||order.cancellation||order.deliveryCredentialRecovery;
+    const accountCol=fields?`<div class="moAccounts">
+      <section class="moBox moOwn"><h4>Müştərinin verdiyi hesab</h4>${items.map((line,index)=>`<div class="moOwnLine">${items.length>1?`<p class="moProductName">${escp(line.title||order.productTitle)}</p>`:''}<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div></div>`).join('')}</section>
+      ${hasDelivery?`<section class="moBox moGiven"><h4>${cancelled?'Əvvəl verilən hesab':'Verilən hesab'}</h4><div class="deliveredAccountHost moAccount" data-delivered-account-id="${escp(order.id)}"></div></section>`:''}</div>`:'';
+
+    // What must not hide in "Ətraflı": a payment error, why the delivery stands still, what the customer owes us.
+    const evidence=order.epointEvidence,external=order.externalPayment;
+    const failed=['failed','error','returned','canceled','cancelled'].includes(evidence?.status);
+    const externalNote=external?(external.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':external.issue?external.issue:external.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — bank nəticəsi gözlənilir'):'';
     const renewals=(order.renewals||[order.renewal]).filter(Boolean);
-    const renewalCol=renewals.length?moCol('Yenilənmə',renewals.map(r=>`<div class="paymentRenewalInfo">${moRows([
-      ['Vəziyyət',r.historicalDelivery?'Əvvəl yeni təhvil verilib — yoxlanmalıdır':r.completed||fullyDelivered?'Tamamlanıb':r.sourceMissing?'Əvvəlki abunə tapılmadı — müştəri ilə yoxlayın':r.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':r.due?'İcra vaxtı çatıb':'Ödənilib — vaxtını gözləyir'],
-      items.length>1&&r.title?['Məhsul',r.title]:null,
-      r.sourceOrderCode?['Köhnə sifariş','№ '+r.sourceOrderCode,{copy:copyButton('data-copy-value',r.sourceOrderCode,'Köhnə sifariş nömrəsini')}]:null,
-      ['Əvvəlki bitmə',dayWhen(r.expiresOn)||'Məlum deyil']])}</div>`).join('')):'';
-
-    // Why it is not delivered yet.
-    const reasons=displayStatus==='preparing'&&!waiting?[...new Set([
-      /^\d{4}-\d{2}-\d{2}$/.test(order.renewalSourceDate||'')?'Yenilənib — köhnə abunə '+dayWhen(order.renewalSourceDate)+' bitdi.':'',
-      order.renewalQueueReason==='stock_unavailable'?'Stokda yoxdur.':'',
-      order.supplierProgress?.reason||'',
-      manage?(external?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason||''):''
-    ].filter(Boolean))]:[];
-    const reasonCol=reasons.length?moCol('Təhvil',reasons.map(text=>`<p class="moText" role="status">${escp(text)}</p>`).join('')):'';
-
-    const cancelCol=cancelled?moCol('Ləğv',moRows([
-      ['Sifariş verilib',shortWhen(order.createdAt)||'Məlum deyil'],['Ləğv edilib',shortWhen(cancelledAt)||'Yazılmayıb'],
-      who?['Ləğv edən',who]:null,
-      ['Səbəb',order.archiveInfo?.reason&&order.archiveInfo.code!=='reason_not_recorded'&&order.archiveInfo.reason!=='Səbəb yazılmayıb'?order.archiveInfo.reason:order.cancellation?.reason||'Yazılmayıb',{cls:'moWrap'}]
-    ]))+moCol('Pulun qaytarılması',moRows([
-      ['Müştəri ödəyib',refund.paid?azAmount(refund.paid/100,order.currency):'Ödəniş alınmayıb'],
-      refund.paid?['Qaytarılıb',refund.amount]:null,refund.where?['Hara',refund.where]:null])):'';
-    const partCol=!cancelled&&order.cancellation?moCol(partial?'Qismən ləğv':'Ləğv',moRows([
-      partialLabel?['Vəziyyət',partialLabel]:null,
-      ['Səbəb',order.cancellation.reason||'Yazılmayıb',{cls:'moWrap'}],
-      teamView?null:['Qaytarılıb',refund.cents||order.cancellation.refundStatus!=='wallet_refunded'?refund.amount:'Qaytarılmayıb'],
-      teamView||!refund.where?null:['Hara',refund.where]])):'';
-
-    // The story of the order; the staff module adds taking, delivering and problem records.
-    const step=(at,text)=>at?`<div><time>${escp(dateTime(at).replace(' · ',', '))}</time><span>${escp(text)}</span></div>`:'';
-    const courseCol=cancelled?'':moCol('Gediş',`<div class="moSteps" data-order-steps>${step(order.createdAt,'Sifariş gəldi')}${fullyDelivered?step(order.completedAt,'Təhvil verildi'):''}</div>`,'moCourse');
-    const accountCol=fields&&(cancelled||fullyDelivered||partlyDelivered||order.cancellation||order.deliveryCredentialRecovery)?
-      moCol(cancelled?'Əvvəl verilən hesab':'Verilən hesab','<div class="deliveredAccountHost moAccount" data-delivered-account-id="'+escp(order.id)+'"></div>','moAccountCol'):'';
-    const lines=items.map(line=>orderLineText({...line,title:line.title||order.productTitle,planName:line.planName||order.planName,quantity:line.quantity||1},line.unitCents!=null?line.unitCents*line.quantity/100:order.amount,order.currency));
-    const costEvidence=!teamView&&!cancelled&&order.costEvidence?.length?`<details class="paymentOrderCostEvidence"><summary>Maya mənbəyi</summary><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></details>`:'';
+    const renewalState=r=>r.historicalDelivery?'Əvvəl yeni təhvil verilib — yoxlanmalıdır':r.completed||fullyDelivered?'Tamamlanıb':r.sourceMissing?'Əvvəlki abunə tapılmadı — müştəri ilə yoxlayın':r.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':r.due?'İcra vaxtı çatıb':'Ödənilib — vaxtını gözləyir';
+    const renewalTitle=r=>items.length>1&&r.title?r.title+': ':'';
+    const alerts=[
+      failed?['Ödəniş alınmadı'+(evidence.code?' · Kod '+evidence.code:'')+(evidence.message?' · '+evidence.message:''),true]:null,
+      externalNote?[externalNote]:null,
+      external?.providerStatus==='returned'?['Bank ödənişi qaytarılmış göstərir. Sifarişin ləğvi və qaytarılan dəqiq məbləğ ayrıca təsdiqlənir.',true]:null,
+      !teamView&&!cancelled&&!order.paymentConfirmed&&!externalNote&&!failed?['Ödəniş hələ təsdiqlənməyib']:null,
+      ...!cancelled&&!fullyDelivered?renewals.filter(r=>!r.completed).map(r=>[renewalTitle(r)+renewalState(r)]):[],
+      ...displayStatus==='preparing'&&!waiting?[
+        /^\d{4}-\d{2}-\d{2}$/.test(order.renewalSourceDate||'')?'Yenilənib — köhnə abunə '+dayWhen(order.renewalSourceDate)+' bitdi.':'',
+        order.renewalQueueReason==='stock_unavailable'?'Stokda yoxdur.':'',
+        order.supplierProgress?.reason||'',
+        manage?(external?.hold?'':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason||''):''
+      ].map(text=>[text]):[],
+      order.planStop?.stopped?[`Plan dayandırılıb · ${Number(order.planStop.used)}/${Number(order.planStop.months)} ay`]:null
+    ].filter(row=>row?.[0]);
+    const alertRows=[...new Map(alerts.map(row=>[row[0],row])).values()].map(([text,late])=>`<p class="moText${late?' moLate':''}" role="status">${escp(text)}</p>`).join('');
     const lookupNote=idLookup?`<p class="moText moLookup">Bütün tarixçədə axtarış · Bölmə: ${escp(order.waitingSince&&order.historySection!=='cancelled'?'Müştəridən cavab':({all:'Ümumi',cancelled:'Ləğv edilənlər',returned:'Qaytarılmış',pending:order.paymentConfirmed&&!external?.hold?'Təhvil verilməli':'Gözləyən'})[order.historySection]||'Tarixçə')}</p>`:'';
+    const notes=lookupNote+(waiting?'<div class="moRequest" data-order-request></div>':'')+alertRows;
+
+    // Everything else waits, closed, under "Ətraflı"; the staff module adds who took and delivered the order.
+    const reasonText=value=>value&&value!=='Səbəb yazılmayıb'?value:'';
+    const cancelReason=(order.archiveInfo?.code!=='reason_not_recorded'?reasonText(order.archiveInfo?.reason):'')||reasonText(order.cancellation?.reason)||'Yazılmayıb';
+    const fact=(label,value,copy='')=>value?`<div><span>${escp(label)}</span><b>${escp(value)}${copy?copyText(copy,value,label):''}</b></div>`:'';
+    const step=(at,label)=>at&&shortWhen(at)?fact(label,dateTime(at).replace(' · ',', ')):'';
+    const facts=[
+      cancelled?step(order.createdAt,'Sifariş verilib'):`<div class="moSteps" data-order-steps>${step(order.createdAt,'Sifariş verilib')}${fullyDelivered?step(order.completedAt,'Təhvil verilib'):''}</div>`,
+      cancelled?fact('Ləğv edilib',shortWhen(cancelledAt)||'Vaxtı yazılmayıb')+fact('Ləğv edən',who):'',
+      cancelled||order.cancellation?fact('Ləğvin səbəbi',cancelReason):'',
+      partial?fact('Vəziyyət',partialLabel):'',
+      !cancelled&&order.cancellation&&!teamView?fact('Qaytarılıb',refund.cents||order.cancellation.refundStatus!=='wallet_refunded'?refund.amount:'Qaytarılmayıb')+fact('Hara',refund.where):'',
+      order.paymentConfirmedAtBaku?fact('Ödəniş təsdiqi',String(order.paymentConfirmedAtBaku).replace(/^(\d{2})\.(\d{2})\.\d{4},? /,(_,day,month)=>Number(day)+' '+azMonths[Number(month)-1]+', ')):'',
+      fact('RRN',evidence?.rrn,'data-copy-epoint-rrn'),
+      fact('Əməliyyat',evidence?.transaction,'data-copy-value'),
+      fact('Kart',evidence?.cardMask||methodCard),
+      order.customerNumber?fact('Müştəri №','#'+order.customerNumber):'',
+      ...renewals.map(r=>(r.sourceOrderCode?fact(renewalTitle(r)+'Köhnə sifariş',String(r.sourceOrderCode),'data-copy-value'):'')+fact(renewalTitle(r)+'Əvvəlki bitmə',dayWhen(r.expiresOn)||'Məlum deyil')),
+      waiting?'<div class="moMore" data-order-request-more></div>':'',
+      teamView||cancelled?'':
+        (order.planStop?.stopped?fact('Tanınan gəlir',cash(finance.saleCents)):'')+
+        (order.externalPayment?.feeBasisPoints!=null&&order.paymentConfirmed?fact('Komissiya faizi',String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'%'):'')+
+        (walletFree||finance.feeCents!=null?'':fact('Komissiya',finance.feeReason))+fact('Maya',finance.costReason)+(displayProfit==null?fact('Qazanc',finance.profitReason):''),
+      '<div class="moMore" data-account-facts></div>'
+    ].join('');
+    const lines=items.map(line=>orderLineText({...line,title:line.title||order.productTitle,planName:line.planName||order.planName,quantity:line.quantity||1},line.unitCents!=null?line.unitCents*line.quantity/100:order.amount,order.currency));
+    const costEvidence=!teamView&&!cancelled&&order.costEvidence?.length?`<div class="moSource"><span>Maya mənbəyi</span><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></div>`:'';
 
     const active=!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full;
     const actions=[
@@ -384,28 +386,26 @@
       expiring?'<button class="btn primary" type="button" data-contacted-payment>Əlaqə saxlanıldı</button>':'',
       !teamView&&manage&&!cancelled&&order.paymentConfirmed&&(fullyDelivered||finance.costCents===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(finance.costCents==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':'',
       manage&&!teamView&&order.planStop?.canUndo?'<button type="button" class="btn" data-plan-stop="undo">Dayandırmanı ləğv et</button>':manage&&!teamView&&order.canStopPlan?'<button type="button" class="btn" data-plan-stop="stop">Planı dayandır</button>':'',
-      manage&&fullyDelivered&&!cancelled&&window.MirpanelTeam?.role!=='seller'?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':'',
+      manage&&fullyDelivered&&!cancelled&&window.MirpanelTeam?.role!=='seller'?'<button class="btn moGold orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':'',
       manage&&order.receiptAvailable&&!deliveryQueue?'<button class="btn" type="button" data-open-receipt>Çeki aç</button>':'',
       waiting?'<span class="moNote">Müştəri cavab verəndə sifariş özü “Təhvil verilməli” siyahısına keçir.</span>':'',
       !teamView&&manage&&reviewing&&order.workforce?.ownerRole!=='employee'?'<button class="btn danger" type="button" data-reject-payment>Rədd et</button>':'',
       (teamView?window.MirpanelTeam?.role==='staff':manage)&&(fullyDelivered||order.deliveryCredentialRecovery||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&active?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':
         !teamView&&manage&&deliveryQueue&&!order.deliveryCredentialRecovery&&(order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''
     ].join('');
-    const stopped=order.planStop?.stopped?`<p class="moText">Plan dayandırılıb · ${Number(order.planStop.used)}/${Number(order.planStop.months)} ay</p>`:'';
 
-    return `<article class="paymentOrderAdminCard moCard${selected ? " isSelected" : ""}" data-payment-order-id="${escp(order.id)}" data-order-code="${escp(order.orderCode)}" data-order-render-version="${version.id}"${cancelled?' data-order-cancelled':''}${renewals.length?' data-renewal-order':''}>
-      <div class="moRow paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
-        ${artworkMarkup(order)}
-        <div class="moCell moName"><b class="paymentOrderProductName">${escp(titles)}</b><small class="paymentOrderPackage">${escp(plan)}</small></div>
-        <div class="moCell moWho">${customer}<small><span class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</span><button class="moCopy" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">${copyIcon}</button></small></div>
-        <div class="moCell moWhen"><b id="${timeId}">${escp(when)}</b><small data-order-by>${whenNote.startsWith('<span')?whenNote:escp(whenNote)}</small></div>
-        <div class="moCell moSum"><b>${escp(azAmount(order.amount,order.currency))}</b><small>${escp(note)}</small></div>
+    return `<article class="paymentOrderAdminCard moCard moOrder${selected ? " isSelected" : ""}" data-payment-order-id="${escp(order.id)}" data-order-code="${escp(order.orderCode)}" data-order-render-version="${version.id}"${cancelled?' data-order-cancelled':''}${renewals.length?' data-renewal-order':''}>
+      <div class="moHead paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
+        <b class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</b><button class="moCopyText" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
         <div class="paymentOrderCardMeta"><span class="statusPill status-${escp(statusClass)}">${escp(status||"Yoxlanılır")}</span></div>
+        <div class="moWhen"><span id="${timeId}">${escp(when)}</span><small data-order-by>${whenNote.startsWith('<span')?whenNote:escp(whenNote)}</small></div>
         <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
+      <p class="moShut">${[titles,customerName,teamView?'':azAmount(order.amount,order.currency)].filter(Boolean).map(escp).join(' · ')}</p>
       <div class="paymentOrderCardDetails moDetails" id="${detailId}"${expanded?'':' hidden'}>
-        ${lookupNote}${waiting?moCol('Müştəridən nə gözlənilir','<div data-order-request></div>','moRequest'):''}${cancelCol}${partCol}${waiting?linesCol:''}${moneyCol}${renewalCol}${paymentCol}${waiting?'':linesCol}${reasonCol}${courseCol}${accountCol}
-        ${stopped||costEvidence?`<div class="moWide">${stopped}${costEvidence}</div>`:''}
+        ${notes?`<div class="moNotes">${notes}</div>`:''}
+        <div class="moBody"><div class="moMain">${productCol}</div>${moneyCol}${accountCol}</div>
+        <details class="moInfo"><summary>Ətraflı</summary><div class="moFacts">${facts}</div>${costEvidence}</details>
         <div class="paymentOrderActions moActions">${actions}</div>
       </div>
     </article>`;
@@ -416,7 +416,7 @@
       const fields=lines.find(x=>x.index===Number(host.dataset.orderLineFields))?.fields||[];
       const filled=fields.filter(f=>typeof f.value==='string'&&f.value.trim());
       const label=f=>window.MirpanelTeam?.role==='staff'&&/^(gmail|e[- ]?mail|e[- ]?poçt)$/iu.test(f.label)?'Gmail':f.label;
-      host.innerHTML=filled.map(f=>`<div class="moField"><span data-order-field-label>${escp(label(f))}</span><span data-order-field-value data-i18n-skip>${escp(f.value)}</span><button type="button" class="moCopy" data-copy-team-field aria-label="${escp(label(f))} kopyala" title="${escp(label(f))} kopyala">${copyIcon}</button></div>`).join('')
+      host.innerHTML=filled.map(f=>`<div class="moField"><span data-order-field-label>${escp(label(f))}</span><span data-order-field-value data-i18n-skip>${escp(f.value)}</span><button type="button" class="moCopyText" data-copy-team-field aria-label="${escp(label(f))} kopyala">Kopyala</button></div>`).join('')
         +(filled.length>1?'<button class="moCopyAll" type="button" data-copy-order-fields aria-label="Müştəri məlumatlarını kopyala">Hamısını kopyala</button>':'');
     }
   }

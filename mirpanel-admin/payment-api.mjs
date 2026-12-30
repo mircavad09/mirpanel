@@ -35,6 +35,7 @@ import {customerOrderStatus} from './employee-order-status.mjs';
 import {inventoryAvailability} from '../inventory-availability.mjs';
 import {createInventoryReader,inventoryUnavailable} from './inventory-reader.mjs';
 import {createEpinbyStock} from './epinby-stock.mjs';
+import {poolWaitedMs} from './database-pool.mjs';
 import {validateReceiptFile,FILE_SAFETY_ENGINE} from './receipt-file-safety.mjs';
 import {createBrowserOrders} from './browser-orders.mjs';
 import {createAccountOrders,orderListOptions} from './account-orders.mjs';
@@ -128,7 +129,7 @@ export function createPaymentSystem(options) {
   }
 
   const security = createPaymentSecurity(config);
-  const store = options.store || createPaymentStore(config,{epinbyCatalogCosts:options.epinbyCatalogCosts,epinbyOrderCosts:options.epinbyOrderCosts});
+  const store = options.store || createPaymentStore(config,{epinbyCatalogCosts:options.epinbyCatalogCosts,epinbySavedCosts:options.epinbySavedCosts,epinbyOrderCosts:options.epinbyOrderCosts});
   const bankBackgrounds=options.bankBackgrounds||(store.client?createBankBackgrounds(store.client,config.storiesBucket):null);
   async function backgroundList(){
     if(!bankBackgrounds)return {};
@@ -956,9 +957,9 @@ export function createPaymentSystem(options) {
       void catalogRequest.catch(()=>{});
       const matchingProducts=query.productId||query.reportOnly==='true'&&query.tab==='all'?(await catalogRequest)?.products:[];
       const pageRows=new Map();
-      const listingStarted = performance.now();
+      const listingStarted = performance.now(), stages={catalog:Math.round(listingStarted-started)}, waitedBefore=poolWaitedMs();
       const sellerProducts=options.sellerProducts?.(request)||undefined;
-      const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,planStopFacts:canDeliver&&options.supplierPool?async ids=>{
+      const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,reportRows:canDeliver?options.reportOrderRows:undefined,onStage:(name,ms)=>{stages[name]=Math.round((stages[name]||0)+ms);},planStopFacts:canDeliver&&options.supplierPool?async ids=>{
         if(!ids.length)return new Map();
         const pool=await options.supplierPool();
         const {rows}=await pool.query("with facts as materialized (select id,to_jsonb(o)-'checkout_snapshot' j from public.payment_orders o where id=any($1::uuid[])) select id,j->'plan_stop_snapshot' plan_stop_snapshot,j->>'plan_stopped_at' plan_stopped_at,j->>'recognized_amount' recognized_amount from facts where j->>'plan_stopped_at' is not null or j->'plan_stop_snapshot'->>'kind'='netflix_monthly_conversion'",[ids]);
@@ -971,8 +972,9 @@ export function createPaymentSystem(options) {
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
       if(query.reportOnly==='true'){
-        // Time and size only: no order, customer or amount.
-        console.info('ORDER_REPORT_TIME',JSON.stringify({ms:Math.round(performance.now()-started),reportMs:Math.round(listingMs),orders:orders.reportScope?.listedCount??null}));
+        // Time and size only: no order, customer or amount. Stages overlap where they run side by side; poolWait is their sum.
+        stages.poolWait=Math.round(poolWaitedMs()-waitedBefore);
+        console.info('ORDER_REPORT_TIME',JSON.stringify({ms:Math.round(performance.now()-started),reportMs:Math.round(listingMs),orders:orders.reportScope?.listedCount??null,stages}));
         // The product table shows the picture the catalogue has now.
         const pictures=orders.statistics?.products?.length?new Map(((await catalogRequest)?.products||[]).map(p=>[p.id,safeOrderImage(p.image)])):null;
         if(pictures)orders.statistics.products=orders.statistics.products.map(row=>({...row,image:pictures.get(row.productId)||null}));

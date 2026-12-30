@@ -699,7 +699,12 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   };
   bubble();
   log.addEventListener('load',()=>{if(log.dataset.pinned!=='0')log.scrollTop=log.scrollHeight;updateJump(log);},true);
-  log.addEventListener('scroll',()=>{log.dataset.pinned=nearBottom(log)?'1':'0';updateJump(log);if(nearBottom(log))void acknowledge();});
+  // Only a scroll upwards leaves the latest message; a picture that grows below it does not.
+  let lastTop=0;
+  log.addEventListener('scroll',()=>{
+   if(nearBottom(log))log.dataset.pinned='1';else if(log.dataset.pinned!=='1'||log.scrollTop<lastTop-1)log.dataset.pinned='0';else log.scrollTop=log.scrollHeight;
+   lastTop=log.scrollTop;updateJump(log);if(nearBottom(log))void acknowledge();
+  });
   const restorePosition=()=>{
    // Opening a conversation always lands on its latest message.
    if(!sameThread&&chatPositions.has(selected)){
@@ -707,7 +712,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     log.dataset.pinned=log.scrollHeight-log.scrollTop-log.clientHeight<60?'1':'0';
    }else if(!sameThread||near)log.scrollTop=log.scrollHeight;
    else log.scrollTop=prepended?log.scrollHeight-fromBottom:scrollTop;
-   log.dataset.pinned=nearBottom(log)?'1':'0';updateJump(log);
+   log.dataset.pinned=nearBottom(log)?'1':'0';lastTop=log.scrollTop;updateJump(log);
   };
   const renderPending=()=>{for(const [i,p] of pendingMessages.entries()){
    const key=pendingKey(p),grouped=!!key&&(i?pendingKey(pendingMessages[i-1])===key:joinsPending);

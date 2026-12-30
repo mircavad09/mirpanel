@@ -6,6 +6,7 @@ import {adminPendingDeliveries,adminDeliveryCompletions} from '../../mirpanel-ad
 import {renewalProgress} from '../../mirpanel-admin/community/renewal-contract.mjs';
 import {readOrderFeeFacts} from '../../mirpanel-admin/payment-fees.mjs';
 import {readEpinbyOrderCosts} from '../../mirpanel-admin/epinby-finance.mjs';
+import {createEpinbyPackageCosts} from '../../mirpanel-admin/epinby-package-costs.mjs';
 
 const uuid=(kind,n)=>`0000000${kind}-0000-4000-9000-${String(n).padStart(12,'0')}`;
 export const catalog={products:[['netflix','Netflix Ümumi',360],['capcut','CapCut Pro',599],['spotify','Spotify Premium',500],['yeni','Mayasız məhsul',680]].map(([id,title,cents])=>({id,title,active:true,image:'/assets/'+id+'.png',
@@ -84,13 +85,18 @@ export function rest(pool,{delay=0,onRequest}={}){
 }
 
 // The production wiring of the report, on the throwaway database. createPaymentStore may come from an older checkout to compare results.
-export async function reportFixture({count,from,to,delay=0,databaseDelay=0}={}){
+// BR-1 (C10): `live` adds what the live base has and the small fixture had not: the accepted terms inside every order
+// (about 7.5 KB) and a catalogue with fourteen supplier groups whose site answers after `delay`.
+const terms={format:1,acceptedAt:'2026-10-01T06:00:00Z',sections:Array.from({length:14},(_,i)=>({id:i+1,title:'Sintetik şərt '+(i+1),text:'Sintetik şərt mətni. '.repeat(25)}))};
+export const supplierProducts=Array.from({length:14},(_,i)=>({id:'epinby-'+i,title:'Sintetik paket '+i,active:true,plans:[{id:'epinby_'+(9001+i),label:'1 ədəd',price:9,supplier:{provider:'epinby',productId:9001+i,type:'VOUCHER',gameId:900+i,categoryId:1,fields:[]}}]}));
+export async function reportFixture({count,from,to,delay=0,databaseDelay=0,live=false}={}){
  const f=await shopFixture(),{pool}=f;
  await pool.query(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
  await pool.query('alter table public.payment_orders add column if not exists cost_lines_snapshot jsonb,add column if not exists canonical_plan_id text,add column if not exists cost_source text,drop constraint if exists payment_orders_payment_source_check');
  const {ensureEpointResults}=await import('../../mirpanel-admin/epoint-result.mjs'),{ensureEpointIdentifiers}=await import('../../mirpanel-admin/epoint-identifiers.mjs');
  for(const ensure of [ensureEpointCheckout,ensureEpointResults,ensureEpointIdentifiers])try{await ensure(pool);}catch{}
  const data=history(count,from,to),c=await pool.connect();
+ if(live)for(const row of data.orders)row.checkout_snapshot.orderConsent=terms;
  try{
   await c.query('begin');await c.query('set local session_replication_role=replica');
   await c.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,created_at,approved_at,completed_at,duration_months,sale_price_snapshot,cost_price_snapshot,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,consent_accepted,reservation_id,method_id)
@@ -103,10 +109,16 @@ export async function reportFixture({count,from,to,delay=0,databaseDelay=0}={}){
  }catch(e){await c.query('rollback').catch(()=>{});c.release();await f.close();throw e;}
  c.release();
  const seen=[],server=rest(pool,{delay,onRequest:name=>seen.push('rest '+name)});await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const slow={query:async(sql,args)=>{seen.push('db');const answer=await pool.query(sql,args);if(databaseDelay)await new Promise(r=>setTimeout(r,databaseDelay));return answer;}};
- const facts={planStopFacts:async()=>new Map(),renewalProgress:ids=>renewalProgress(slow,ids),pendingDeliveries:ids=>adminPendingDeliveries(slow,ids,{allPending:true}),deliveryCompletions:x=>adminDeliveryCompletions(slow,x),orderRefunds:ids=>readOrderFeeFacts(slow,ids),pendingDeliveryProgress:(ids,o)=>adminPendingDeliveries(slow,ids,{progress:true,...o})};
- return {...f,data,seen,facts,store:create=>create({supabaseUrl:'http://127.0.0.1:'+server.address().port,supabaseSecretKey:'synthetic'},{epinbyOrderCosts:ids=>readEpinbyOrderCosts(slow,ids)}),
-  report:async(store,query,helpers=facts)=>{const r=await store.listOrders({tab:'all',reportOnly:'true',period:'custom',...query},catalog.products,helpers);return {statistics:r.statistics,missingCosts:r.missingCosts,costReview:r.costReview,reportScope:r.reportScope,durations:r.filters.durations};},
+ let busy=0;const peak={connections:0};
+ const slow={query:async(sql,args)=>{seen.push('db');peak.connections=Math.max(peak.connections,++busy);try{const answer=await pool.query(sql,args);if(databaseDelay)await new Promise(r=>setTimeout(r,databaseDelay));return answer;}finally{busy--;}}};
+ const supplier=createEpinbyPackageCosts({pool:async()=>slow,security:{decryptSecret:()=>'synthetic'},transport:async()=>{seen.push('supplier');await new Promise(r=>setTimeout(r,delay));return {success:true,data:[],meta:{current_page:1,last_page:1,total:0}};}});
+ if(live){await pool.query("create table if not exists mirpanel_community.epinby_catalog_costs(supplier_product_id bigint primary key,cost jsonb not null)");
+  await pool.query("create table if not exists mirpanel_community.epinby_connection(id boolean primary key,api_key_cipher text,last_status text,credential_version int,currency text)");
+  await pool.query("insert into mirpanel_community.epinby_connection(id,api_key_cipher,last_status,credential_version,currency) values(true,'x','confirmed',1,'USD') on conflict(id) do update set api_key_cipher='x',last_status='confirmed'");}
+ const {reportOrderRows}=await import('../../mirpanel-admin/order-report-rows.mjs').catch(()=>({})); // older code has no such reader
+ const facts={...(reportOrderRows?{reportRows:filters=>reportOrderRows(slow,filters)}:{}),planStopFacts:async()=>new Map(),renewalProgress:ids=>renewalProgress(slow,ids),pendingDeliveries:ids=>adminPendingDeliveries(slow,ids,{allPending:true}),deliveryCompletions:x=>adminDeliveryCompletions(slow,x),orderRefunds:ids=>readOrderFeeFacts(slow,ids),pendingDeliveryProgress:(ids,o)=>adminPendingDeliveries(slow,ids,{progress:true,...o})};
+ return {...f,data,seen,peak,facts,supplier,store:create=>create({supabaseUrl:'http://127.0.0.1:'+server.address().port,supabaseSecretKey:'synthetic'},{epinbyOrderCosts:ids=>readEpinbyOrderCosts(slow,ids),...(live?{epinbyCatalogCosts:products=>supplier.read(products),epinbySavedCosts:products=>supplier.known(products)}:{})}),
+  report:async(store,query,helpers=facts)=>{const r=await store.listOrders({tab:'all',reportOnly:'true',period:'custom',...query},live?[...catalog.products,...supplierProducts]:catalog.products,helpers);return {statistics:r.statistics,missingCosts:r.missingCosts,costReview:r.costReview,reportScope:r.reportScope,durations:r.filters.durations};},
   async close(){server.closeAllConnections?.();await new Promise(r=>server.close(r));await f.close();}};
 }
 
