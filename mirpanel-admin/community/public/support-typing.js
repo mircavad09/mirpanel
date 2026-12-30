@@ -1,4 +1,4 @@
-import {supportMessage} from './support-chat-ui.js?v=ms-2';
+import {supportMessage} from './support-chat-ui.js?v=kl-1';
 
 export function typingBubble(){
  let active,timer;

@@ -32,8 +32,6 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .sc-menu-reactions button[aria-pressed=true],#supportWidget #aiSupportPanel .sc-menu-reactions button:hover{background:#3d4148}
 #supportWidget #aiSupportPanel .sc-menu-items button{min-height:0;margin:0;border:0;border-radius:0;background:transparent;color:inherit;padding:9px 12px;font:13.5px system-ui}
 #supportWidget #aiSupportPanel .sc-menu-items button:not(:first-child){border-top:1px solid #363a41}
-#supportWidget #aiSupportPanel .support-private-message>.sc-meta{grid-column:1;grid-row:3;justify-content:flex-start;margin:0 4px;font:10px/1.3 system-ui;color:#999da4}
-#supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-meta{grid-column:2;justify-content:flex-end}
 #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-author{display:none}
 #supportWidget #aiSupportPanel .support-private-message .sc-bubble p{font:14px/1.5 system-ui,'Apple Color Emoji','Segoe UI Emoji',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;margin:0}
 #supportWidget #aiSupportPanel .support-private-message>.sc-message-actions{grid-column:2;grid-row:2;align-self:end;opacity:1;gap:2px}
@@ -146,15 +144,16 @@ body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble a
 body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-compact-quote,body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote{border-inline-start-color:#17140a!important}
 body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote :is(.sc-quote-jump,.sc-quote-preview,span){color:#3a330f!important}
 body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-file{color:#17140a}
-body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-has-image{padding:0;background:none}body #supportWidget #aiSupportPanel .support-private-message .sc-has-image .sc-caption{padding:8px 13px;margin-top:4px;border-radius:16px;background:#22252b}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-has-image .sc-caption{background:#ffd21f}
+body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-has-image{padding:0}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-has-image:not(.sc-with-caption){background:none}body #supportWidget #aiSupportPanel .support-private-message .sc-has-image .sc-caption{padding:8px 13px 0}
 body #supportWidget #aiSupportPanel .support-private-message.sc-problem-row .sc-bubble{padding:0;background:none;color:#eceef1}
 body #supportWidget #aiSupportPanel .support-private-message .sc-bubble p{font-size:14.5px;line-height:1.4}
 body #supportWidget #aiSupportPanel .support-private-message>.sc-author{margin:0 0 4px 4px;font:400 12px/1.4 system-ui;color:#a9adb5}
 body #supportWidget #aiSupportPanel .support-private-message.sc-grouped>.sc-author,body #supportWidget #aiSupportPanel .support-private-message.sc-run-more>.sc-avatar{display:none}
 body #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-author{display:none}
-body #supportWidget #aiSupportPanel .support-private-message>.sc-meta{margin:4px 6px 0;font-size:11.5px;color:#8b9099}body #supportWidget #aiSupportPanel .support-private-message>.sc-meta>time{order:-1}
-body #supportWidget #aiSupportPanel .support-private-message.sc-run-quiet>.sc-meta{display:none}
+/* The time and the ticks stand inside the message, on their own line at its bottom right. */
+body #supportWidget #aiSupportPanel .support-private-message .sc-bubble>.sc-meta{justify-content:flex-end;margin:2px 0 0;font-size:11.5px;color:#8b9099}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-with-caption>.sc-meta{margin:2px 13px 7px}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble>.sc-meta>time{order:-1}
+body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta{color:#5b4a10}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt{color:#6e5a14}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt.is-read{color:#0a58ca!important}
+body #supportWidget #aiSupportPanel .support-private-message.sc-run-quiet .sc-bubble>.sc-meta{display:none}
 body #supportWidget #aiSupportPanel .support-private-message>.sc-avatar{left:-38px;bottom:20px;width:30px;height:30px;background-color:#332a08;color:#ffd21f;font:700 11px/1 system-ui}
 body #supportWidget #aiSupportPanel .support-private-message.sc-has-reactions{margin-bottom:10px!important}
 body #supportWidget #aiSupportPanel .support-private-message .sc-reaction-anchor>.sc-reactions{background:#24272d;border:2px solid #0d0e11;font-size:12px}
@@ -190,7 +189,7 @@ body #supportWidget #aiSupportPanel .support-faq button:active{transform:scale(.
 body #supportWidget #aiSupportPanel .support-faq:not(.is-help) button.support-faq-operator{display:flex;align-items:center;gap:9px;margin-top:10px;min-height:42px;padding:0 18px 0 15px;border-radius:22px;background:#1b1e23;color:#eceef1;font-weight:600;font-size:14px}body #supportWidget #aiSupportPanel .support-faq-operator svg{width:19px;height:19px;color:#4fd18a}
 body #supportWidget #aiSupportPanel .support-faq.is-help{margin-top:12px}body #supportWidget #aiSupportPanel .support-faq.is-help button.support-faq-operator{background:#1b1e23;color:#eceef1}
 /* composer */
-body #supportWidget #aiSupportPanel .support-private-compose.sc-compose{margin:0;padding:9px 10px calc(11px + env(safe-area-inset-bottom,0px));background:#141619;border:0;border-top:1px solid #25282e;border-radius:0;box-shadow:none}
+body #supportWidget #aiSupportPanel .support-private-compose.sc-compose{margin:0;padding:9px 10px calc(11px + env(safe-area-inset-bottom,0px));background:#141619;border:0;border-top:1px solid #25282e;border-radius:0;box-shadow:none}body #supportWidget #aiSupportPanel[data-support-keyboard] .support-private-compose.sc-compose{padding-bottom:6px}
 body #supportWidget #aiSupportPanel .sc-compose .sc-bar{align-items:flex-end;gap:4px;padding:0;border:0;border-radius:0;background:none}
 body #supportWidget #aiSupportPanel .sc-compose .sc-bar textarea{box-sizing:border-box;min-height:44px!important;height:44px;max-height:112px;padding:11px 15px!important;border:1px solid #30343b!important;border-radius:22px;background:#1f2227!important;font-size:16px;line-height:1.3}
 body #supportWidget #aiSupportPanel .sc-compose .sc-bar textarea:focus{border-color:#a98a18!important}

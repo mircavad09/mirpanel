@@ -1,6 +1,6 @@
 import {openProblemForm} from './support-problem-ui.js?v=ms-1';
 import {supportLiveFeed} from './support-live-client.js?v=ds-1';
-import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-2';
+import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=kl-1';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=ms-1';
@@ -8,7 +8,7 @@ import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNotice
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=ms-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=ms-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=kl-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -19,7 +19,7 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=ms-1';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=kl-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
@@ -184,7 +184,7 @@ export function mountPrivateSupport(host){
      a.classList.add('support-ai-product-link');
     }
    }
-    if(m.sender!=='system'&&!m.supportNotice){const author=row.querySelector('.sc-author'),meta=row.querySelector('.sc-meta:not(.sc-meta-overlay)');if(author){row.prepend(author)};if(meta)row.append(meta);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');const logo=el('img');logo.src='/community-assets/mirpanel-ai-logo.svg';logo.alt='';logo.width=logo.height=24;avatar.append(logo);row.prepend(avatar);}}
+    if(m.sender!=='system'&&!m.supportNotice){const author=row.querySelector('.sc-author');if(author)row.prepend(author);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');const logo=el('img');logo.src='/community-assets/mirpanel-ai-logo.svg';logo.alt='';logo.width=logo.height=24;avatar.append(logo);row.prepend(avatar);}}
     if(m.sender!=='customer'&&m.seq)row.dataset.readSeq=m.seq;
     row.classList.toggle('sc-run-more',more);
     // The time and the ticks stand once under a run, unless they really differ.
@@ -193,7 +193,7 @@ export function mountPrivateSupport(host){
     list.append(row);
    }
    while(orderIndex<timeline.length)appendEvent(timeline[orderIndex++]);
-   for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();const meta=row.querySelector('.sc-meta');if(meta)row.append(meta);list.append(row);}
+   for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();list.append(row);}
   }
   const aiTyping=aiEnabled()&&(optimisticTyping||data.typingIsAI);
   const typeSender=aiTyping?'bot':'staff';

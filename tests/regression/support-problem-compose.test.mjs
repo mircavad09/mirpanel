@@ -55,7 +55,7 @@ test('staff problem template is a draft until send, cancel or clearing removes i
     await page.locator('.sc-templates-button').click();
     const list=page.locator('.sc-template-list .sc-template');
     await list.first().waitFor();
-    assert.equal(await list.first().innerText(),'🛠 Problem formu');
+    assert.equal(await list.first().innerText(),'Problem formu');
     await list.first().click();
     assert.equal(await text.inputValue(),prompt);
     await page.getByText(note,{exact:true}).waitFor({state:'visible'});

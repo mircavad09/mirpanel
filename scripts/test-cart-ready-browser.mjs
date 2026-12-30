@@ -9,7 +9,7 @@ if(process.argv.includes('--live')){
  assert.ok(response.ok);
  const html=await response.text();
  assert.ok(html.includes('/community-assets/shop-ui.js?v=renewal-hold-1'),'direct cart uses current shop UI');
- assert.ok(html.includes('/site-header.js?v=balancefix-1'),'direct cart uses current header');
+ assert.ok(html.includes('/site-header.js?v=kl-1'),'direct cart uses current header');
 }
 const scripts=new Map();
 for(const name of ['cart-store.js','cart-ready.js','shop-ui.js']){

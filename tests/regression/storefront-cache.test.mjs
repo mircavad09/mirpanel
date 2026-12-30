@@ -14,7 +14,9 @@ const assets=[
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
 const version='ms-1';
-const profileVersion=file=>['account-panel.js','profile-entry.js','profile.js'].includes(file)?'ms-1':version;
+// BR-1 changed the support chat: these files changed with it, the others keep their version.
+const chatAssets=new Set(['cms-site.js','product-request.js','site-header.js','support-widget.js']);
+const profileVersion=file=>chatAssets.has(file)?'kl-1':version;
 // MS-1 changed the navigation file: the edge writes this version into every page it serves, whatever
 // the stored page says, and the file itself is never cached.
 const navigationVersion='ms-1';
