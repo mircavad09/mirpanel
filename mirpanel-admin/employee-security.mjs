@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
-const scrypt=promisify(crypto.scrypt);
+import {passwordWork} from './password-work.mjs';
+const derive=promisify(crypto.scrypt),scrypt=(password,salt,size)=>passwordWork('team',()=>derive(password,salt,size));
 export const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 export function text(value,max=500){const v=String(value??'').trim();if(v.length>max||/[<>\u0000-\u0008]/u.test(v))throw fail('Mətn düzgün deyil.');return v;}
 export function quantity(v=1){const n=Number(v);if(!Number.isSafeInteger(n)||n<1||n>100)throw fail('Miqdar 1–100 arasında olmalıdır.');return n;}

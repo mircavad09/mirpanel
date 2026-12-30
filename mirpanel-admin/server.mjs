@@ -1721,9 +1721,9 @@ function serveFile(response, name, extraHead = '') {
 
 import {runForRoute} from './database-pool.mjs';
 import {routeSummary,countFailure} from './route-stats.mjs';
-import {memoryLine} from './memory-stats.mjs';
+import {memoryLine,memoryHighLine} from './memory-stats.mjs';
 let panelRequests=0;
-const panelStats=setInterval(()=>{console.info('DATABASE_PANEL_REQUESTS',panelRequests);panelRequests=0;forgetExpiredSessions();console.info('DATABASE_ROUTES',JSON.stringify(routeSummary()));console.info('SERVER_MEMORY',memoryLine());},60000);
+const panelStats=setInterval(()=>{console.info('DATABASE_PANEL_REQUESTS',panelRequests);panelRequests=0;forgetExpiredSessions();console.info('DATABASE_ROUTES',JSON.stringify(routeSummary()));console.info('SERVER_MEMORY',memoryLine());const high=memoryHighLine();if(high)console.warn('SERVER_MEMORY_HIGH',high);},60000);
 panelStats.unref();
 const server = http.createServer((request,response)=>runForRoute(request.url.split('?')[0],async()=>{
   response.once('finish',()=>{if(response.statusCode>=500)countFailure(request.url,response.statusCode);});

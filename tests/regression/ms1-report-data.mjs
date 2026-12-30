@@ -92,22 +92,8 @@ export const supplierProducts=Array.from({length:14},(_,i)=>({id:'epinby-'+i,tit
 export async function reportFixture({count,from,to,delay=0,databaseDelay=0,live=false}={}){
  const f=await shopFixture(),{pool}=f;
  await pool.query(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
- await pool.query('alter table public.payment_orders add column if not exists cost_lines_snapshot jsonb,add column if not exists canonical_plan_id text,add column if not exists cost_source text,drop constraint if exists payment_orders_payment_source_check');
- const {ensureEpointResults}=await import('../../mirpanel-admin/epoint-result.mjs'),{ensureEpointIdentifiers}=await import('../../mirpanel-admin/epoint-identifiers.mjs');
- for(const ensure of [ensureEpointCheckout,ensureEpointResults,ensureEpointIdentifiers])try{await ensure(pool);}catch{}
- const data=history(count,from,to),c=await pool.connect();
- if(live)for(const row of data.orders)row.checkout_snapshot.orderConsent=terms;
- try{
-  await c.query('begin');await c.query('set local session_replication_role=replica');
-  await c.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,created_at,approved_at,completed_at,duration_months,sale_price_snapshot,cost_price_snapshot,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,consent_accepted,reservation_id,method_id)
-   select r.id,r.order_code,r.product_id,r.product_title,r.plan_id,r.plan_name,r.quantity,r.amount,'AZN',r.status,r.payment_source,r.payment_confirmed,r.created_at,r.approved_at,r.completed_at,r.duration_months,r.sale_price_snapshot,r.cost_price_snapshot,r.cost_source,r.cost_lines_snapshot,r.fulfillment_cancellation,r.checkout_snapshot,'synthetic',r.id||'.png','image/png',3,repeat('a',64),true,gen_random_uuid(),(select id from public.payment_methods limit 1)
-   from jsonb_populate_recordset(null::public.payment_orders,$1::jsonb) r`,[JSON.stringify(data.orders)]);
-  await c.query(`insert into mirpanel_community.community_order_owners(order_id,user_id) select id,'a' from public.payment_orders on conflict do nothing`);
-  await c.query(`insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) select id,order_id,line_index,quantity,'x','synthetic',delivered_at from jsonb_to_recordset($1::jsonb) x(id uuid,order_id uuid,line_index int,quantity int,delivered_at timestamptz)`,[JSON.stringify(data.deliveries)]);
-  await c.query(`insert into mirpanel_community.community_refunds select (jsonb_populate_record(null::mirpanel_community.community_refunds,to_jsonb(x)||jsonb_build_object('user_id','a','actor_id','owner','request_id',gen_random_uuid(),'reason','Sınaq','created_at',now(),'id',gen_random_uuid()))).* from jsonb_to_recordset($1::jsonb) x(order_id uuid,cents int)`,[JSON.stringify(data.refunds)]);
-  await c.query('commit');await c.query('analyze');
- }catch(e){await c.query('rollback').catch(()=>{});c.release();await f.close();throw e;}
- c.release();
+ const data=history(count,from,to);
+ try{await saveHistory(pool,data,{live});}catch(e){await f.close();throw e;}
  const seen=[],server=rest(pool,{delay,onRequest:name=>seen.push('rest '+name)});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  let busy=0;const peak={connections:0};
  const slow={query:async(sql,args)=>{seen.push('db');peak.connections=Math.max(peak.connections,++busy);try{const answer=await pool.query(sql,args);if(databaseDelay)await new Promise(r=>setTimeout(r,databaseDelay));return answer;}finally{busy--;}}};
@@ -127,3 +113,23 @@ export const figures=r=>{const row=(name,x)=>[name,x.count,x.revenue,x.cost,x.pa
  return {total:row('',s),scope:[r.reportScope.listedCount,r.reportScope.completedCount,r.reportScope.cancelledCount,r.reportScope.pendingCount],products:s.products.map(x=>row(x.productId,x)),plans:s.plans.map(x=>row(x.productId+' '+x.planId,x)),days:s.days.map(x=>row(x.date,x)),methods:s.paymentMethods.map(x=>row(x.label,x)),
   review:r.costReview?.map(x=>x.orderCode).join(' '),missing:r.missingCosts.map(x=>x.orderCode).join(' ')};};
 export const ranges={oktyabr:{dateFrom:'2026-10-01',dateTo:'2026-10-31'},noyabr:{dateFrom:'2026-11-01',dateTo:'2026-11-30'},dekabr:{dateFrom:'2026-12-01',dateTo:'2026-12-29'},gun:{dateFrom:'2026-11-12',dateTo:'2026-11-12'},mehsul:{dateFrom:'2026-11-01',dateTo:'2026-11-30',productId:'capcut'},hamisi:{period:'all'}};
+
+// Writes a history() into a prepared test database.
+export async function saveHistory(pool,data,{live=false}={}){
+ await pool.query('alter table public.payment_orders add column if not exists cost_lines_snapshot jsonb,add column if not exists canonical_plan_id text,add column if not exists cost_source text,drop constraint if exists payment_orders_payment_source_check');
+ const {ensureEpointResults}=await import('../../mirpanel-admin/epoint-result.mjs'),{ensureEpointIdentifiers}=await import('../../mirpanel-admin/epoint-identifiers.mjs');
+ for(const ensure of [ensureEpointCheckout,ensureEpointResults,ensureEpointIdentifiers])try{await ensure(pool);}catch{}
+ const c=await pool.connect();
+ if(live)for(const row of data.orders)row.checkout_snapshot.orderConsent=terms;
+ try{
+  await c.query('begin');await c.query('set local session_replication_role=replica');
+  await c.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,created_at,approved_at,completed_at,duration_months,sale_price_snapshot,cost_price_snapshot,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,consent_accepted,reservation_id,method_id)
+   select r.id,r.order_code,r.product_id,r.product_title,r.plan_id,r.plan_name,r.quantity,r.amount,'AZN',r.status,r.payment_source,r.payment_confirmed,r.created_at,r.approved_at,r.completed_at,r.duration_months,r.sale_price_snapshot,r.cost_price_snapshot,r.cost_source,r.cost_lines_snapshot,r.fulfillment_cancellation,r.checkout_snapshot,'synthetic',r.id||'.png','image/png',3,repeat('a',64),true,gen_random_uuid(),(select id from public.payment_methods limit 1)
+   from jsonb_populate_recordset(null::public.payment_orders,$1::jsonb) r`,[JSON.stringify(data.orders)]);
+  await c.query(`insert into mirpanel_community.community_order_owners(order_id,user_id) select id,'a' from public.payment_orders on conflict do nothing`);
+  await c.query(`insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) select id,order_id,line_index,quantity,'x','synthetic',delivered_at from jsonb_to_recordset($1::jsonb) x(id uuid,order_id uuid,line_index int,quantity int,delivered_at timestamptz)`,[JSON.stringify(data.deliveries)]);
+  await c.query(`insert into mirpanel_community.community_refunds select (jsonb_populate_record(null::mirpanel_community.community_refunds,to_jsonb(x)||jsonb_build_object('user_id','a','actor_id','owner','request_id',gen_random_uuid(),'reason','Sınaq','created_at',now(),'id',gen_random_uuid()))).* from jsonb_to_recordset($1::jsonb) x(order_id uuid,cents int)`,[JSON.stringify(data.refunds)]);
+  await c.query('commit');await c.query('analyze');
+ }catch(e){await c.query('rollback').catch(()=>{});c.release();throw e;}
+ c.release();
+}

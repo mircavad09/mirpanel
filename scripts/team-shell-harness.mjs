@@ -71,5 +71,5 @@ export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepar
  try{
   await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('STARTUP_TIMEOUT '+logs.join('').slice(-800))),25000);const check=()=>{if(logs.join('').includes('Mirpanel admin:')){clearTimeout(t);resolve();}};child.stdout.on('data',check);child.on('exit',()=>reject(Error('SERVER_EXIT '+logs.join('').slice(-1500))));});
  }catch(e){child.kill();upstream.close();await f.close();throw e;}
- return {base,f,pool,orders,topup,authSecret,security:createPaymentSecurity({encryptionKey,tokenSecret}),ownerLogin:{username:'synthetic-admin',password},logs,async close(){await stopped(child);upstream.close();await f.close();}};
+ return {base,pid:child.pid,f,pool,orders,topup,authSecret,security:createPaymentSecurity({encryptionKey,tokenSecret}),ownerLogin:{username:'synthetic-admin',password},logs,async close(){await stopped(child);upstream.close();await f.close();}};
 }

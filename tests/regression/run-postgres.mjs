@@ -165,6 +165,8 @@ export const checks=[
  ['--test','tests/regression/br1-keyboard.test.mjs'],
  ['--test','tests/regression/br1-customer-time.test.mjs'],
  ['--test','tests/regression/br1-card.test.mjs'],
+ ['--test','tests/regression/yd1-passwords.test.mjs'],
+ ['--test','tests/regression/yd1-memory.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],
  ['--test','tests/regression/payment-return-ui.test.mjs'],
  ['--test','tests/regression/apple-pay-dead-button.test.mjs'],
