@@ -26016,7 +26016,7 @@ function initSlider() {
   let animation, timer, generation = 0;
   slider.setAttribute('role', 'region');
   slider.setAttribute('aria-label', 'Məhsul bannerləri');
-  slider.setAttribute('aria-roledescription', 'carousel');
+  slider.setAttribute('aria-roledescription', 'slayd göstərisi');
   slider.ondragstart = event => event.preventDefault();
 
   const controls = document.createElement('div');
@@ -26026,10 +26026,12 @@ function initSlider() {
   const [prev, next, counter, progress] = controls.children;
   const dots = document.createElement('span');
   dots.className = 'hero-slide-dots';
-  const dotButtons = slides.length > 1 ? slides.map((_, index) => {
+  const dotButtons = slides.length > 1 ? slides.map((slide, index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.setAttribute('aria-label', 'Banner ' + (index + 1));
+    const title = slide.getAttribute('aria-label')?.trim() || slide.querySelector('img')?.alt?.trim();
+    const position = 'Banner ' + (index + 1) + ' / ' + slides.length;
+    button.setAttribute('aria-label', title ? position + ' — ' + title : position);
     button.addEventListener('click', () => move(index - requested), {signal});
     dots.append(button);
     return button;
