@@ -88,6 +88,9 @@ test('order card: open by default, three parts, pictures one behind the other, r
  // The buttons a card holds, by what they do.
  const buttons=n=>n.evaluate(c=>[...c.querySelectorAll('.moActions button')].filter(b=>!b.hidden).map(b=>Object.keys(b.dataset).filter(k=>k!=='teamNoTranslate')[0]).sort().join(' '));
  const box=(p,o,q)=>p.card(o).locator(q).first().evaluate(n=>{const b=n.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,w:b.width,h:b.height};});
+ // Cards above grow while their accounts load, so a part is brought to the screen until its account is there.
+ const bring=(p,o,q,text)=>p.page.waitForFunction(([id,q,text])=>{const n=document.querySelector(`#paymentOrdersList [data-payment-order-id="${id}"] ${q}`);if(!n)return false;if(n.innerText.includes(text))return true;(n.offsetParent?n:n.closest('.moOrder')).scrollIntoView({block:n.offsetParent?'center':'start',behavior:'instant'});return false;},[o.id,q,text]);
+ const boxes=(p,o,qs)=>p.card(o).evaluate((c,qs)=>qs.map(q=>{const b=c.querySelector(q).getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,w:b.width,h:b.height};}),qs);
  try{
   for(const [role,tab] of [['owner','all'],['owner','pending'],['staff','pending']])await t.test('no button is lost: '+role+' '+tab,async()=>{
    const p=await panel(1280,role,true);if(tab!=='pending')await p.tab(tab);await p.card(kinds.recovery).waitFor();await p.card(kinds.recovery).locator('[data-team-problem]').waitFor();
@@ -98,11 +101,11 @@ test('order card: open by default, three parts, pictures one behind the other, r
    const first=data.delivery[0],card=p.card(first);await card.waitFor();
    assert.equal(await card.locator('.moDetails').isVisible(),true,'open by default');
    assert.equal(await p.page.locator('.paymentOrderCardToggle[aria-expanded=false]').count(),0);
-   await card.scrollIntoViewIfNeeded();await card.locator('.moOwn').getByText('musteri@example.com',{exact:true}).waitFor();
+   await bring(p,first,'.moOwn','musteri@example.com');
    const asked=new Set(p.calls.filter(x=>x.endsWith('/details'))).size,shown=await p.page.locator('.moOrder').count();
    assert(shown>=7&&asked<shown,'only cards near the screen ask for the account: '+asked+' of '+shown);
    await card.locator('[data-team-problem]').waitFor();
-   const [main,pay,box1]=await Promise.all(['.moMain','.moPay','.moOwn'].map(q=>box(p,first,q)));
+   const [main,pay,box1]=await boxes(p,first,['.moMain','.moPay','.moOwn']);
    if(width===1280||width===900)assert(main.right<=pay.x&&pay.right<=box1.x&&Math.abs(main.y-pay.y)<3&&Math.abs(pay.y-box1.y)<3,'left, middle, right');
    else assert(main.bottom<=pay.y&&pay.bottom<=box1.y,'one under another');
    assert.match(await p.text(card),/^№ 16102 Kopyala Təhvil gözləyir Bu gün, 21:16 ?14 dəqiqədir gözləyir Netflix Ümumi 1 aylıq · 1 ədəd Müştəri Nümunə Müştəri 1 Ödəniş Birbank Ödənilib 3,60 ₼ Maya 0,70 ₼ Komissiya 0,11 ₼ Qazanc 2,79 ₼ Müştərinin verdiyi hesab E-poçt musteri@example\.com Kopyala Şifrə Test-Pass-123 Kopyala Hamısını kopyala Ətraflı Təhvil et Problem bildir Ləğv et$/i);
@@ -129,12 +132,12 @@ test('order card: open by default, three parts, pictures one behind the other, r
    assert.equal(await buttons(wait),'cancelFulfillment');await p.tidy('customer '+width);
   });
   await sizes('several products: pictures one behind the other, every name and account on its own',async(p,width)=>{
-   await p.tab('today');const card=p.card(own.two);await card.locator('.moGiven').scrollIntoViewIfNeeded();await card.locator('.moGiven').getByText('netflix.numune@example.com',{exact:true}).waitFor();
+   await p.tab('today');const card=p.card(own.two);await card.waitFor();await bring(p,own.two,'.moGiven','netflix.numune@example.com');await card.locator('[data-completed-refund]').waitFor();
    for(const [o,n] of [[own.two,2],[own.many,3]]){
     await p.card(o).scrollIntoViewIfNeeded();
     await p.page.waitForFunction(([id,n])=>{const all=[...document.querySelectorAll(`[data-payment-order-id="${id}"] .paymentOrderArtwork img`)];return all.length===n&&all.every(i=>i.complete&&i.naturalWidth);},[o.id,n]);
-    const seen=await p.card(o).evaluate(c=>{const frame=c.querySelector('.paymentOrderArtwork').getBoundingClientRect();return [...c.querySelectorAll('.paymentOrderArtworkUnit')].map(n=>{const b=n.getBoundingClientRect();let own=0,all=0;for(let x=1;x<20;x++)for(let y=1;y<20;y++){all++;if(n.contains(document.elementFromPoint(b.x+b.width*x/20,b.y+b.height*y/20)))own++;}return {x:b.x,y:b.y,part:own/all,ratio:b.width/b.height,inside:b.right<=frame.right+1&&b.top>=frame.top-1};});});
-    assert.equal(seen.length,n);assert(seen[0].part>.95,'the first product stands in front');
+    const seen=await p.card(o).evaluate(c=>{c.querySelector('.paymentOrderArtwork').scrollIntoView({block:'center',behavior:'instant'});const frame=c.querySelector('.paymentOrderArtwork').getBoundingClientRect();return [...c.querySelectorAll('.paymentOrderArtworkUnit')].map(n=>{const b=n.getBoundingClientRect();let own=0,all=0;for(let x=1;x<20;x++)for(let y=1;y<20;y++){all++;if(n.contains(document.elementFromPoint(b.x+b.width*x/20,b.y+b.height*y/20)))own++;}return {x:b.x,y:b.y,part:own/all,ratio:b.width/b.height,inside:b.right<=frame.right+1&&b.top>=frame.top-1};});});
+    assert.equal(seen.length,n);assert(seen[0].part>.95,'the first product stands in front: '+JSON.stringify(seen));
     for(let i=1;i<n;i++)assert(seen[i].x>seen[i-1].x+15&&seen[i].y<seen[i-1].y-5&&seen[i].part>.3&&seen[i].inside,'picture '+i+' looks out to the right and up: '+JSON.stringify(seen[i]));
     assert(seen.every(x=>Math.abs(x.ratio-16/9)<.12));
    }
@@ -146,28 +149,28 @@ test('order card: open by default, three parts, pictures one behind the other, r
    assert.equal(await many.locator('.moLoss b').evaluate(n=>getComputedStyle(n).color),'rgb(255, 154, 163)');
    const rows=await card.locator('.moPay>div').evaluateAll(ns=>new Set(ns.map(n=>Math.round(n.getBoundingClientRect().y))).size);
    assert(width===390?rows===1:rows===2,'money rows '+rows);
-   const auto=p.card(data.today[1]);await auto.scrollIntoViewIfNeeded();await auto.getByText('Avtomatik təhvil',{exact:true}).waitFor();
+   const auto=p.card(data.today[1]);await auto.getByText('Avtomatik təhvil',{exact:true}).waitFor();
    assert.equal(await buttons(card),'completedRefund orderProcurementCost orderStatusShare');
-   const claim=p.card(data.today[2]);assert.doesNotMatch(await p.text(claim),/götürdü/);await claim.locator('.moInfo>summary').evaluate(n=>n.click());assert.match(await p.text(claim.locator('.moInfo')),/Nümunə Satıcı götürdü/);
+   const claim=p.card(data.today[2]);await claim.locator('.moInfo').filter({hasText:'Nümunə Satıcı götürdü'}).waitFor();assert.doesNotMatch(await p.text(claim),/götürdü/);await claim.locator('.moInfo>summary').evaluate(n=>n.click());assert.match(await p.text(claim.locator('.moInfo')),/Nümunə Satıcı götürdü/);
    await p.tidy('today '+width);await p.shot('iki-mehsul',own.two);await p.shot('cox-mehsul',own.many);
   });
   await sizes('cancelled: paid, returned and where; the reason waits under "Ətraflı"',async(p,width)=>{
-   await p.tab('cancelled');const [full,part,none,unpaid]=data.cancelled,card=p.card(full);await card.waitFor();
+   await p.tab('cancelled');const [full,part,none,unpaid]=data.cancelled,card=p.card(full);await card.locator('[data-order-by]').filter({hasText:'Ləğv etdi'}).waitFor();
    assert.match(await p.text(card.locator('.moHead')),/№ 16071 Kopyala Ləğv edilib Bu gün, 16:31 ?Ləğv etdi: Nümunə İşçi/i);
    assert.match(await p.text(card.locator('.moPay')),/^Ödənilib 3,60 ₼ Qaytarılıb 3,60 ₼ Hara Balansa$/);
    assert.match(await p.text(p.card(part).locator('.moPay')),/^Ödənilib 5,99 ₼ Qaytarılıb 2,50 ₼ Hara Balansa$/);
    assert.match(await p.text(p.card(none).locator('.moPay')),/^Ödənilib 4,99 ₼ Qaytarılıb Qaytarılmayıb$/);
    assert.match(await p.text(p.card(unpaid).locator('.moPay')),/^Ödənilib Alınmayıb$/);
    assert.doesNotMatch(await p.text(card),/fikrini dəyişdi/);await card.locator('.moInfo>summary').evaluate(n=>n.click());assert.match(await p.text(card.locator('.moInfo')),/Ləğvin səbəbi Müştəri fikrini dəyişdi/);
-   await p.card(part).locator('.moGiven').scrollIntoViewIfNeeded();await p.card(part).locator('.moGiven').getByText('kohne@example.com',{exact:true}).waitFor();assert.match(await p.text(p.card(part).locator('.moGiven')),/^Əvvəl verilən hesab/);
+   await bring(p,part,'.moGiven','kohne@example.com');assert.match(await p.text(p.card(part).locator('.moGiven')),/^Əvvəl verilən hesab/);
    assert.equal(await buttons(card),'');await p.tidy('cancelled '+width);await p.shot('legv',part);
    await p.tab('expiring');await p.card(data.ended[0]).waitFor();assert.equal(await p.card(data.ended[0]).locator('.moDetails').isVisible(),true);assert.match(await buttons(p.card(data.ended[0])),/contactedPayment/);await p.tidy('ended '+width);
   });
   await sizes('a worker sees the same card without money and keeps every button',async(p,width)=>{
-   const card=p.card(data.delivery[0]);await card.scrollIntoViewIfNeeded();await card.locator('.moOwn').getByText('Test-Pass-123',{exact:true}).waitFor();
+   const card=p.card(data.delivery[0]);await bring(p,data.delivery[0],'.moOwn','Test-Pass-123');
    for(const one of await p.page.locator('.moOrder').all())assert.doesNotMatch(await p.text(one),/₼|Maya|Komissiya|Qazanc|Ödənilib/);
    assert.equal(await p.page.locator('.moPay').count(),0);
-   if(width>=900){const [main,own]=await Promise.all(['.moMain','.moOwn'].map(q=>box(p,data.delivery[0],q)));assert(Math.abs(main.w-own.w)<4,'the two parts share the room');}
+   if(width>=900){const [main,own]=await boxes(p,data.delivery[0],['.moMain','.moOwn']);assert(Math.abs(main.w-own.w)<4,'the two parts share the room');}
    await card.locator('[data-team-problem]').waitFor();assert.equal(await buttons(card),'orderDelivery teamProblem');await p.tidy('worker '+width);await p.shot('isci',data.delivery[0]);
   },'staff');
  }finally{await browser.close();await h.close();}
