@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import {epinbyPlan,epinbyProduct} from '../epinby-product.mjs';
 import {supplierRequest} from './supplier-request.mjs';
-import {supplierCost,saveCatalogCost} from './epinby-finance.mjs';
+import {supplierCost,saveCatalogCost,readCatalogCosts} from './epinby-finance.mjs';
+import {runInBackground} from './database-pool.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('../catalog/playstation-20261129.json',import.meta.url)));
 const vouchers=new Map(manifest.packages.map(p=>[p.id,p]));
@@ -40,7 +41,7 @@ export function packageEvidence(item,s,accountCurrency,checkedAt){
 }
 // Admin-only current estimate. Reuses the existing cost table; historical charges are untouched.
 export function createEpinbyPackageCosts({pool,security,transport=supplierRequest,now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms))}){
- const groups=new Map();let flight,providerUntil=0;
+ const groups=new Map(),answers=new Map();let flight,providerUntil=0,refreshing;
  async function read(catalog){
   if(flight){await flight;return read(catalog);}
   const selected=new Map(),conflicts=new Set();for(const p of catalog.products||[])for(const plan of p.plans||[]){const s=epinbyPlan(p,plan);if(s){if(selected.has(s.productId)&&JSON.stringify(selected.get(s.productId))!==JSON.stringify(s))conflicts.add(s.productId);selected.set(s.productId,s);}}
@@ -84,11 +85,24 @@ export function createEpinbyPackageCosts({pool,security,transport=supplierReques
     }
     for(const s of bindings){
      let cost;try{if(cached.reason)throw problem(cached.reason);cost=packageEvidence(cached.products.get(s.productId),s,row.currency,cached.checkedAt);}catch(e){cost={provider:'epinby',productId:s.productId,amount:null,azn:null,reason:e.safeReason||'Epinby paketi yoxlanmadı.',checkedAt:null,stock:{status:'unknown',count:null},descriptor:descriptor(s)};}
-     result.set(s.productId,cost);
+     result.set(s.productId,cost);if(!cached.reason)answers.set(s.productId,cost);
      cached.saved??=new Set();if(db&&cost.checkedAt&&!cached.saved.has(s.productId))try{await saveCatalogCost(db,cost);cached.saved.add(s.productId);}catch{cost.persistenceReason='Cari qiymət oxundu; keş bazada saxlanmadı.';}
     }
    }
   })();flight=work;try{await work;}finally{if(flight===work)flight=null;}return result;
  }
- return {read};
+ // BR-1 (C11): the prices already checked, without waiting for the supplier's site: fourteen groups took 11.5 of the
+ // 16.5 seconds of a month's report. Prices older than two minutes are checked again behind the answer.
+ async function known(catalog){
+  const saved=await readCatalogCosts(await pool(),catalog),result=new Map();let old=false;
+  for(const product of catalog?.products||[])for(const plan of product.plans||[]){
+   const s=epinbyPlan(product,plan);if(!s||result.has(s.productId))continue;
+   const cost=answers.get(s.productId)??saved.get(s.productId);
+   if(cost)result.set(s.productId,cost);
+   if(!(now()-Date.parse(cost?.checkedAt)<120000))old=true;
+  }
+  if(old&&!refreshing)refreshing=runInBackground(()=>read(catalog),'epinby-prices').catch(()=>{}).finally(()=>{refreshing=null;});
+  return result;
+ }
+ return {read,known};
 }

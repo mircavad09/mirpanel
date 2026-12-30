@@ -158,6 +158,7 @@ export const checks=[
  ['--test','tests/regression/ms1-support.test.mjs'],
  ['--test','tests/regression/ms1-orders.test.mjs'],
  ['--test','tests/regression/ms1-report.test.mjs'],
+ ['--test','tests/regression/br1-report.test.mjs'],
  ['--test','tests/regression/ms1-recovery.test.mjs'],
  ['--test','tests/regression/br1-replacement.test.mjs'],
  ['--test','tests/regression/br1-window.test.mjs'],

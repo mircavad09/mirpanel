@@ -3,6 +3,7 @@ import {createPanelServices,ensurePanel} from './panel-services.mjs';
 import {createDeployStartup,installDeployShutdown,startupUnavailable} from './deploy-startup.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
+import {reportOrderRows} from './order-report-rows.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
 import {createRuntimeCatalog,editorCatalogDisplay,gitBlob} from './runtime-catalog.mjs';
 import {createCatalogStorage} from './runtime-catalog-storage.mjs';
@@ -1516,6 +1517,8 @@ const paymentSystem = createPaymentSystem({
   deliveryCompletions: filter=>ownerCommunity.deliveryCompletions(filter),
   orderRefunds: async ids => readOrderFeeFacts(await ownerCommunity.integrationPool(),ids),
   epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
+  epinbySavedCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.known(catalog),
+  reportOrderRows: async filters=>reportOrderRows(await ownerCommunity.integrationPool(),filters),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   renewalProgress: ids=>ownerCommunity.renewalProgress(ids),
   orderResponseTimes:async ids=>orderResponseTimes(await ownerCommunity.integrationPool(),ids),
