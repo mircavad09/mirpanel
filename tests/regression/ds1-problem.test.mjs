@@ -51,7 +51,7 @@ test('bound account: the form, the problem tab, the swap window and the new acco
   await dialog.getByRole('button',{name:/^Stokdan ✓$/}).waitFor();
   if(shots)await panel.screenshot({path:shots+'/problem-evezleme-1280.png'});
   await dialog.getByRole('button',{name:/^Əvəzləməni göndər/}).dblclick();await dialog.getByText('1 sifarişə əvəzləmə göndərildi.').waitFor();
-  await panel.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  await dialog.getByRole('button',{name:'Bağla'}).click();await dialog.waitFor({state:'detached'});
   const now=(await pool.query(`select unit_id from ${S}ready_stock_management where user_id=$1 and unit_id=$2`,[user,fresh.unit])).rowCount;assert.equal(now,1,'the customer has the new account');
   assert.equal((await pool.query(`select 1 from ${S}support_problem_reports where thread_id=$1 and resolved_at is null`,[thread])).rowCount,0);
   await panel.locator('.ps-thread-preview',{hasText:'Hesabınız dəyişdirildi · Spotify Premium'}).waitFor({state:'attached'}).catch(async()=>{
