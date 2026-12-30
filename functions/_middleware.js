@@ -254,7 +254,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=ms-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=dp1-home$2');
   if (/class=["'][^"']*\b(?:home-page|catalog-as1)\b/.test(next)) {
-    next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections)\.css|\/(?:catalog-card|cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=ms-1');
+    next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections)\.css|\/catalog-card\.js)\?v=[^"'&]+/g,'$1?v=ms-1').replace(/(\/(?:cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=kl-1');
   }
   return next;
 }

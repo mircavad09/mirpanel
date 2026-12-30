@@ -46,7 +46,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   const auth=makePublicAuth(h.pool,{origin:h.base,secret:h.authSecret,clientId:'synthetic',clientSecret:'synthetic'},async()=>{}, {enqueue:async()=>{}});
   const hash=await (await auth.$context).password.hash(password);
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
-  const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=kl-1',{redirect:'manual'});
+  const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
   assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=kl-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
