@@ -109,7 +109,12 @@ test('several products, a renewal, a delivery and the customer\'s own form',{tim
   assert.deepEqual(card.lines.map(line=>[line.title,line.plan]),[['İkinci məhsul','3 ay']]);assert.equal(card.image,'/uploads/products/iki.png');assert.equal(card.productLineId,choice.id);
   const done=await x.order('a'),asked=await x.report(done,{reason:'email',note:'Sınaq'});
   await x.pool.query(`insert into ${S}customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,$3,'synthetic')`,[x.f.id(),done,x.f.security.encryptSecret('{}')]);
-  assert.equal((await x.cards('a')).find(c=>c.requestId===asked.id).state,'closed','a delivered order asks nothing');
+  const state=async()=>(await x.cards('a')).find(c=>c.requestId===asked.id).state;
+  // Within the same millisecond too.
+  for(const [step,expected] of [["+interval '1 microsecond'",'closed'],["-interval '1 microsecond'",'waiting'],["+interval '1 second'",'closed']]){
+   await x.pool.query(`update ${S}customer_order_deliveries d set delivered_at=r.created_at${step} from ${S}order_info_requests r where r.id=$1 and d.order_id=r.order_id`,[asked.id]);
+   assert.equal(await state(),expected,'a delivered order asks nothing '+step);
+  }
   const own=await x.order('a');
   await x.pool.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,status,requested_by,requested_role,customer_responded_at) values($1,$2,'a','other','Öz müraciətim','customer_updated','support','owner',now())`,[x.f.id(),own]);
   assert(!(await x.cards('a')).some(c=>c.orderId===own),'the customer\'s own form is not a card');

@@ -29,12 +29,12 @@ export function infoClosed(row){
  const asked=+new Date(row.created_at),done=row.completed_at?+new Date(row.completed_at):null;
  if(done!==null||row.order_status==='completed'){
   // The seller may ask again after a delivery; the server accepts that answer too.
-  if(!(row.requested_role==='seller'&&row.reason==='password'&&(done===null||done<asked)))return true;
+  if(!(row.requested_role==='seller'&&row.reason==='password'&&(done===null||done<=asked)))return true;
  }
  const line=Number(String(row.product_line_id||'').split(':')[1]||0);
  const records=(row.deliveries||[]).filter(d=>d.line===line);
  const wanted=Number(row.checkout_snapshot?.items?.[line]?.quantity||row.quantity||1);
- return records.reduce((n,d)=>n+Number(d.quantity),0)>=wanted&&records.some(d=>+new Date(d.at)>asked);
+ return records.reduce((n,d)=>n+Number(d.quantity),0)>=wanted&&records.some(d=>d.after); // compared by the database: a date here has no microseconds
 }
 async function rows(db,where,params,tail=''){
  return (await db.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_by,r.requested_role,r.product_line_id,r.created_at,r.customer_responded_at,
@@ -43,7 +43,7 @@ async function rows(db,where,params,tail=''){
   jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion','quantity',o.checkout_snapshot->'quantity','image',o.checkout_snapshot->'image','items',
    coalesce((select jsonb_agg(jsonb_build_object('productId',i->'productId','title',i->'title','planName',i->'planName','quantity',i->'quantity','image',i->'image') order by n)
     from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array' then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality item(i,n)),'[]'::jsonb)) checkout_snapshot,
-  coalesce((select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at)) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) deliveries,
+  coalesce((select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'after',d.delivered_at>r.created_at)) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) deliveries,
   -- What was read before the card existed is not a read card.
   (exists(select 1 from ${S}support_chat_notice_reads n where n.user_id=l.user_id and n.notice_id=r.id||':info')
    or exists(select 1 from ${S}order_info_reads seen where seen.request_id=r.id and seen.read_at>=(select at from ${S}order_info_chat_start))) seen
@@ -135,7 +135,7 @@ export async function ensureInfoChat(pool,{log=console.info}={}){
   if(t.requests){
    const open=(await c.query(`select r.id,r.order_id,r.status,r.reason,r.requested_role,r.product_line_id,r.created_at,l.user_id,o.status order_status,o.completed_at,o.quantity,o.checkout_snapshot,
      to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,r.created_at<clock_timestamp()-interval '${DAY}' remind,
-     coalesce((select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at)) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) deliveries
+     coalesce((select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'after',d.delivered_at>r.created_at)) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) deliveries
     from ${S}order_info_requests r join ${S}community_order_owners l on l.order_id=r.order_id and (r.user_id is null or r.user_id=l.user_id) join public.payment_orders o on o.id=r.order_id
     where r.status='waiting_customer' and ${teamRequest} order by r.created_at`)).rows.filter(row=>!row.completed_at&&row.order_status!=='completed'&&!infoClosed(row));
    for(const row of open)cards+=(await c.query(`insert into ${S}order_info_chat_old(request_id,remind) values($1,$2) on conflict do nothing`,[row.id,row.remind])).rowCount;
