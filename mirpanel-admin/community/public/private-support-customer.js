@@ -22,6 +22,8 @@ export function mountPrivateSupport(host){
  if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=kl-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
+ // A request card is answered by the customer alone, in no kind of "as the customer" view (as order-info-request.js).
+ const answerLocked=()=>readOnly()||!!(window.MirpanelManagement||window.MirpanelStorefrontView||document.querySelector('meta[name="customer-view-mode"]'));
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
  list.setAttribute('role','log');list.setAttribute('aria-live','polite');state.setAttribute('role','status');text.setAttribute('aria-label','Dəstək mesajınız');text.placeholder='Mesajınızı yazın';text.maxLength=2000;text.rows=1;send.type='submit';send.setAttribute('aria-label','Mesajı göndər');handoff.type='button';badge.hidden=true;older.type='button';older.hidden=true;toggle.append(badge);
  topics.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;const next=Math.max(0,Math.min(topics.scrollWidth-topics.clientWidth,topics.scrollLeft+e.deltaY));if(next!==topics.scrollLeft){e.preventDefault();topics.scrollLeft=next;}},{passive:false});
@@ -98,9 +100,9 @@ export function mountPrivateSupport(host){
  // Cards with a form keep their node while nothing about them changed, so a half-written answer survives new messages.
  const infoNodes=new Map(),shownInfo=new Set();let infoKnown,seekInfo=false;
  const infoNode=event=>{
-  const key=JSON.stringify([event.state,event.answered,event.note,event.resetLink,event.image,event.lines,event.orderCode,event.at,event.changedAt,readOnly()]),old=infoNodes.get(event.id);
+  const key=JSON.stringify([event.state,event.answered,event.note,event.resetLink,event.image,event.lines,event.orderCode,event.at,event.changedAt,answerLocked()]),old=infoNodes.get(event.id);
   if(old?.key===key)return old.node;
-  const node=orderChatCard(event,{send:readOnly()?null:sendInfo});infoNodes.set(event.id,{key,node});return node;
+  const node=orderChatCard(event,{send:answerLocked()?null:sendInfo});infoNodes.set(event.id,{key,node});return node;
  };
  const answered=()=>({state:'sent',answered:true,note:undefined,resetLink:undefined,customerRead:true});
  async function sendInfo(event,values){

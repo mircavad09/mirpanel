@@ -17,10 +17,11 @@ async function run(name,check){
  const order=(title='Spotify Premium',extra={})=>addOrder(fixture,CUSTOMER.id,{delivered:false,at:new Date(Date.now()-7200000),items:[{productId:'spotify',title,planName:'1 ay',unitCents:549,image}],...extra});
  const row=async id=>(await pool.query('select * from public.payment_orders where id=$1',[id])).rows[0];
  const report=async(made,input)=>v2.report(staff,await row(made.id),{requestId:randomUUID(),...input});
- const open=async(size,path='/')=>{
+ const open=async(size,path='/',mode)=>{
   const c=await site.context({viewport:size});await c.unroute('**/api/community/order-chat*');
   // The chat opens itself for a fresh payment; here only the request card may bring the customer in.
   await c.route('**/api/community/order-chat/shown',r=>r.fulfill({json:{event:null}}));
+  if(mode)await c.addInitScript(name=>{window[name]={};},mode);
   const page=await c.newPage();await page.goto(front.origin+path,{waitUntil:'domcontentloaded'});return page;
  };
  const toggle=page=>page.locator('#aiSupportToggle'),openChat=async page=>{await toggle(page).waitFor({state:'attached'});await page.waitForFunction(()=>document.querySelector('#supportWidget')?.dataset.privateSupport);if(await toggle(page).getAttribute('aria-expanded')!=='true')await page.evaluate(()=>document.querySelector('#aiSupportToggle').click());await page.locator('#aiSupportPanel.is-open').waitFor();},card=(page,id)=>page.locator('#aiSupportPanel [data-order-chat="'+id+':info"]');
@@ -124,5 +125,14 @@ test('request card: an older day and a phone keyboard',{timeout:120000},()=>run(
      await pool.query(`update ${S}order_info_requests set status='waiting_customer',update_cipher=null,customer_responded_at=null where id=$1`,[past.id]);}
    }
    await phone.context().close();
+  }
+  // 7. "As the customer" views load no order cards at all; where a card is seen, nothing can be sent from it.
+  for(const mode of ['MirpanelPreview','MirpanelManagement','MirpanelStorefrontView']){
+   const view=await open({width:1280,height:900},'/',mode),seen=card(view,past.id);let posts=0;view.on('request',r=>{if(r.url().endsWith('/info-request'))posts++;});
+   await openChat(view);
+   if(mode!=='MirpanelStorefrontView'){await view.locator('#aiSupportPanel').getByText('Sınaq mesajı uzun söhbət üçün 13',{exact:true}).waitFor();await view.waitForTimeout(800);assert.equal(await seen.count(),0);await view.context().close();continue;}
+   await seen.locator('form').waitFor();assert.equal(await seen.locator('.mp-info-send').isDisabled(),true);
+   await seen.locator('input').evaluate((n,value)=>{n.value=value;n.form.requestSubmit();},SECRET);await view.waitForTimeout(400);
+   assert.equal(posts,0);assert.equal((await pool.query(`select status from ${S}order_info_requests where id=$1`,[past.id])).rows[0].status,'waiting_customer');await view.context().close();
   }
 }));
