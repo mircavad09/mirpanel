@@ -7,12 +7,14 @@ import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=ms-2';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=ms-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=ms-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=kl-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=kl-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
+const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',wrench:'M14.7 6.3a4.2 4.2 0 0 0-5.5 5.3L3.5 17.3a2.3 2.3 0 0 0 3.2 3.2l5.7-5.7a4.2 4.2 0 0 0 5.3-5.5L15 12l-3-3z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICONS[name]+'"/></svg>';
+// A grey line icon before the words of a quick reply; never a coloured emoji.
+const withIcon=(node,name)=>{if(name){node.insertAdjacentHTML('afterbegin',icon(name));node.classList.add('sc-with-icon');}return node;};
 const locale=new URL(import.meta.url).searchParams.get('locale')||undefined;
 const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key,locale)||az;
 const menuText=(key,az,en)=>window.MirpanelTeam?.role==='seller'?en:tr(key,az);
@@ -132,9 +134,9 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  if(strip){strip.hidden=true;form.prepend(strip);}
  function drawStrip(){
   if(!strip||!form.isConnected||strip.hidden)return;
-  const title=el('strong','⚡ '+tr('chat.templates','Hazır mesajlar'));
+  const title=withIcon(el('strong',tr('chat.templates','Hazır mesajlar')),'bolt');
   const chips=[...(problemTemplate?[problemTemplate]:[]),...list.filter(r=>r.personal)].map(r=>{
-   const b=el('button',r.text,'sc-quick-chip');b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r));return b;
+   const b=withIcon(el('button',r.text,'sc-quick-chip'),r.icon);b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r));return b;
   });
   if(personal()?.editable){
    const add=el('button',tr('chat.quickNew','+ Yeni'),'sc-quick-add');add.type='button';
@@ -166,7 +168,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  function draw(filter){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),q=String(filter||'').toLocaleLowerCase();
   // Same filter, same rows, same mode: keep the buttons (a refresh must not swap them under a finger).
   const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=[...(problemTemplate?[problemTemplate]:[]),...list].filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
-  found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x));
+  found.forEach((x,i)=>{const b=withIcon(el('button',x.text,'sc-template'),x.icon);b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x));
    if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✏️','sc-template-tool'),del=el('button','🗑','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
     tap(edit,()=>editor(x));tap(del,async()=>{if(del.disabled)return;del.disabled=true;try{await personal().remove(x.id);list=list.filter(y=>y.id!==x.id);drawnKey='';draw('');await refreshQuickReplies();}catch(e){error(e.message);del.disabled=false;}});row.append(b,edit,del);items.append(row);}
    else items.append(b);});
@@ -318,7 +320,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
   if(self){row.classList.add('sc-self-reply');row.prepend(bubble.querySelector('.sc-author'));}
  }const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');if(window.MirpanelTeam){body.dataset.i18nSkip='';const quote=bubble.querySelector('.sc-message-quote span');if(quote)quote.dataset.i18nSkip='';}
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
- let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
+ let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.classList.add('sc-with-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
 
  if(!m.deleted_at&&m.orderReply?.links?.length){
   appendSupportLinks(bubble,m.orderReply.links,{staff:className?.startsWith('ps-message'),openStaffPage:staffLink,loadStaffCatalog:linkCatalog});
@@ -329,7 +331,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  if(customerReport&&problem){body.remove();row.classList.add('sc-problem-row');}
  if(m.problemPayload?.kind==='prompt'&&problemForm&&/^Zəhmət olmasa, problem olan məhsulu seçin\.$/.test(body.textContent))body.textContent=supportProblemPrompt;
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
- const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
+ const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media&&!bubble.classList.contains('sc-with-caption')){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
  const stamp=meta;
  if(m.edited_at&&!m.deleted_at)(stamp||bubble).append(el('span',' '+tr('chat.edited','düzənləndi'),'sc-edited'));
  if(m.reactions?.length&&!m.deleted_at)reactionBadge(row,bubble,m,menu);

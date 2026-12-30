@@ -3,12 +3,12 @@ import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-ca
 import {openSupportOrders,supportDate} from './support-orders.js?v=br-1a';
 import {supportProfilePanel} from './support-profile-panel.js?v=br-1a';
 import {supportLiveFeed,threadMark} from './support-live-client.js?v=ds-1';
-import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ms-2';
+import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=kl-1';
 import {staffSupportDay,reactionPreview} from './support-staff-display.js?v=ms-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=pl-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=ms-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=kl-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -59,7 +59,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=br-1a';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=kl-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
@@ -73,7 +73,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  let noticeMotion=createNoticeMotion(),noticeWave=createNoticeWave();const previousBalanceEvents=new Map();
  if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=ds-1';css.dataset.orderChatStyle='';document.head.append(css);}
  const reportTyping=typingReporter(api),typing=typingBubble();
- const mobile=matchMedia('(width < 1024px)'),viewport=window.visualViewport;
+ const mobile=matchMedia('(width < 1024px)'),phone=matchMedia('(width < 768px),(height < 500px) and (width < 1024px)'),viewport=window.visualViewport;
  const tablet=matchMedia('(768px <= width < 1280px)'),english=window.MirpanelTeam?.role==='seller';
  const side=document.getElementById('adminSidebar')||document.getElementById('workspaceNav');
  const drawerButton=el('button','☰','ps-tablet-menu'),drawerCount=el('b'),scrim=el('button',null,'ps-tablet-backdrop');
@@ -129,7 +129,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   cancelAnimationFrame(fitFrame);
   fitFrame=requestAnimationFrame(()=>{const log=detail.querySelector('.ps-log');if(log)log.scrollTop=log.scrollHeight;});
  }
+ // The one place that knows the phone's keyboard is open: a field of the composer is focused and part of the screen is covered.
+ function phoneTyping(){
+  const field=document.activeElement,covered=Math.max(innerHeight,document.documentElement.clientHeight)-(viewport?.height??innerHeight);
+  root.classList.toggle('ps-keyboard',phone.matches&&covered>100&&(viewport?.scale??1)<1.05&&!!field?.matches('.ps-compose :is(textarea,input)')&&detail.contains(field));
+ }
  function fitChat(){
+  phoneTyping();
   if(viewport?.height)layout.style.setProperty('--ps-visible-height',viewport.height+'px');
   layout.style.setProperty('--ps-visible-top',Math.max(0,viewport?.offsetTop||0)+'px');
  }
@@ -139,6 +145,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   // The desk is a flex column from its real top edge to the bottom of the window; lists take the rest.
   root.style.setProperty('--ps-desk-top',Math.max(0,Math.round(top))+'px');};
  const deskObserver=typeof ResizeObserver==='function'?new ResizeObserver(deskFit):null;deskObserver?.observe(document.documentElement);window.addEventListener('resize',deskFit);const deskTimer=setInterval(deskFit,800);deskFit();
+ const fieldChanged=()=>requestAnimationFrame(()=>{if(alive)viewportChanged();});for(const name of ['focusin','focusout'])detail.addEventListener(name,fieldChanged);
  fitChat();viewport?.addEventListener('resize',viewportChanged);viewport?.addEventListener('scroll',viewportChanged);window.addEventListener('resize',viewportChanged);
  let assist=null;
  function assistPanel(threadId){
@@ -714,7 +721,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   send.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault();});
   if(!extraStates.has(selected))extraStates.set(selected,{});const composerId=selected,claimKeys=new Map();
   const composerThreadData=thread;const claimIfNeeded=async()=>{if(composerThreadData.thread.assigned)return;if(!claimKeys.has(composerId))claimKeys.set(composerId,crypto.randomUUID());await api('claim',{threadId:composerId,requestId:claimKeys.get(composerId)});composerThreadData.thread.assigned=true;composerThreadData.needsClaim=false;};
-  composer=supportComposer(form,text,{state:extraStates.get(selected),linkCatalog:()=>api('linkcatalog'),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'🛠 Problem formu',body:'Salam, hansı məhsulla bağlı kömək edək?'}});const currentComposer=composer;
+  composer=supportComposer(form,text,{state:extraStates.get(selected),linkCatalog:()=>api('linkcatalog'),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'Problem formu',icon:'wrench',body:'Salam, hansı məhsulla bağlı kömək edək?'}});const currentComposer=composer;
   text.addEventListener('focus',()=>{form.classList.add('ps-writing');if(mobile.matches&&nearBottom(log))stickLatest();});
   text.addEventListener('blur',()=>form.classList.remove('ps-writing'));
   function syncSend(){send.disabled=!!currentComposer.state.preparing||(currentComposer.state.edit?(busy||!text.value.trim()):(thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file&&!currentComposer.state.links?.length)));}

@@ -203,7 +203,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
    assert.equal(await page.locator('.sc-support-away').count(),1);
    assert.equal(await page.locator('.mp-chat-order-receipt.is-read').evaluate(n=>getComputedStyle(n).color),'rgb(59, 158, 255)');
    const text=page.getByRole('textbox',{name:'Əməkdaş cavabı'});
-   await text.focus();await page.locator('.sc-quick-strip').getByRole('button',{name:'🛠 Problem formu',exact:true}).click();
+   await text.focus();await page.locator('.sc-quick-strip').getByRole('button',{name:'Problem formu',exact:true}).click();
    assert.equal(await text.inputValue(),'Salam, hansı məhsulla bağlı kömək edək?');
    assert(!await page.evaluate(()=>window.posts.includes('send')));
    if(role==='admin'&&process.env.MIRPANEL_SUPPORT_A_SHOTS){
