@@ -74,6 +74,7 @@ export function renderDeliveredAccounts(host,data,english=false,inline=false){
   }
   body.append(section);
  }
+ card?.querySelector('.moGiven')?.classList.toggle('isFilled',!!body.querySelector('.moBox'));
  if(!data.lines?.length)body.append(el('p',inline&&data.cancelled?t('Hesab verilməyib.','No account was delivered.'):t('Təhvil qeydi yoxdur.','No delivery recorded.')));
  host.replaceChildren(body);
 }
@@ -96,7 +97,7 @@ export function mountDeliveredAccountPanel(host,id,read,{english=false}={}){
   actions.append(trigger);
  }
  let request,generation=0,loaded=false;
- function clear(){generation++;loaded=false;body.replaceChildren();host.closest('.moOrder')?.querySelector('[data-account-facts]')?.replaceChildren();}
+ function clear(){generation++;loaded=false;body.replaceChildren();host.closest('.moGiven')?.classList.remove('isFilled');host.closest('.moOrder')?.querySelector('[data-account-facts]')?.replaceChildren();}
  async function load(){
   if(loaded||request||!details.open||!host.isConnected)return;
   const turn=++generation;

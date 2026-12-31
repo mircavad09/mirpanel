@@ -52,12 +52,12 @@ export function renewalCard(row,now=Date.now(),{open=false,key='',compact=false}
     <div class="paymentOrderCardMeta"><span class="statusPill status-${shown}">${esc(status)}</span></div>
     <div class="moWhen">${end?`<time datetime="${esc(row.dueAt)}">${esc(dayText(row.dueAt))}, ${end.time}</time>`:''}<small class="renewalDays"${days!==null&&days<=1&&!over?' data-urgency="high"':''}>${esc(remain)}</small></div>
     <button type="button" class="paymentOrderCardToggle" data-renewal-toggle aria-label="Sifariş № ${esc(number||'')}" aria-expanded="${open}" aria-controls="${id}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-   <p class="moShut">${[row.title,row.customer,amount].filter(Boolean).map(esc).join(' · ')}</p>
-   <div class="moDetails" id="${id}"${open?'':' hidden'}><div class="moBody"><div class="moMain">
+   <div class="moDetails" id="${id}"${open?'':' hidden'}><div class="moBody${amount?'':' noPay'}"><div class="moMain">
     <div class="moGoods"><div class="paymentOrderArtwork" data-pictures="1"><div class="paymentOrderArtworkUnit"><div class="paymentOrderArtworkFrame"><span aria-hidden="true">${esc(String(row.title||'?').trim().charAt(0))}</span>${image}</div></div></div><div class="moNames"><b><span class="paymentOrderProductName">${esc(row.title)}</span></b><small class="paymentOrderPackage">${[row.plan,row.method?automatic?'avtomatik təhvil':'əl ilə təhvil':''].filter(Boolean).map(esc).join(' · ')}</small></div></div>
     ${row.state==='delivered'&&row.orderId?`<div class="moAccounts"><section class="moGiven"><h4>Verilən hesab</h4><div class="deliveredAccountHost moAccount" data-delivered-account-id="${esc(row.orderId)}"></div></section></div>`:`<p class="moText renewalStock" data-stock="${row.stockAvailable===true?'yes':'no'}">${esc([plain,next&&'Bitəndə: '+next].filter(Boolean).join(' '))}</p>`}
     <div class="moWho">${row.customer?`<span>Müştəri <b class="moCustomer">${esc(row.customer)}</b></span>`:''}${payment?.method?`<span>Ödəniş <b class="moMethod">${esc(payment.method)}</b></span>`:''}<details class="moInfo"><summary>Ətraflı</summary><div class="moFacts">${facts}</div></details></div></div>
-    ${amount?`<div class="moPay"><div class="isPaid"><small>${confirmed?'Ödənilib':'Məbləğ'}</small><b>${esc(amount)}</b></div></div>`:''}<div class="paymentOrderActions moActions">${actions}</div></div></div></article>`;
+    ${amount?`<div class="moPay"><div class="isPaid"><small>${confirmed?'Ödənilib':'Məbləğ'}</small><b>${esc(amount)}</b></div></div>`:''}<div class="paymentOrderActions moActions">${actions}</div></div></div>
+   <p class="moShut">${[row.title,row.customer,amount].filter(Boolean).map(esc).join(' · ')}</p></article>`;
  }
  return `<article class="moCard renewalCard" data-renewal-key="${esc(key)}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
   <div class="moRow">

@@ -43,7 +43,8 @@ const flat=text=>text.replace(/\s+/g,' ').trim();
 const texts=locator=>locator.evaluateAll(nodes=>nodes.filter(n=>n.checkVisibility()).map(n=>n.textContent.replace(/\s+/g,' ').trim()));
 const boxes=locator=>locator.evaluateAll(nodes=>nodes.filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),r:Math.round(r.right),b:Math.round(r.bottom)};}));
 const copied=page=>page.evaluate(()=>window.__copied.splice(0));
-const showAll=async(page,list)=>{for(const node of await page.locator(list).all())await node.scrollIntoViewIfNeeded();};
+// A live answer may replace a card while the page scrolls, so every step looks the card up anew.
+const showAll=(page,list)=>page.evaluate(async list=>{const seen=()=>[...document.querySelectorAll(list)].filter(n=>n.checkVisibility());for(let i=0;i<seen().length;i++){seen()[i].scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,40))));}},list);
 // Nothing leaves its card, no text lies on another one, the page never scrolls sideways.
 // The short "Kopyalandı" floats over the head and leaves by itself.
 const layout=async(page,card)=>{await page.waitForFunction(()=>!document.querySelector('.moCopied'));return page.evaluate(card=>{
@@ -101,7 +102,8 @@ test('admin and worker: compact page top and order cards',{timeout:240000},async
    assert.ok(pay.r<=list[0].x,'money beside the buttons');
    if(width===1280)assert.ok(main.r<=pay.x);else assert.ok(who.b<=pay.y);
   }
-  assert.equal((await boxes(card(orders.bare).locator('.moOwn,.moAccounts'))).length,0,'no account, no box');
+  assert.equal((await boxes(card(orders.bare).locator('.moBox'))).length,0,'no account, no box');
+  const [bareGoods]=await boxes(card(orders.bare).locator('.moGoods')),[bareWho]=await boxes(card(orders.bare).locator('.moWho'));assert.ok(bareWho.y-bareGoods.b<=14,'and no empty place');
   // C. Several products.
   const two=card(orders.two),same=card(orders.same),many=card(orders.many);
   assert.equal(flat(await two.locator('.moNames>b').innerText()),'Spotify Premium (Öz hesabınız) + Netflix Şəxsi');
@@ -133,7 +135,7 @@ test('admin and worker: compact page top and order cards',{timeout:240000},async
   assert.match(await card(orders.long).innerText(),new RegExp(LONG.password.slice(0,12)));
   assert.deepEqual(await layout(page,'.moOrder'),[]);
   for(const tab of ['renewals','today','all','cancelled','expiring']){
-   await page.locator(`[data-payment-order-tab="${tab}"]`).click();await page.locator('.moOrder:visible').first().waitFor();await showAll(page,'.moOrder:visible');
+   await page.locator(`[data-payment-order-tab="${tab}"]`).click();await page.locator('.moOrder:visible').first().waitFor();await showAll(page,'.moOrder');
    assert.deepEqual(await layout(page,'.moOrder'),[],tab);
    for(const item of await page.locator('.moOrder:visible').all()){const list=await boxes(item.locator('.moActions .btn'));if(list.length)oneColumn(list,tab);}
    assert.doesNotMatch(await page.locator('#paymentOrdersView').innerText(),EMOJI,tab);

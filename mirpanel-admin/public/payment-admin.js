@@ -420,11 +420,11 @@
         <div class="moWhen"><span id="${timeId}">${escp(when)}</span><small data-order-by>${whenNote.startsWith('<span')?whenNote:escp(whenNote)}</small></div>
         <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
-      <p class="moShut">${[titles,customerName,teamView?'':azAmount(order.amount,order.currency)].filter(Boolean).map(escp).join(' · ')}</p>
       <div class="paymentOrderCardDetails moDetails" id="${detailId}"${expanded?'':' hidden'}>
         ${notes?`<div class="moNotes">${notes}</div>`:''}
-        <div class="moBody"><div class="moMain">${goods}${accounts}<div class="moWho">${whoRow}<details class="moInfo"><summary>Ətraflı</summary><div class="moFacts">${facts}</div>${costEvidence}</details></div></div>${moneyCol}<div class="paymentOrderActions moActions">${actions}</div></div>
+        <div class="moBody${moneyCol?'':' noPay'}"><div class="moMain">${goods}${accounts}<div class="moWho">${whoRow}<details class="moInfo"><summary>Ətraflı</summary><div class="moFacts">${facts}</div>${costEvidence}</details></div></div>${moneyCol}<div class="paymentOrderActions moActions">${actions}</div></div>
       </div>
+      <p class="moShut">${[titles,customerName,teamView?'':azAmount(order.amount,order.currency)].filter(Boolean).map(escp).join(' · ')}</p>
     </article>`;
   }
 
@@ -437,6 +437,11 @@
       const list=[mail,pass,...filled.filter(f=>f!==mail&&f!==pass)].filter(Boolean),label=f=>f===mail?'Gmail':f===pass?'Şifrə':f.label;
       host.innerHTML=list.length?`<div class="moFields">${list.map(f=>`<div class="moField"><span data-order-field-label>${escp(label(f))}</span><span data-order-field-value data-i18n-skip>${escp(f.value)}</span></div>`).join('')}</div><button class="moCopyBox" type="button" data-copy-order-fields aria-label="Hesabı kopyala">${window.MirpanelCopy.icon}<em>Kopyala</em></button>`:'';
     }
+    markFilled(card);
+  }
+
+  function markFilled(card) {
+    for(const own of card.querySelectorAll('.moOwn'))own.classList.toggle('isFilled',!!own.querySelector('.moField,.moFieldNote'));
   }
 
   function clearCardFields(card) {
@@ -472,6 +477,7 @@
         retry.textContent='Yenidən cəhd et';host.append(note,retry);
       }
     }
+    markFilled(card);
     return !!order.fieldError||Array.isArray(saved?.replacements);
   }
 

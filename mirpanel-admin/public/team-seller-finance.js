@@ -322,7 +322,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
  function fillAccount(host,account,review=false){
   const rows=[['Gmail',account?.email,'email'],[say('Pass','Şifrə'),account?.password,'password']].filter(row=>row[1]);
   host.querySelectorAll('.moFields,.moCopyBox,.moCopyFailed').forEach(node=>node.remove());
-  if(!rows.length)return;
+  host.classList.toggle('isFilled',!!rows.length);if(!rows.length)return;
   const fields=el('div',null,'moFields'),values=[];
   for(const [name,value,kind] of rows){
    const row=el('div',null,'moField'),field=userData(el('span',value,'sellerCredentialValue'));field.dataset.orderFieldValue='';
@@ -337,13 +337,13 @@ export function mountSellerOrderTabs(host,request=financeApi){
  // The same frame for every seller card: head, product, login, customer, money, buttons.
  function frame(o,{pills=[],time,key=o.id,onOpen}){
   const box=el('article',null,'paymentOrderAdminCard moCard moOrder sellerOrderCard');box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
-  const head=el('div',null,'moHead'),number=b('№ '+o.code,()=>void window.MirpanelCopy?.from(number,String(o.code),english())),meta=el('div',null,'paymentOrderCardMeta'),details=el('div',null,'moDetails'),notes=el('div',null,'moNotes'),body=el('div',null,'moBody'),main=el('div',null,'moMain'),actions=el('div',null,'paymentOrderActions moActions');
+  const head=el('div',null,'moHead'),number=b('№ '+o.code,()=>void window.MirpanelCopy?.from(number,String(o.code),english())),meta=el('div',null,'paymentOrderCardMeta'),details=el('div',null,'moDetails'),notes=el('div',null,'moNotes'),body=el('div',null,'moBody noPay'),main=el('div',null,'moMain'),actions=el('div',null,'paymentOrderActions moActions');
   number.className='paymentOrderCardNumber';number.title=say('Copy the number','Nömrəni kopyala');userData(number);meta.append(...pills);
   const openKey=current+':'+key,toggle=b('',()=>{const show=details.hidden;details.hidden=!show;toggle.setAttribute('aria-expanded',String(show));show?collapsed.delete(openKey):collapsed.add(openKey);if(show)onOpen?.();});
   toggle.className='paymentOrderCardToggle';toggle.setAttribute('aria-label',say('Order № ','Sifariş № ')+o.code);toggle.append(svg('m6 9 6 6 6-6'));
   details.id='seller-detail-'+viewId+'-'+key;details.hidden=collapsed.has(openKey);toggle.setAttribute('aria-expanded',String(!details.hidden));toggle.setAttribute('aria-controls',details.id);
   head.append(number,meta,time,toggle);body.append(main,actions);details.append(notes,body);
-  box.append(head,userData(el('p',o.lines.map(line=>line.title).join(' + '),'moShut')),details);
+  box.append(head,details,userData(el('p',o.lines.map(line=>line.title).join(' + '),'moShut')));
   return {box,head,notes,body,main,actions};
  }
  // "Netflix + Canva": pictures one behind the other and a name for every unit.
@@ -495,7 +495,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     else row.append(el('small',cardText(['sales','cost','profit'][i],['Satış','Maya','Qazanc'][i])),el('b',money(total)));
     pay.append(row);
    }
-   main.after(pay);
+   main.after(pay);body.classList.remove('noPay');
   }
   const work=ordered.filter(({line})=>(o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction));
   if(work.length){

@@ -52,6 +52,8 @@
   else{button.querySelector('.moCopied')?.remove();const note=document.createElement('span');note.className='moCopied';note.setAttribute('role','status');note.textContent=good;button.append(note);timers.set(button,setTimeout(()=>note.remove(),1500));}
   return true;
  }
- window.MirpanelCopy={copy,from:copyFrom,icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>'};
+ // Open "Ətraflı" needs the whole width; a class is cheaper than :has() on every card.
+document.addEventListener('toggle',event=>{const info=event.target;if(info.classList?.contains('moInfo'))info.closest('.moBody')?.classList.toggle('isWide',info.open);},true);
+window.MirpanelCopy={copy,from:copyFrom,icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>'};
  window.AdminLive={update,preserve,anchor,notice,isDirty:e=>dirty.has(e),clearDirty:e=>dirty.delete(e),message};
 })();

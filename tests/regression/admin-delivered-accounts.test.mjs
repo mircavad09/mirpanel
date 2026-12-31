@@ -178,7 +178,7 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    assert.equal(await page.evaluate(()=>window.panelReads),reads+1);
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
    if(width===1280){
-    assert.equal((await card.locator('.moBody').evaluate(n=>getComputedStyle(n).gridTemplateColumns)).split(' ').length,3,'the open card uses three columns on desktop');
+    assert.equal(await card.locator('.moBody').evaluate(n=>{const [main,pay,actions]=['.moMain','.moPay','.moActions'].map(q=>n.querySelector(q).getBoundingClientRect());return main.right<=pay.left&&(pay.right<=actions.left||!actions.width);}),true,'the open card uses three columns on desktop');
    }
    if(output){
     await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});
