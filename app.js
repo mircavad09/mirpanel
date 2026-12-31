@@ -1020,7 +1020,7 @@ const DATA = {
       "seoRelatedKeywords": " ChatGPT şəxsi hesab Azərbaycan",
       "seoKeywords": "ChatGPT Plus almaq, ChatGPT şəxsi hesab Azərbaycan",
       "seoContent": "Bu səhifə hazır şəxsi ChatGPT Plus hesabı təklifi üçündür. Paylaşılan hesabla qarışdırmamaq üçün məhsul adını və seçilmiş müddəti yoxlayın.",
-      "seoUpdatedAt": "2026-12-23T17:42:55.630Z",
+      "seoUpdatedAt": "2026-12-31T12:14:37.346Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "ChatGPT Plus şəxsi hesab almaq | Qiymət və paketlər — MirPanel",
@@ -1076,7 +1076,7 @@ const DATA = {
           "stockIdentityId": null,
           "label": "1 ayliq  ",
           "months": 1,
-          "price": 19.99,
+          "price": 17.99,
           "regularPrice": 40
         }
       ],
