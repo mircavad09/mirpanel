@@ -174,5 +174,7 @@
  "tests/regression/team-mobile-layout.test.mjs": 3.3,
  "tests/regression/team-task-c.test.mjs": 1.6,
  "tests/regression/unified-login.test.mjs": 8.0,
- "tests/regression/xd-1.test.mjs": 2.6
+ "tests/regression/xd-1.test.mjs": 2.6,
+ "tests/regression/yd1-memory.test.mjs": 65.0,
+ "tests/regression/yd1-passwords.test.mjs": 3.0
 }
