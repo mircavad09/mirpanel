@@ -2214,6 +2214,7 @@ th {
 .moBox :is(.deliveredAccountInstructions,.deliveredAccountOld){grid-column:1/-1;margin-top:5px;font-size:12.5px}
 .moBox .deliveredAccountInstructions>summary{color:#9aa0aa;cursor:pointer}
 .moBox .deliveredAccountMessage{gap:6px;margin-top:5px;font-size:13px}
+.moOrder .moAccount .deliveredAccountSummary{display:none}
 .moOrder .moAccount :is(.deliveredAccountContent,.deliveredAccountBody){display:flex;flex-wrap:wrap;gap:8px;padding:0}
 .moOrder .moAccount .deliveredAccountContent{flex:0 1 auto;max-width:100%}
 .moOrder .moAccount .deliveredAccountProduct{display:contents}

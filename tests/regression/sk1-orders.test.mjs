@@ -30,7 +30,9 @@ async function open(t){
    if(url.origin!==h.base)return route.abort();
    if(route.request().method()==='GET'){const known=role==='seller'?sellerAnswer(url.pathname+url.search,viewer):ownerAnswer(url.pathname+url.search,{role});
     if(known){answers.push([url.pathname,JSON.stringify(known)]);return route.fulfill({json:known}).catch(()=>{});}}
-   return route.continue();
+   // The account's own stylesheet comes late on a slow line; the card must look right before it.
+   if(url.pathname==='/delivered-account-panel.css')await new Promise(r=>setTimeout(r,700));
+   return route.continue().catch(()=>{});
   });
   await page.goto(h.base+(role==='owner'?'/admin.html':'/team'),{waitUntil:'domcontentloaded'});
   await page.locator('#adminSidebar [data-view].active').waitFor({state:'attached'});
@@ -196,7 +198,9 @@ test('sellers: compact page top and order cards',{timeout:240000},async t=>{
   const words=await view.innerText();assert.doesNotMatch(words,EMOJI);assert.doesNotMatch(words,/[əƏşŞğĞıİ]/,'English only');
   await mine.locator('.paymentOrderCardToggle').click();await refresh.click();await page.waitForTimeout(400);
   assert.equal(await mine.locator('.moBody').isVisible(),false,'a closed card stays closed after the list is read again');
-  await tabs.nth(1).click();const given=card(20);await given.waitFor();if(await given.locator('.deliveredAccountSummary').isVisible()&&!await given.locator('.deliveredAccountUnit').count())await given.locator('.deliveredAccountSummary').click();
+  await tabs.nth(1).click();const given=card(20);await given.waitFor();await given.locator('.deliveredAccountSummary').waitFor({state:'attached'});
+  assert.equal(await given.locator('.deliveredAccountSummary').isVisible(),false,'one heading, also before the late stylesheet');
+  await showAll(page,'.sellerOrderCard');
   await given.locator('.deliveredAccountUnit').waitFor();assert.match(await given.innerText(),/Delivered account/);assert.equal(await given.locator('.deliveredAccountUnit button').count(),1);
   await given.locator('.deliveredAccountUnit button').click();assert.deepEqual(await copied(page),['verilen.numune@example.com\nVerilen-1']);
   assert.deepEqual(await layout(page,'.sellerOrderCard'),[]);assert.deepEqual(errors,[]);await close();
