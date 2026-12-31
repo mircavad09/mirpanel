@@ -72,3 +72,33 @@ html body .order-summary .order-summary-renewal-required{color:#ffda45}
 html body .shop-page .checkout-renewal-item img{object-fit:cover;object-position:center;padding:0}
 html body .shop-page .checkout-renewal-desktop-edit{display:none}
 @media(min-width:1180px){html body .shop-page .checkout-renewal-desktop-edit{display:inline-flex;align-items:center;min-height:32px;width:auto;min-width:0;padding:2px 0;border:0;background:transparent;color:#ffda00;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}html body .shop-page .checkout-renewal-desktop-edit:focus-visible{outline:2px solid #ffda00;outline-offset:3px}}
+
+/* SB-2: the order stands directly on the page, without the black framed box. */
+html body .shop-page .checkout-unified-card.checkout-unified-card{padding:0;border:0;border-radius:0;background:transparent}
+html body .order-summary.order-summary>header{min-height:40px;margin:0;padding:0 0 4px;border-bottom:1px solid #35302a}
+html body .order-summary.order-summary>header h2{font-size:17px;font-weight:700}
+html body .order-summary.order-summary>header .order-summary-edit{color:#f1cf7a;font-size:13px;font-weight:600}
+.order-summary-line{display:flex;align-items:center;gap:10px;min-width:0;margin:12px 0}
+.order-summary-thumbs{display:flex;flex:none}
+html body .order-summary .order-summary-thumbs .order-summary-art{box-sizing:border-box;width:34px;height:34px;border:2px solid #141214;border-radius:10px;background:#242424}
+.order-summary-thumbs .order-summary-art+.order-summary-art{margin-left:-10px}
+html body .order-summary .order-summary-thumbs .order-summary-art img{object-fit:cover}
+.order-summary-names{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#d8d2cc}
+html body .order-summary .order-summary-items .order-summary-item{grid-template-columns:minmax(0,1fr)}
+html body .order-summary .order-summary-reference dd{color:#8d8782}
+html body .order-summary .order-summary-discount :is(dt,dd){color:#d9c08a}
+html body .order-summary .order-summary-total{border-top:1px solid #4a3c22}
+html body .order-summary .order-summary-total dt{font-size:16px}
+html body .order-summary .order-summary-total dd{color:#f5c842;font-size:25px}
+html body .checkout-unified-card.checkout-unified-card>.checkout-choices{border:0;margin-top:14px;padding-top:0}
+
+/* SB-2: payment methods with one-colour icons, yellow when chosen; a lone last method takes the whole row. */
+html body .checkout-unified-card.checkout-unified-card :is(.checkout-primary-methods,.checkout-secondary-methods){grid-auto-rows:auto}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups .checkout-tile{min-height:108px;border:1px solid #352e2e;border-radius:14px;background:#1b181a;grid-template-rows:42px auto auto;gap:3px}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups .checkout-tile:has(input:checked){border-color:#e6b800;background:#241e0c;box-shadow:none}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups .payment-tile-icon{width:42px;height:42px;border-radius:12px;background:#26221f;color:#e6e0da}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups .payment-tile-icon svg{width:23px;height:23px}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups .checkout-tile:has(input:checked) .payment-tile-icon{background:#3a2f0f;color:#ffd400}
+html body .checkout-unified-card .checkout-payment-groups.checkout-payment-groups :is(.checkout-primary-methods,.checkout-secondary-methods)>.checkout-tile:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:42px auto minmax(0,1fr);grid-template-rows:auto;justify-items:start;align-items:center;gap:10px;min-height:62px;padding:9px 36px 9px 12px;text-align:left}
+/* SB-2: the yellow support button keeps its place beside "Sifarişi tamamla". */
+html body .checkout-unified-card>.checkout-choices>button.checkout-final-submit.shop-primary{width:calc(100% - 64px);margin-right:64px}

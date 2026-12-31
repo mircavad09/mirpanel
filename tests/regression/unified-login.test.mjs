@@ -169,12 +169,12 @@ test('login language stays selected and checkout submits exactly once', {timeout
    await checkout.goto(host+'/sebet');
    // The drawer's next button is replaced by the payment form; wait for the settled page, not that brief state.
    await checkout.locator('.checkout-final-submit').waitFor();
-   await checkout.waitForFunction(()=>/5,49/.test(document.querySelector('.mir-cart-jump.mbtn')?.textContent||''));
+   await checkout.waitForFunction(()=>/5,49/.test(document.querySelector('.order-summary-total dd')?.textContent||''));
    assert.equal(await checkout.locator('.mir-cart-next').count(),0);
-   const cartButton=checkout.locator('.mir-cart-jump.mbtn');
+   const cartButton=checkout.locator('.mir-cart-jump');
    if(width===390){
     const style=await cartButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]);
-    assert.deepEqual(style,['nowrap',56]);
+    assert.deepEqual(style,['nowrap',34]);
     const bounds=await cartButton.boundingBox();
     assert(bounds.x>=0&&bounds.x+bounds.width<=width,'cart button stays inside the mobile viewport');
    }
@@ -182,11 +182,14 @@ test('login language stays selected and checkout submits exactly once', {timeout
    await checkout.goto(host+'/odenis?mode=wallet');
    const go=checkout.locator('.checkout-final-submit');
    await go.waitFor();
-   assert(await go.isDisabled());
+   // SB-2: without the terms the button is bright, a tap asks for them and posts nothing.
+   await checkout.locator('input[name="paymentMode"][value="wallet"]').check();
+   await checkout.waitForFunction(()=>document.querySelector('.checkout-consent input')?.disabled===false&&document.querySelector('.checkout-final-submit')?.disabled===false);
    const disabledPosts=posts;
    await go.evaluate(button=>button.click());
+   await checkout.locator('.checkout-consent-hint').waitFor();
    assert.equal(posts,disabledPosts);
-   assert.equal(await go.evaluate(button=>getComputedStyle(button).opacity),'0.45');
+   assert.equal(await go.evaluate(button=>getComputedStyle(button).opacity),'1');
    await checkout.waitForFunction(()=>{
     const button=document.querySelector('.checkout-final-submit');
     return button&&getComputedStyle(button).whiteSpace==='nowrap'&&button.getBoundingClientRect().height===58;

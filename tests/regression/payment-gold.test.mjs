@@ -93,14 +93,15 @@ test('gold cart, checkout and both success views preserve payment request and na
    await cart.click();await page.waitForURL(host+'/odenis');
    const submit=page.locator('.checkout-final-submit'),terms=page.locator('.checkout-consent input');
    // The page is drawn from the cart first and again, with a new button, when the quote is confirmed. Measure that last one.
-   await page.getByText('Davam etmək üçün şərtləri qəbul edin.',{exact:true}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('.checkout-consent input')?.disabled===false&&document.querySelector('.checkout-final-submit')?.disabled===false);
    await terms.waitFor();await page.waitForFunction(()=>document.querySelector('.checkout-final-submit .mbtn-lock'));await gold(submit);
-   assert(await submit.isDisabled());
-   assert.equal(await submit.evaluate(el=>getComputedStyle(el).opacity),'0.45');
+   // SB-2: only the terms are missing, so the button is bright; a tap asks for them and posts nothing.
+   assert.equal(await submit.evaluate(el=>getComputedStyle(el).opacity),'1');
    const before=posted.length;
    await submit.evaluate(el=>el.click());
+   await page.locator('.checkout-consent-hint').waitFor();await page.waitForTimeout(300);
    assert.equal(posted.length,before);
-   await submit.scrollIntoViewIfNeeded();await screenshot('checkout-disabled',width);
+   await submit.scrollIntoViewIfNeeded();await screenshot('checkout-terms',width);
    await terms.check();
    await screenshot('checkout',width);
    for(const method of ['wallet','card','apple-pay','birbank']){

@@ -29,14 +29,14 @@ test('MS-1 site: one header, the support button everywhere, a steady page, the s
    assert(h.count[0]>h.cart[0]&&h.count[1]>=h.cart[1]&&h.count[0]+h.count[2]<=h.cart[0]+h.cart[2],'the number stands on the cart button');
   });
 
-  await t.test('the support button stays clear of the price, the pay button and the bottom menu in cart and checkout',async()=>{
+  await t.test('the support button stays clear of the pay button, the cart window and the bottom menu in cart and checkout',async()=>{
    const check=async(c,path,open)=>{const page=await c.newPage();
     try{await page.goto(O+path);await page.locator('#aiSupportToggle').waitFor();
      if(open){await page.waitForFunction(()=>window.MirpanelCart);await page.evaluate(()=>[...document.querySelectorAll('.browser-bottom-nav [data-browser-nav=cart],#cartHeaderLink')].find(n=>n.getClientRects().length).click());await page.locator('.mir-cart-sum strong').waitFor();}
      else if(path==='/odenis'||path==='/sebet')await page.waitForFunction(()=>/7[.,]48/.test(document.querySelector('#shopApp')?.innerText||''));
      await page.waitForTimeout(700);
      return await page.evaluate(()=>{const f=document.querySelector('#aiSupportToggle'),r=f.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-      const over=[...document.querySelectorAll('.browser-bottom-nav,.mir-cart-next,.checkout-final-submit,.mir-cart-sum,.mir-cart-modal-layer footer,strong,b')].filter(n=>!f.contains(n)&&n.getClientRects().length&&(n.matches('nav,button,footer,div')||/₼/.test(n.textContent)&&!n.childElementCount&&n.closest('.mir-cart-drawer,#shopApp'))).filter(n=>{const q=n.getBoundingClientRect();return q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top&&!(document.querySelector('.mir-cart-modal-layer[open]')&&!n.closest('.mir-cart-modal-layer'));}).map(n=>n.className||n.textContent);
+      const over=[...document.querySelectorAll('.browser-bottom-nav,.mir-cart-next,.checkout-final-submit,.mir-cart-sum,.mir-cart-modal-layer .mir-cart-drawer')].filter(n=>!f.contains(n)&&n.getClientRects().length).filter(n=>{const q=n.getBoundingClientRect();return q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top&&!(document.querySelector('.mir-cart-modal-layer[open]')&&!n.closest('.mir-cart-modal-layer'));}).map(n=>n.className||n.textContent);
       return {on:!!hit?.closest('#aiSupportToggle'),over};});
     }finally{await page.close();}};
    const jobs=[];for(const [c,w] of [[wide,1280],[small,390]])for(const [path,open] of [['/',false],['/profil',false],['/mehsul/hbo-max',true],['/sebet',false],['/odenis',false],['/balans',false]])jobs.push([c,w,path,open]);

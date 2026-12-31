@@ -2,10 +2,9 @@ import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {orderChatDestination} from './order-chat-cards.js?v=cb-1';
 import {cartIdentity,paidCartReminder} from '/bell-cart.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
-import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
-import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-purchase-flows-1';
-import {renderCartUpper} from './cart-upper.js?v=metal-1';
-import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=wallet-device-2';
+import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=sb-2';
+import {renderCartUpper} from './cart-upper.js?v=sb-2';
+import {productPaymentChoices,readProductPaymentMethods,paymentMethodIcon} from './product-payment.js?v=sb-2';
 import '/request-recovery.js?v=ms-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=ms-1');
 
@@ -118,7 +117,7 @@ if(route==='/odenis')on(window,'mirpanel:cart',()=>{
 function editRenewalSummary(item){return run(async()=>{const m=await import('./cart-entry.js?v=ms-1');await m.editCartLine(cart.read().find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});});}
 on(root,'mirpanel:renewal-edit',e=>{if(paymentReady&&!group)void editRenewalSummary(e.detail);});
 function checkoutLayout(q,panel){
- if(!document.querySelector('link[data-checkout-desktop-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-desktop.css?v=1';css.dataset.checkoutDesktopStyle='';css.dataset.shellPersistent='';document.head.append(css);}
+ if(!document.querySelector('link[data-checkout-desktop-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-desktop.css?v=sb-2';css.dataset.checkoutDesktopStyle='';css.dataset.shellPersistent='';document.head.append(css);}
 
  if(!document.querySelector('link[data-checkout-unified-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-unified.css?v=bank-return-2';css.dataset.checkoutUnifiedStyle='';css.dataset.shellPersistent='';document.head.append(css);}
  const unified=el('section',null,'checkout-unified-card');unified.setAttribute('aria-label','Sifariş xülasəsi və ödəniş');unified.append(renderCheckoutSummary(q,{confirmed:paymentReady,onRenewalEdit:item=>void editRenewalSummary(item)}),panel);
@@ -163,7 +162,7 @@ function forgetCheckoutReturn(id){
 async function requestKey(items,mode,methodId){const bytes=new TextEncoder().encode(JSON.stringify({items,mode,methodId})),digest=await crypto.subtle.digest('SHA-256',bytes),input=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),old=savedCheckout();if(old?.input===input&&(!returnSelection||old?.id!==returnSelection.id))return old;const value={input,requestId:crypto.randomUUID(),cartFingerprint:cartIdentity(items)};checkoutStorage.setItem(pendingKey,JSON.stringify(value));return value;}
 const checkoutMoney=c=>money(c).replace('.',',');
 function checkoutIcon(path){const span=el('span',null,'checkout-icon');span.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return span;}
-const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>'),walletIcon=()=>checkoutIcon('<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-2M3 8h15"/><rect x="13" y="9" width="9" height="7" rx="2"/>');
+const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>');
 async function payment(reveal=false,preview=null){
  // A fresh price check: the e-mail state comes from the server again.
  emailBlocked=false;
@@ -314,9 +313,9 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
  const choices=card();choices.classList.add('checkout-choices');
  app.showLateBalance=()=>{if(!choices.isConnected||balanceKnown)return;const node=choices.querySelector('.checkout-balance-loading');if(node)lateDetail(node);updateChoice();};
  const options=el('fieldset',null,'checkout-methods checkout-payment-groups'),primary=el('div',null,'checkout-primary-methods');const paymentLegend=el('legend','Ödəniş üsulu');paymentLegend.prepend(cardIcon());options.append(paymentLegend,primary);
- for(const [value,title,sub,icon] of [
+ for(const [value,title,sub] of [
 
-  ['wallet','Balans',balanceKnown?checkoutMoney(q.balanceCents):null,walletIcon]
+  ['wallet','Balans',balanceKnown?checkoutMoney(q.balanceCents):null]
  ]){
   const tile=el('label',null,'checkout-tile'),radio=el('input');
   radio.type='radio';radio.name='paymentMode';radio.value=value;
@@ -330,7 +329,7 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
    if(balanceLate())lateDetail(detail);
    else{detail.textContent='Balans yoxlanılır…';detail.classList.add('checkout-balance-loading');}
   }
-  tile.append(radio,paymentTileIcon('wallet',el),el('strong',title),detail,el('span','✓','checkout-check'));
+  tile.append(radio,paymentMethodIcon('wallet',el),el('strong',title),detail,el('span','✓','checkout-check'));
   primary.append(tile);
   // E-mail not confirmed: the balance is shown; paying with it needs the confirmation (server-checked too).
   if(value==='wallet'&&unverified){const note=el('div',null,'checkout-balance-verify');note.setAttribute('role','status');
@@ -339,17 +338,24 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
  }
  if((!confirmed||q.totalCents>=100&&q.totalCents<=50000)&&!readyForTokens&&!q.items.some(x=>x.renewalOnly&&x.renewalKind!=='existing'))void productPaymentChoices({host:options,el,signal:life.signal,initial:knownMethods,autoSelect:!returnSelection,availability:paymentMethods,getSelected:()=>chosenPaymentMethod,expansion:paymentExpansion,onRender:()=>updateChoice(),select:method=>{chosenPaymentMethod=selectedMethod=method;rememberPaymentMethod(method);updateChoice();}}).catch(()=>{if(options.isConnected)options.append(el('p','Bank üsulları alınmadı.','shop-muted'),button('Yenidən yüklə',()=>void run(()=>payment(true,q))));});
  if(separateFrom&&!returnSelection)choices.append(el('p','Ayrıca yeni sifariş. Əvvəlki ödəniş öz sifarişində qalır.','shop-muted'));
- choices.append(options,el('p','Komissiya yoxdur — hansı üsulu seçsəniz, gördüyünüz qiyməti ödəyirsiniz. Ödəniş rüsumunu MirPanel qarşılayır.','checkout-fee-note'));const walletStatus=el('div',null,'checkout-warning');choices.append(walletStatus);
+ choices.append(options,el('p','Komissiya yoxdur','checkout-fee-note'));const walletStatus=el('div',null,'checkout-warning');choices.append(walletStatus);
  const stockOk=q.items.every(x=>!x.salesDisabled&&(x.available==null||x.available>=x.quantity));if(confirmed&&!stockOk)choices.append(el('p','Səbətdəki bəzi məhsullar seçdiyiniz sayda stokda yoxdur.','shop-error'),link('Səbətə qayıt','/sebet'));
  const detailsOk=q.items.every(x=>!x.detailsMissing);if(confirmed&&!detailsOk&&q.items.some(x=>x.detailsMissing&&x.renewalKind!=='existing'))choices.append(el('p','Sifariş məlumatları natamamdır. Paketi məhsul səhifəsində yenidən seçib məlumatları daxil edin.','shop-error'),link('Məhsullara bax','/mehsul'));
  const termsOk=q.items.every(x=>!x.termsMissing);if(confirmed&&!termsOk&&q.items.some(x=>x.termsMissing&&x.renewalKind!=='existing'))choices.append(el('p','Məhsul və paket şərtlərini səbətə əlavə etməzdən əvvəl təsdiqləyin.','shop-error'),link('Məhsullara qayıt','/mehsul'));
  const consent=el('label',null,'shop-consent checkout-consent'),accept=el('input'),legal=el('span');accept.type='checkbox';accept.checked=consentAccepted;accept.disabled=!confirmed&&!returnSelection;
  const legalLink=(title,id)=>{const a=link(title,'/sertler#sertler-'+id);a.target='_blank';a.rel='noopener';a.addEventListener('click',event=>event.stopPropagation());return a;};
- legal.append(legalLink('Ödəniş qaydalarını',4),' və ',legalLink('geri qaytarma şərtlərini',6),' oxudum və qəbul edirəm. ',checkoutConsentExecution);
- consent.append(accept,legal);choices.append(consent);accept.onchange=()=>{consentAccepted=accept.checked;if(returnSelection)try{sessionStorage.setItem('mirpanel.cart.consent-choice.'+returnSelection.id,String(accept.checked));}catch{}if(accept.checked){warning.hidden=true;consent.classList.remove('checkout-consent-required');accept.removeAttribute('aria-invalid');}updateChoice();};
- const warning=el('p','Davam etmək üçün yuxarıdakı şərtləri qəbul edin.','checkout-consent-warning');warning.id='checkout-consent-warning';warning.hidden=true;warning.setAttribute('role','status');accept.setAttribute('aria-describedby',warning.id);
+ const hint=el('b','Əvvəlcə buranı işarələyin','checkout-consent-hint');hint.id='checkout-consent-hint';hint.setAttribute('role','status');hint.hidden=true;
+ legal.append(legalLink('Ödəniş qaydalarını',4),' və ',legalLink('geri qaytarma şərtlərini',6),' oxudum və qəbul edirəm. ',checkoutConsentExecution,hint);
+ consent.append(accept,legal);choices.append(consent);accept.onchange=()=>{consentAccepted=accept.checked;if(returnSelection)try{sessionStorage.setItem('mirpanel.cart.consent-choice.'+returnSelection.id,String(accept.checked));}catch{}if(accept.checked){hint.hidden=true;consent.classList.remove('checkout-consent-required');accept.removeAttribute('aria-invalid');}updateChoice();};
+ accept.setAttribute('aria-describedby',hint.id);
+ // Terms not accepted yet: nothing is sent, the terms box comes into view, blinks and says what to do.
+ function askConsent(){
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;hint.hidden=false;
+  consent.classList.remove('checkout-consent-required');void consent.offsetWidth;consent.classList.add('checkout-consent-required');
+  accept.setAttribute('aria-invalid','true');consent.scrollIntoView({block:'center',behavior:calm?'instant':'smooth'});accept.focus({preventScroll:true});
+ }
  const progressNote=el('p',null,'shop-muted checkout-submit-status');progressNote.id='checkout-submit-status';progressNote.setAttribute('role','status');progressNote.hidden=true;
- const go=button('Sifarişi tamamla',()=>{const method=options.querySelector('input[name="paymentMode"]:checked:not(:disabled)')?.value;if(!method||go.disabled||!paymentReady||sending||working)return;if(!consentAccepted){warning.hidden=false;consent.classList.add('checkout-consent-required');accept.setAttribute('aria-invalid','true');const rect=consent.getBoundingClientRect();if(rect.top<100||rect.bottom>innerHeight-100)consent.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});accept.focus({preventScroll:true});return;}choices.querySelectorAll('.checkout-return-note,.checkout-opening-error').forEach(n=>n.remove());submission++;submitting=true;sending=true;updateChoice();void run(async()=>{try{await (method==='wallet'?submit():submitElectronic(method));}finally{sending=submitting=false;if(!group&&returnSelection?.status==='pending')schedulePaymentCheck(returnSelection.id);if(go.isConnected)updateChoice();}});},true);go.classList.add('checkout-final-submit','mbtn');go.setAttribute('aria-describedby',progressNote.id);choices.append(go,progressNote,warning);
+ const go=button('Sifarişi tamamla',()=>{const method=options.querySelector('input[name="paymentMode"]:checked:not(:disabled)')?.value;if(!method||go.disabled||!paymentReady||sending||working)return;if(!consentAccepted){askConsent();return;}choices.querySelectorAll('.checkout-return-note,.checkout-opening-error').forEach(n=>n.remove());submission++;submitting=true;sending=true;updateChoice();void run(async()=>{try{await (method==='wallet'?submit():submitElectronic(method));}finally{sending=submitting=false;if(!group&&returnSelection?.status==='pending')schedulePaymentCheck(returnSelection.id);if(go.isConnected)updateChoice();}});},true);go.classList.add('checkout-final-submit','mbtn');go.setAttribute('aria-describedby',progressNote.id);choices.append(go,progressNote);
  const methodHint=el('div',null,'checkout-method-explanation');choices.append(methodHint);
  const trust=el('div',null,'checkout-trust');for(const text of ['2024-dən fəaliyyət göstərir','Stokda olan hazır məhsullar anında avtomatik təqdim olunur.']){const row=el('p'),icon=checkoutIcon('<path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z"/><path d="m8 12 3 3 5-6"/>');row.append(icon,el('span',text));trust.append(row);}choices.append(trust);
  void fetch('https://mirpanel-frankfurt.onrender.com/api/completed-orders',{cache:'no-store',signal:life.signal}).then(r=>r.ok?r.json():null).then(data=>{if(!trust.isConnected||!Number.isSafeInteger(data?.completedOrders)||data.completedOrders<0)return;const row=el('p');row.append(checkoutIcon('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),el('span',new Intl.NumberFormat('az-AZ').format(data.completedOrders)+' tamamlanmış sifariş'));trust.insertBefore(row,trust.lastChild);}).catch(()=>{});
@@ -366,29 +372,30 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
   walletStatus.append(el('span','Balans yoxlanılır…','checkout-balance-text'),again);
  }else if(short){
   walletStatus.classList.add('checkout-shortfall');
-  const copy=el('div',null,'checkout-shortfall-copy'),amounts=el('p',checkoutMoney(q.balanceCents)+' var · ');
-  amounts.append(el('strong',checkoutMoney(short)+' çatmır'));
-  copy.append(el('strong','Balansınız kifayət etmir. Çatışmayan: '+checkoutMoney(short)),amounts);
+  const copy=el('div',null,'checkout-shortfall-copy'),nbsp=c=>checkoutMoney(c).replace(' ₼','\u00a0₼'),topup=topupLink();
+  copy.append(el('strong','Balansda '+nbsp(short)+' çatmır'),el('small','Balansınız: '+nbsp(q.balanceCents)));
+  topup.prepend(checkoutIcon('<path d="M12 6v12M6 12h12"/>'));
   const progress=el('progress',null,'checkout-shortfall-progress');
   progress.max=q.totalCents;progress.value=q.balanceCents;
   progress.setAttribute('aria-label','Balansın qarşıladığı sifariş məbləği');
-  walletStatus.append(walletIcon(),copy,topupLink(),progress,
-   el('p','Balansını artır, sonra səbətinə qayıdıb ödənişi tamamla.','checkout-shortfall-note'));
+  walletStatus.append(paymentMethodIcon('wallet',el),copy,topup,progress,
+   el('p','Artırandan sonra səbətə qayıdıb ödənişi tamamlayın.','checkout-shortfall-note'));
  }else walletStatus.hidden=true;
  // The one rule for "Sifarişi tamamla": a confirmed quote for this cart, a selectable method,
- // accepted terms, and for Balans enough balance. Every state change calls updateChoice().
+ // and for Balans enough balance. Every state change calls updateChoice(). Missing terms do not
+ // close the button: a tap then only shows the terms box (askConsent) and starts nothing.
  function submitAllowed(){
   const radio=options.querySelector('input[name="paymentMode"]:checked:not(:disabled)');
   const methodOk=!!selectedMethod&&radio?.value===selectedMethod;
   const walletOk=selectedMethod!=='wallet'||balanceKnown&&short===0&&!unverified;
-  return !emailBlocked&&!sending&&!leaving&&confirmed&&paymentReady&&methodOk&&consentAccepted&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.confirming!==true;
+  return !emailBlocked&&!sending&&!leaving&&confirmed&&paymentReady&&methodOk&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.confirming!==true;
  }
  app.refreshCheckoutSubmit=()=>{if(go.isConnected)updateChoice();};
  function updateChoice(){
   const balanceText=walletStatus.querySelector('.checkout-balance-text');if(balanceText)balanceText.textContent=balanceLate()?'Balans məlumatı alınmadı.':'Balans yoxlanılır…';
   walletStatus.hidden=selectedMethod!=='wallet'||(!failure&&!short&&(!confirmed||balanceKnown));
-  methodHint.replaceChildren();const names={card:'Visa · Mastercard',wallet:'MirPanel balansı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'},logos={'apple-pay':'apple-pay-mark.svg','google-pay':'google-pay-mark.svg',birbank:'birbank-symbol.svg',m10:'m10-logo.svg'};
-  if(names[selectedMethod]){const mark=el('p',null,'checkout-selected-method');if(logos[selectedMethod]){const img=el('img');img.src='/assets/wallet/methods/'+logos[selectedMethod];img.alt='';mark.append(img);}mark.append(el('span',names[selectedMethod]));methodHint.append(mark);}
+  methodHint.replaceChildren();const names={card:'Visa · Mastercard',wallet:'MirPanel balansı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'};
+  if(names[selectedMethod]){const mark=el('p',null,'checkout-selected-method');mark.append(paymentMethodIcon(selectedMethod,el));mark.append(el('span',names[selectedMethod]));methodHint.append(mark);}
   go.disabled=!submitAllowed();
   go.replaceChildren();
   const lock=checkoutIcon('<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>');lock.classList.add('mbtn-lock');go.append(lock);
@@ -399,7 +406,6 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
    else if(failure){progressNote.textContent=transient?(quoteAutoRetries<QUOTE_AUTO_RETRIES?'Bağlantı problemi, yenidən cəhd edilir…':'Bağlantı bərpa olunmadı. Bir az sonra yenidən cəhd edin.'):'Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
    else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent=balanceLate()?'Balans məlumatı alınmadı.':'Balans yoxlanılır…';progressNote.hidden=false;}
-   else if(confirmed&&paymentReady&&!consentAccepted){progressNote.textContent='Davam etmək üçün şərtləri qəbul edin.';progressNote.hidden=false;}
    else progressNote.hidden=true;
   }
  }
