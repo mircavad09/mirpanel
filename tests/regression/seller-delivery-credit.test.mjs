@@ -6,7 +6,7 @@ test('seller confirmation does not await the delivered-account reader',()=>{
  const ui=readFileSync('mirpanel-admin/public/team-seller-finance.js','utf8');
  const action=ui.split('const deliver=b(').at(-1).split('deliver.classList')[0];
  assert(!action.includes('readAccounts'));
- assert.match(ui,/if\(o\.state==='completed'\)\{\s*const panelHost/);
+ assert.match(ui,/if\(o\.state==='completed'\)\{[^\n]*mountDeliveredAccountPanel\(/);
 });
 
 
@@ -124,12 +124,10 @@ test('390/1280 seller card confirmation works while optional reader returns 403/
    await dialog.locator('[name=password]').fill('');assert(await dialog.getByRole('button',{name:'Deliver',exact:true}).isDisabled());
    await dialog.getByText('Password is required for Spotify',{exact:true}).waitFor();await dialog.locator('[name=password]').fill('Test-Pass-123');
    await dialog.getByRole('button',{name:'Deliver',exact:true}).click();
-   await page.getByText('✅ Təhvil verildi · balansa +$2.28 əlavə olundu',{exact:true}).waitFor();
+   await page.getByText('Təhvil verildi · balansa +$2.28 əlavə olundu',{exact:true}).waitFor();
    await page.locator('.sellerOrderCard[data-state=completed]').waitFor();
    assert.equal(await page.evaluate(()=>posts),1);
-   // Desktop opens automatically when the card intersects the viewport. A
-   // check-then-click races with that observer and can close the open panel.
-   if(width<=768)await card.locator('.deliveredAccountSummary').click();
+   // SK-1: the account box opens by itself on both sizes when the card comes to the screen.
    await card.locator('.deliveredAccountPanel[open]').waitFor();
    await card.getByText('numune@example.com',{exact:true}).waitFor();
    if(out){await card.screenshot({path:out+'/delivered-'+width+'.png'});}

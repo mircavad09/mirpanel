@@ -1,4 +1,4 @@
-import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=br-1c';
+import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=sk-1';
 import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
@@ -11,7 +11,7 @@ const label=(s,n)=>{const l=el('label',s);l.append(n);return l;};
 const mounted=new WeakSet();
 let sellerOrderViewId=0;
 function stylesheet(){
- if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=ms-1';document.head.append(css);}
+ if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=sk-1';document.head.append(css);}
 }
 export function sellerCopy(value,{label='Copy',copied='Copied',failed=()=>{}}={}){
  stylesheet();
@@ -22,7 +22,7 @@ export function sellerCopy(value,{label='Copy',copied='Copied',failed=()=>{}}={}
  let timer;
  const button=b('',async()=>{try{
   const text=typeof value==='function'?value():value;if(!text)return;
-  await navigator.clipboard.writeText(text);clearTimeout(timer);
+  if(!await (window.MirpanelCopy?.copy(text)??navigator.clipboard.writeText(text).then(()=>true)))throw Error('copy');clearTimeout(timer);
   button.innerHTML=icon(true);button.classList.add('is-copied');feedback.hidden=false;
   timer=setTimeout(()=>{button.innerHTML=icon(false);button.classList.remove('is-copied');feedback.hidden=true;},1500);
  }catch{failed();}});
@@ -124,12 +124,12 @@ export function mountSellerOrderTabs(host,request=financeApi){
  if(!host||host.querySelector(':scope > .sellerOrders'))return;
  stylesheet();
  const viewId=++sellerOrderViewId;
- const panel=el('section',null,'sellerOrders'),nav=el('div',null,'sellerOrderSwitch'),report=el('section'),summary=el('section',null,'sellerOrderReport sellerCurrentReport'),form=el('form',null,'sellerOrderFilters'),chips=el('div',null,'sellerProductChips'),list=el('div'),status=el('p');
+ const panel=el('section',null,'sellerOrders'),nav=el('div',null,'sellerOrderSwitch'),report=el('section'),summary=el('section',null,'sellerOrderReport sellerCurrentReport'),form=el('form',null,'sellerOrderFilters'),chips=el('div',null,'sellerProductChips'),list=el('div',null,'sellerOrderList'),status=el('p',null,'sellerOrderStatus');
  status.setAttribute('role','status');
  const tt=(k,az)=>teamLocale()?.settings(k)??az;
  const tx=(k,az)=>teamLocale()?.sellerOrders?.(k)??az;
- const tabs=[['pending','Gözləyir'],['today','Bu gün'],['all','Hamısı'],['cancelled','Ləğv']];
- const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('strong','—'),el('small',tx(key,az)));node.dataset.sellerTab=key;nav.append(node);return node;});
+ const tabs=[['pending','Gözləyir'],['today','Təhvil verilib'],['all','Hamısı'],['cancelled','Ləğv']];
+ const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('span',tx(key,az)),el('b','—'));node.dataset.sellerTab=key;nav.append(node);return node;});
  const search=el('input');search.type='search';search.name='search';search.maxLength=80;
  let current='pending',turn=0,seenPending=null,product='',timer,page=1;
  let pagination,visibleQuery='';
@@ -137,16 +137,19 @@ export function mountSellerOrderTabs(host,request=financeApi){
  const previous=b('←',()=>{page--;void read();}),next=b('→',()=>{page++;void read();});
  previous.setAttribute('aria-label','Əvvəlki səhifə');next.setAttribute('aria-label','Növbəti səhifə');
  pager.append(previous,pageLabel,next);pager.hidden=true;
- const expanded=new Map();
  form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);page=1;void read();};
  search.oninput=()=>{clearTimeout(timer);page=1;timer=setTimeout(()=>void read(),250);};
- form.append(search,chips);
+ const lineIcon=path=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+ const top=el('div',null,'moTop'),heading=el('h2'),field=el('label',null,'moSearch'),refresh=b('',()=>{page=1;clearTimeout(timer);void read();});
+ refresh.className='moTool';refresh.innerHTML=lineIcon('M20 11a8 8 0 1 0-2 6 M20 5v6h-6');
+ field.innerHTML=lineIcon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M20 20l-4-4');field.append(search);
+ form.append(field,refresh);top.append(heading,form);
  const renewals=el('details'),renewalList=el('div',null,'renewalRows'),renewalSummary=el('summary','Yenilənənlər');
  const loadRenewals=async(filter,page=1)=>{
   renewalList.textContent=english()?'Loading…':'Yüklənir…';
   try{
    const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
-   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=ms-1');
+   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=sk-1');
    ensureRenewalCardStyle();
    renewalSummary.textContent='Yenilənənlər '+Number(data.counts?.paid||0);
    renewalList.innerHTML=data.rows.map(row=>renewalCard(row)).join('');
@@ -165,7 +168,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   b('Bitən məhsullar',()=>void loadRenewals('unrenewed')),renewalList);
  renewals.addEventListener('toggle',()=>{if(renewals.open&&!renewalList.hasChildNodes())void loadRenewals('waiting');});
  void request('/api/team/order-renewals?countOnly=true').then(({counts})=>{renewalSummary.textContent='Yenilənənlər '+Number(counts?.paid||0);}).catch(()=>{});
- panel.append(nav,summary,form,status,list,pager,report,renewals);host.classList.add('sellerOrdersMounted');
+ panel.append(top,nav,summary,chips,status,list,pager,report,renewals);host.classList.add('sellerOrdersMounted');
  if(window.MirpanelTeam?.role==='seller')host.replaceChildren(panel);else host.prepend(panel);
  const english=()=>['en','ur','hi'].includes(window.MirpanelTeamI18n?.lang?.()||document.documentElement.lang);
  const azMonths='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
@@ -215,7 +218,6 @@ export function mountSellerOrderTabs(host,request=financeApi){
   archive.append(d.report.archive.length?table(d.report.archive,currencies,'Ay'):el('p','Məlumat yoxdur.'));
   report.append(details,archive);
  }
- const copyValue=(value,label='')=>sellerCopy(value,{label:[tx('copy','Kopyala'),label].filter(Boolean).join(' '),copied:english()?'Copied':'Kopyalandı',failed:()=>{status.textContent=tx('copyFailed','Kopyalama alınmadı.');}});
  function openDelivery(o,line,index,who,readAccounts){
   if(!line.delivery||document.querySelector('.sellerDeliverySheet[open]'))return;
   const extension=line.delivery.mode==='renewal',renewalLabel=english()?'Complete renewal':'Yeniləməni tamamla';
@@ -223,7 +225,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   dlg.dataset.orderId=o.id;
   let busy=false,pending;
   const close=()=>{if(!busy)dlg.close();};
-  const x=b('✕',close);x.setAttribute('aria-label',tx('close','Bağla'));
+  const x=b('',close);x.innerHTML=lineIcon('M6 6l12 12M18 6 6 18');x.setAttribute('aria-label',tx('close','Bağla'));
   const title=el('h2',extension?renewalLabel+' · № '+o.code:tx('deliverTitle','Təhvil et · № {n}').replace('{n}',o.code));dlg.setAttribute('aria-label',title.textContent);
   head.append(title,x);
   info.append(userData(el('strong',[line.title,line.plan].filter(Boolean).join(' · '))),userData(el('small',who)));
@@ -261,7 +263,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     dlg.close();
     if(result.status==='completed'||result.deliveryCreditCents>0){
      const credit=Number(result.deliveryCreditCents||0);
-     const message=credit>0?(english()?'Delivered · +'+usd(credit/100)+' added to balance':'✅ Təhvil verildi · balansa +'+usd(credit/100)+' əlavə olundu'):tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code);
+     const message=credit>0?(english()?'Delivered · +'+usd(credit/100)+' added to balance':'Təhvil verildi · balansa +'+usd(credit/100)+' əlavə olundu'):tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code);
      const notice=userData(el('p',message,'teamToast is-ok sellerDeliveryNotice'));
      notice.setAttribute('role','status');document.body.append(notice);setTimeout(()=>notice.remove(),5000);
     }
@@ -304,44 +306,82 @@ export function mountSellerOrderTabs(host,request=financeApi){
    paint();
   }).catch(()=>{});
  }
- function cardDate(value){
+ function cardDate(value,en=english()){
   if(!value||!Number.isFinite(Date.parse(value)))return '—';
   const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
-  const en=english(),options={day:'numeric',month:en?'long':'numeric',timeZone:'Asia/Baku',...(calendar?{}:{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})};
+  const options={day:'numeric',month:en?'long':'numeric',timeZone:'Asia/Baku',...(calendar?{}:{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})};
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',options).formatToParts(new Date(calendar?value+'T12:00:00+04:00':value)).map(({type,value})=>[type,value]));
   return parts.day+' '+(en?parts.month:azMonths[Number(parts.month)-1])+(calendar?'':' · '+parts.hour+':'+parts.minute);
  }
  const cardText=(key,az)=>english()?tx(key,az):az;
- function credentialRow(label,value,kind=null){
-  const row=el('div',null,'sellerCredentialRow');
-  const field=userData(el('span',value||'—','sellerCredentialValue'));
-  row.append(el('span',label,'sellerCredentialLabel'),field);
-  if(value&&value!=='••••'){
-   if(kind){field.dataset.reviewField=kind;if(kind==='password')field.dataset.sellerPasswordValue='';}
-   row.append(copyValue(()=>field.querySelector('strong')?.textContent??field.textContent,label));
+ const svg=path=>{const node=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(node.namespaceURI,'path');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))node.setAttribute(k,v);p.setAttribute('d',path);node.append(p);return node;};
+ const dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku'});
+ const when=(value,en=english())=>value&&Number.isFinite(Date.parse(value))&&dayKey.format(new Date(value))===dayKey.format(new Date())?(en?'Today':'Bu gün')+' · '+completionTime.format(new Date(value)):cardDate(value,en);
+ const say=(en,az)=>english()?en:az;
+ // One login, one button: only the values, one under the other. Without a login the box does not exist.
+ function fillAccount(host,account,review=false){
+  const rows=[['Gmail',account?.email,'email'],[say('Pass','Şifrə'),account?.password,'password']].filter(row=>row[1]);
+  host.querySelectorAll('.moFields,.moCopyBox,.moCopyFailed').forEach(node=>node.remove());
+  if(!rows.length)return;
+  const fields=el('div',null,'moFields'),values=[];
+  for(const [name,value,kind] of rows){
+   const row=el('div',null,'moField'),field=userData(el('span',value,'sellerCredentialValue'));field.dataset.orderFieldValue='';
+   if(review&&value!=='••••')field.dataset.reviewField=kind;
+   values.push(field);row.append(el('span',name),field);fields.append(row);
   }
-  return row;
+  const button=b('',()=>void window.MirpanelCopy?.from(button,values.map(field=>(field.querySelector('strong')?.textContent??field.textContent).trim()).join('\n'),english()));
+  button.className='moCopyBox';button.setAttribute('aria-label',say('Copy the login','Hesabı kopyala'));button.innerHTML=window.MirpanelCopy?.icon||'';button.append(el('em',say('Copy','Kopyala')));
+  button.disabled=rows.some(row=>row[1]==='••••');host.append(fields,button);
+ }
+ const collapsed=new Set(),openFacts=new Set();
+ // The same frame for every seller card: head, product, login, customer, money, buttons.
+ function frame(o,{pills=[],time,key=o.id,onOpen}){
+  const box=el('article',null,'paymentOrderAdminCard moCard moOrder sellerOrderCard');box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
+  const head=el('div',null,'moHead'),number=b('№ '+o.code,()=>void window.MirpanelCopy?.from(number,String(o.code),english())),meta=el('div',null,'paymentOrderCardMeta'),details=el('div',null,'moDetails'),notes=el('div',null,'moNotes'),body=el('div',null,'moBody'),main=el('div',null,'moMain'),actions=el('div',null,'paymentOrderActions moActions');
+  number.className='paymentOrderCardNumber';number.title=say('Copy the number','Nömrəni kopyala');userData(number);meta.append(...pills);
+  const openKey=current+':'+key,toggle=b('',()=>{const show=details.hidden;details.hidden=!show;toggle.setAttribute('aria-expanded',String(show));show?collapsed.delete(openKey):collapsed.add(openKey);if(show)onOpen?.();});
+  toggle.className='paymentOrderCardToggle';toggle.setAttribute('aria-label',say('Order № ','Sifariş № ')+o.code);toggle.append(svg('m6 9 6 6 6-6'));
+  details.id='seller-detail-'+viewId+'-'+key;details.hidden=collapsed.has(openKey);toggle.setAttribute('aria-expanded',String(!details.hidden));toggle.setAttribute('aria-controls',details.id);
+  head.append(number,meta,time,toggle);body.append(main,actions);details.append(notes,body);
+  box.append(head,userData(el('p',o.lines.map(line=>line.title).join(' + '),'moShut')),details);
+  return {box,head,notes,body,main,actions};
+ }
+ // "Netflix + Canva": pictures one behind the other and a name for every unit.
+ function goods(lines,name=line=>line.title){
+  const group=el('div',null,'moGoods'),art=el('div',null,'paymentOrderArtwork'),words=el('div',null,'moNames sellerOrderProductText'),title=el('b'),byTitle=new Map(),plans=new Map();
+  lines.forEach(line=>{const t=name(line),n=Number(line.quantity)||1,plan=JSON.stringify([t,line.plan]);byTitle.set(t,(byTitle.get(t)||0)+n);const old=plans.get(plan)||{line,n:0};old.n+=n;plans.set(plan,old);});
+  const seen=new Set(),units=lines.flatMap(line=>Array.from({length:Math.min(50,Number(line.quantity)||1)},()=>{const again=seen.has(name(line));seen.add(name(line));return {line,again};})).sort((x,y)=>x.again-y.again);
+  for(const {line} of units.slice(0,3)){
+   const unit=el('div',null,'paymentOrderArtworkUnit'),picture=el('div',null,'paymentOrderArtworkFrame'),letter=userData(el('span',String(name(line)||'?').trim().charAt(0)));letter.setAttribute('aria-hidden','true');picture.append(letter);
+   if(line.image){const img=el('img');img.alt='';img.loading='lazy';img.onerror=()=>img.remove();img.src=line.image;picture.append(img);}
+   unit.append(picture);art.append(unit);
+  }
+  if(units.length>3)art.append(el('span','+'+(units.length-3),'paymentOrderArtworkMore'));
+  for(const [t,n] of byTitle)for(let i=0;i<(n>=4?1:n);i++){
+   if(title.childNodes.length)title.append(el('i',' + ','moPlus'));
+   title.append(userData(el('strong',t)));if(n>=4)title.append(el('span',' × '+n,'moTimes'));
+  }
+  words.append(title,userData(el('small',[...plans.values()].map(({line,n})=>[line.plan,cardText('qty','Say {n}').replace('{n}',n)].filter(Boolean).join(' · ')).join(' + '))));group.append(art,words);return group;
  }
  function renderCard(o){
   if(o.spotifyClaim&&o.lines.some(line=>line.spotify)&&o.lines.length>1){
-   const group=el('div',null,'sellerOrderDetails'),others=o.lines.filter(line=>!line.spotify);
+   const group=el('div',null,'sellerOrderPair'),others=o.lines.filter(line=>!line.spotify);
    for(const line of o.lines.filter(line=>line.spotify))group.append(renderCard({...o,lines:[line]}));
-   if(others.length)group.append(renderCard({...o,spotifyClaim:null,lines:others,canDeliver:o.state==='pending'}));
+   if(others.length)group.append(renderCard({...o,spotifyMixed:true,spotifyClaim:null,lines:others,canDeliver:o.state==='pending'}));
    return group;
   }
-  const box=el('article',null,'paymentOrderAdminCard sellerOrderCard'),header=el('div',null,'sellerOrderHeader'),content=el('div',null,'sellerOrderDetails');
   const credentialHosts=[];
-  let dataRequest;
+  let dataRequest,box;
   function readAccounts(){
    if(!dataRequest)dataRequest=request('/api/team/panel/admin/payment-orders/'+encodeURIComponent(o.id)+'/delivered-accounts').then(data=>{
-    if(!box.isConnected||o.spotifyClaim?.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now())return data;
+    if(!box?.isConnected||o.spotifyClaim?.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now())return data;
     for(const block of data.lines||[]){
      const line=o.lines.find((item,index)=>(item.index??index)===block.index),host=credentialHosts[block.index];
      if(!line||!host)continue;
      if(!['pending','info'].includes(o.state))continue;
      if(block.submitted)line.account=block.submitted;
      const canReview=line.remaining>0&&o.lines.length===1;
-     host.replaceChildren(credentialRow('Gmail',line.account?.email,!o.spotifyClaim&&canReview?'email':null),credentialRow(o.spotifyClaim?'Password':tx('password','Şifrə'),line.account?.password,!o.spotifyClaim&&canReview?'password':null));
+     fillAccount(host,line.account,!o.spotifyClaim&&canReview);
     }
     return data;
    }).finally(()=>{dataRequest=null;});
@@ -353,31 +393,26 @@ export function mountSellerOrderTabs(host,request=financeApi){
   };
   if(o.spotifyClaim){
    const claim=o.spotifyClaim,line=o.lines[0],index=line.index??0;
-   box.classList.add('spotifyClaimCard');box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
-   const icons={take:'M12 3v10M8 7l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',check:'M5 12l5 5 9-10',alert:'M12 3l10 18H2zM12 10v4M12 17h.01',swap:'M4 7h13l-3-3M20 17H7l3 3',lock:'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 10v4',clock:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18'};
-   const icon=kind=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',icons[kind]);svg.append(p);return svg;};
-   const top=el('div',null,'spotifyClaimTop'),tag=el('span',claim.waiting?'Waiting for customer':claim.mine?'Yours':claim.handler?claim.handler+' is working':'New','spotifyClaimTag');
-   if(claim.waiting)tag.classList.add('is-waiting');
-   top.append(el('strong','№ '+o.code),tag);
-   const stamp=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(new Date(o.createdAt)).map(({type,value})=>[type,value]));
-   const time=el('span',claim.waiting?'timer paused':`${stamp.day} ${stamp.month} · ${stamp.hour}:${stamp.minute}`,'spotifyClaimTime');top.append(time);box.append(top);
-   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);box.append(bar);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(icon('clock'),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else{
+   const icons={take:'M12 3v10M8 7l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',lock:'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',clock:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18'};
+   const tag=el('span',claim.waiting?'Waiting for customer':claim.mine?'Yours':claim.handler?claim.handler+' is working':'New','statusPill spotifyClaimTag '+(claim.waiting?'is-waiting':claim.mine||!claim.handler?'status-preparing':''));
+   const time=el('span',claim.waiting?'timer paused':when(o.createdAt,true),'moWhen spotifyClaimTime');
+   const card=frame(o,{pills:[tag],time,key:o.id+':spotify',onOpen:()=>{if(claim.mine)void readAccounts().catch(()=>{});}}),{main,actions}=card;box=card.box;box.classList.add('spotifyClaimCard');
+   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);card.head.after(bar);time.classList.toggle('isClock',claim.mine);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(svg(icons.clock),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else{
     tick();
     if(claim.mine&&claim.deadlineAt<=Date.now()){
      line.account=null;credentialHosts[index]?.replaceChildren();
-     for(const button of box.querySelectorAll('.spotifyClaimActions button'))button.disabled=true;
+     for(const button of box.querySelectorAll('.moActions button'))button.disabled=true;
      const sheet=document.querySelector('.sellerDeliverySheet[open]');
      if(sheet?.dataset.orderId===o.id)sheet.close();
      clearInterval(timer);
     }
    }},1000);}
-   const product=el('div',null,'spotifyClaimProduct'),art=el('span',null,'teamOrderArt');if(line.image){const img=el('img');img.src=line.image;img.alt='';art.append(img);}else art.textContent='S';
-   const words=el('div');words.append(el('strong','Spotify Premium (Own account)'),el('small',line.plan));product.append(art,words);box.append(product);
-   if(claim.mine){const account=el('div',null,'spotifyClaimAccount sellerCredentialHost');credentialHosts[index]=account;box.append(account);}
-   if(claim.exclusiveUntil>Date.now())box.append(el('span','Only you can see this for '+Math.ceil((claim.exclusiveUntil-Date.now())/60000)+' min','spotifyClaimHint'));
-   if(claim.customerRepliedAt)box.append(el('span','Customer replied · '+completionTime.format(new Date(claim.customerRepliedAt)),'spotifyClaimReply'));
-   const actions=el('div',null,'spotifyClaimActions');box.append(actions);
-   const button=(label,kind,fn)=>{const control=b('',fn);control.append(icon(kind),document.createTextNode(label));return control;};
+   main.append(goods(o.lines,()=>'Spotify Premium (Own account)'));
+   const hint=(text,cls='spotifyClaimHint')=>main.append(el('div',text,cls));
+   if(claim.mine){const accounts=el('div',null,'moAccounts'),account=el('section',null,'moBox moOwn sellerCredentialHost');credentialHosts[index]=account;fillAccount(account,line.account);accounts.append(account);main.append(accounts);}
+   if(claim.exclusiveUntil>Date.now())hint('Only you can see this for '+Math.ceil((claim.exclusiveUntil-Date.now())/60000)+' min');
+   if(claim.customerRepliedAt)hint('Customer replied · '+completionTime.format(new Date(claim.customerRepliedAt)),'spotifyClaimReply');
+   const button=(label,kind,fn)=>{const control=b('',fn);if(icons[kind])control.append(svg(icons[kind]));control.append(document.createTextNode(label));return control;};
    const act=async(action,control)=>{if(control)control.disabled=true;try{await request('/api/team/spotify-orders/'+encodeURIComponent(o.id)+'/'+action,{});await read();}catch(error){status.textContent=error.message||'Order action unavailable';if(control)control.disabled=false;}};
    if(!claim.handler){const take=button('Take order','take',()=>{
     if(!claim.previousHandler)return act('take',take);
@@ -385,11 +420,11 @@ export function mountSellerOrderTabs(host,request=financeApi){
     controls.append(b('Cancel',()=>dialog.close()),b('Take order',()=>{dialog.close();return act('take',take);}));
     dialog.append(el('p',claim.previousHandler+' already worked on this order. Premium may already be paid. Check with admin before you pay.'),controls);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
-   });actions.append(take);box.append(el('div','Take the order to see the login','spotifyClaimHint'));}
-   else if(!claim.mine){const lock=el('div',null,'spotifyClaimLocked');lock.append(icon('lock'),document.createTextNode(claim.handler+' is handling this order'));actions.append(lock);}
-   else if(claim.waiting)box.append(el('div','Order stays with you. Customer is notified on site + Gmail.','spotifyClaimHint'));
+   });take.classList.add('primary');actions.append(take);hint('Take the order to see the login');}
+   else if(!claim.mine){const lock=el('div',null,'spotifyClaimLocked');lock.append(svg(icons.lock),document.createTextNode('Locked'));actions.append(lock);}
+   else if(claim.waiting)hint('Order stays with you. Customer is notified on site + Gmail.');
    else{
-    const deliver=button('Deliver','check',()=>launchDelivery(line,index,''));deliver.disabled=!line.delivery;deliver.dataset.sellerDeliver='';
+    const deliver=button('Deliver','check',()=>launchDelivery(line,index,''));deliver.disabled=!line.delivery;deliver.dataset.sellerDeliver='';deliver.classList.add('primary');
     const report=button('Report problem','alert',()=>{
      const dlg=el('dialog',null,'spotifyClaimModal'),title=el('h3','What is the problem? · №'+o.code),choices=el('div'),notice=el('p',null,'spotifyClaimWarning'),footer=el('div',null,'spotifyClaimActions');
      const wrong=b('Wrong password',()=>choose(false));choices.append(wrong);let free,selected=false;
@@ -401,103 +436,89 @@ export function mountSellerOrderTabs(host,request=financeApi){
     });
     actions.append(deliver,report);
     if(!claim.permanent&&claim.other){const pass=button('Pass to '+claim.other,'swap',()=>act('pass',pass));actions.append(pass);}
-    box.append(el('div','No action in 30 min → '+(claim.permanent?'order stays with you':'order becomes free again'),'spotifyClaimHint'));
+    hint('No action in 30 min → '+(claim.permanent?'order stays with you':'order becomes free again'));
    }
    if(claim.mine){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}});observer.observe(box);}
    return box;
   }
-  box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
-  const statusLabels={completed:english()?'Delivered':'Təhvil verildi',pending:tx('pending','Gözləyir'),info:tx('waitingCustomer','Müştəridən geri dönüş gözlənilir'),cancelled:tt('cancelledBadge','Ləğv edildi')};
+  const live=['pending','info'].includes(o.state),several=o.lines.length>1,completedToday=current==='today'&&o.completedAt;
   const active=o.lines.reduce((sum,line)=>sum+line.quantity,0);
-  const caption=o.partialUnits?(english()?active+' active · '+o.partialUnits+' cancelled':active+' aktiv · '+o.partialUnits+' ləğv edildi'):statusLabels[o.state];
-  const pill=el('span',caption,'statusPill sellerOrderBadge');pill.dataset.state=o.partialUnits?'partial':o.state;
-  const openKey=current+':'+o.id,toggle=b('',()=>{const show=content.hidden;content.hidden=!show;toggle.setAttribute('aria-expanded',String(show));expanded.set(openKey,show);if(show&&['pending','info'].includes(o.state))void readAccounts().catch(()=>{});});
-  toggle.className='sellerCardToggle';content.id='seller-detail-'+viewId+'-'+o.id;
-  content.hidden=!(expanded.get(openKey)??true);
-  toggle.setAttribute('aria-expanded',String(!content.hidden));toggle.setAttribute('aria-controls',content.id);
-  const mixed=['pending','info'].includes(o.state)&&o.lines.length>1,first=(mixed?o.lines.find(line=>line.remaining>0):null)||o.lines[0];
-  const art=el('span',null,'teamOrderArt'),heading=el('span',null,'sellerOrderProductText');
-  if(first?.image){const img=el('img');img.src=first.image;img.alt='';img.loading='lazy';img.onerror=()=>art.replaceChildren('▣');art.append(img);}
-  else art.textContent='▣';
-  if(first)heading.append(userData(el('strong',first.title)),userData(el('small',first.plan||'—')));
-  toggle.append(art,heading,pill,el('span','⌄','sellerOrderCaret'));
-  header.append(toggle);box.append(header,content);
-  const who=[o.customer?.name,o.customer?.id&&'#'+o.customer.id].filter(Boolean).join(' · ');
-  const meta=el('div',null,'sellerCompactMeta'),number=el('span',null,'sellerCompactNumber');
-  const completedToday=current==='today'&&o.completedAt;
-  number.append(userData(el('span',completedToday?'#'+o.code:'№ '+o.code)),copyValue(String(o.code)));meta.append(number);
-  const customer=completedToday?o.customer?.name:who;
-  if(customer)meta.append(userData(el('span',customer)));
-  meta.append(el('time',completedToday?(english()?'completed ':'tamamlandı ')+completionTime.format(new Date(o.completedAt)):cardDate(o.createdAt)));
-  if(o.state==='completed'&&o.completedBy)meta.append(userData(el('span','Completed by: '+o.completedBy)));
-  const qty=line=>cardText('qty','Say {n}').replace('{n}',line.quantity);
-  if(o.lines.length===1)meta.append(el('span',qty(first)));
-  header.append(meta);
-  if(['pending','info'].includes(o.state)){
-   const chip=el('span',o.passwordUpdatedAt?(english()?'Updated password':'Şifrə yenilənib'):(english()?'New':'Yeni'),'sellerOrderArrival');
-   chip.dataset.updated=String(!!o.passwordUpdatedAt);header.prepend(chip);
-   if(o.passwordUpdatedAt&&!mixed)header.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
-  }
-  if(completedToday&&o.completedBy)meta.append(userData(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
+  const caption=o.partialUnits?say(active+' active · '+o.partialUnits+' cancelled',active+' aktiv · '+o.partialUnits+' ləğv edildi'):{completed:say('Delivered','Təhvil verildi'),pending:tx('pending','Gözləyir'),info:tx('waitingCustomer','Müştəridən geri dönüş gözlənilir'),cancelled:tt('cancelledBadge','Ləğv edildi')}[o.state];
+  const pill=el('span',caption,'statusPill sellerOrderBadge status-'+(o.partialUnits?'partial_cancelled':{completed:'completed',cancelled:'cancelled'}[o.state]||'preparing'));pill.dataset.state=o.partialUnits?'partial':o.state;
+  const pills=[];
+  if(live){const chip=el('span',o.passwordUpdatedAt?say('Updated password','Şifrə yenilənib'):say('New','Yeni'),'statusPill sellerOrderArrival '+(o.passwordUpdatedAt?'isUpdated':'status-preparing'));chip.dataset.updated=String(!!o.passwordUpdatedAt);pills.push(chip);}
+  // "New" already says that the order waits; every other state has its own word.
+  if(!live||o.state!=='pending'||o.partialUnits)pills.push(pill);
+  const time=el('span',null,'moWhen');
+  time.append(el('time',completedToday?say('completed ','tamamlandı ')+completionTime.format(new Date(o.completedAt)):when(o.createdAt)));
+  if((o.state==='completed'||completedToday)&&o.completedBy)time.append(userData(el('small',say('Completed by: ','Tamamladı: ')+o.completedBy)));
+  const card=frame(o,{pills,time,key:o.id+(o.spotifyMixed?':rest':''),onOpen:()=>{if(live)void readAccounts().catch(()=>{});}}),{main,actions,notes,body}=card;box=card.box;
+  const note=text=>notes.append(userData(el('p',text,'moText')));
   const ordered=o.lines.map((line,index)=>({line,index:line.index??index}));
-  if(mixed){
-   ordered.sort((a,b)=>Number(b.line.remaining>0)-Number(a.line.remaining>0));
-   if(ordered.filter(({line})=>line.remaining>0).length===1)content.append(el('p',english()?'Only '+first.title+' is waiting for delivery.':'Yalnız '+first.title+' təhvil gözləyir.'));
+  if(live&&several)ordered.sort((x,y)=>Number(y.line.remaining>0)-Number(x.line.remaining>0));
+  const waiting=ordered.filter(({line})=>line.remaining>0),done=live&&several?ordered.filter(({line})=>line.remaining<=0):[];
+  if(live&&several&&waiting.length===1)note(say('Only '+waiting[0].line.title+' is waiting for delivery.','Yalnız '+waiting[0].line.title+' təhvil gözləyir.'));
+  for(const {line} of done)note(line.title+' · '+say('Delivered','Təhvil verildi'));
+  if(live&&o.passwordUpdatedAt&&(!several||waiting.length===1))notes.append(el('p',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'moText sellerPasswordUpdated'));
+  main.append(goods(ordered.map(({line})=>line)));
+  const accounts=el('div',null,'moAccounts'),titles=ordered.map(({line})=>line.title);
+  if(live)for(const [at,{line,index:i}] of ordered.entries()){
+   if(several&&line.remaining<=0)continue;
+   // Two logins are never mixed: the product or "Account 1 / Account 2" stands above each.
+   const host=el('section',null,'moBox moOwn sellerOrderLine sellerCredentialHost'),twins=titles.map((t,n)=>t===line.title?n:-1).filter(n=>n>=0);
+   const name=[new Set(titles).size>1?line.title:'',twins.length>1?say('Account ','Hesab ')+(twins.indexOf(at)+1):''].filter(Boolean).join(' · ');
+   if(name)host.append(userData(el('h4',name)));
+   credentialHosts[i]=host;fillAccount(host,line.account,line.remaining>0&&!several);accounts.append(host);
   }
-  ordered.forEach(({line,index:i})=>{
-   const section=el('section',null,'sellerOrderLine');
-   if(o.lines.length>1)section.append(userData(el('strong',line.title)),userData(el('small',line.plan||'—')),el('small',qty(line)));
-   if(mixed&&line.remaining<=0){
-    section.replaceChildren(userData(el('strong',line.title+' · '+(english()?'Delivered':'Təhvil verildi'))));content.append(section);return;
-   }
-   const openLine=['pending','info'].includes(o.state)&&line.remaining>0;
-   if(mixed&&openLine&&o.passwordUpdatedAt&&ordered.filter(({line})=>line.remaining>0).length===1)
-    section.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
-   const canReview=openLine&&o.lines.length===1;
-   if(['pending','info'].includes(o.state)){
-    const credentials=el('div',null,'sellerCredentialHost');credentialHosts[i]=credentials;
-    credentials.append(credentialRow('Gmail',line.account?.email,canReview?'email':null),credentialRow(tx('password','Şifrə'),line.account?.password,canReview?'password':null));section.append(credentials);
-   }
-   if(o.state!=='cancelled'){
-    const amounts=metrics(line.money,[],[cardText('sales','Satış'),cardText('cost','Maya'),cardText('profit','Qazanc')]);
-    if(line.money.USD[2]==null){
-     const profit=amounts.lastElementChild;
-     profit.replaceChildren(el('small',english()?'Price not set':'Qiymət təyin edilməyib'));
-    }
-    section.append(amounts);
-   }
-   if((o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction)){
-    const actions=el('div',null,'paymentOrderActions');
-    const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):o.renewal?(english()?'Report a problem':'Problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id,o.renewal));problem.dataset.teamProblem='';
-    const deliver=b(line.delivery?.mode==='renewal'?(english()?'Complete renewal':'Yeniləməni tamamla'):cardText('deliver','✓ Təhvil ver'),()=>launchDelivery(line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
-    actions.append(problem);if(o.canDeliver)actions.append(deliver);section.append(actions);
-   }
-   if(o.canReportCorrection){
-    const actions=el('div',null,'paymentOrderActions');
-    actions.append(b(english()?'↻ Report again':'↻ Yenidən bildir',()=>window.MirpanelTeamV2?.openSellerProblem(o.id)));section.append(actions);
-   }
-   content.append(section);
-  });
+  if(accounts.childNodes.length)main.append(accounts);
+  if(o.state==='completed'){const given=el('section',null,'moGiven'),host=el('div',null,'deliveredAccountHost moAccount');given.append(el('h4',say('Delivered account','Təhvil verilən hesab')),host);accounts.append(given);main.append(accounts);mountDeliveredAccountPanel(host,o.id,readAccounts,{english:english()});}
+  const who=[o.customer?.name,o.customer?.id&&'#'+o.customer.id].filter(Boolean).join(' · '),customer=completedToday?o.customer?.name||who:who,people=el('div',null,'moWho');
+  if(customer){const span=el('span',tx('customer','Müştəri')+' ');span.append(userData(el('b',customer)));people.append(span);}
+  const prices=line=>line.money.USD.map((value,i)=>[cardText(['sales','cost','profit'][i],['Satış','Maya','Qazanc'][i]),value]);
+  if(several){
+   // What one product costs and how much of it is left waits under "Details".
+   const info=el('details',null,'moInfo'),facts=el('div',null,'moFacts');info.open=openFacts.has(o.id);info.addEventListener('toggle',()=>info.open?openFacts.add(o.id):openFacts.delete(o.id));
+   for(const {line} of ordered){const row=el('div');row.append(userData(el('span',[line.title,line.plan].filter(Boolean).join(' · '))),el('b',[cardText('qty','Say {n}').replace('{n}',line.quantity),line.remaining>0?tx('remaining','{n} ədəd qalıb').replace('{n}',line.remaining):'',...(o.state==='cancelled'?[]:prices(line).map(([name,value])=>name+' '+money(value)))].filter(Boolean).join(' · ')));facts.append(row);}
+   info.append(el('summary',say('Details','Ətraflı')),facts);people.append(info);
+  }
+  if(people.childNodes.length)main.append(people);
   if(o.cancellation){
-   const c=o.cancellation;const who=({admin:'Admin',staff:english()?'Staff':'İşçi',seller:english()?'Seller':'Satıcı'})[c.actor];
-   content.append(el('p',c.reasonOmitted?(english()?'No reason given':'Səbəb yazılmayıb')+(who?' · '+(english()?'Cancelled by: ':'Ləğv etdi: ')+who:''):c.reason||tt('cancelledBadge','Ləğv edildi')),el('p',date(c.at)));
+   const c=o.cancellation,by=({admin:'Admin',staff:say('Staff','İşçi'),seller:say('Seller','Satıcı')})[c.actor];
+   note((c.reasonOmitted?say('No reason given','Səbəb yazılmayıb')+(by?' · '+say('Cancelled by: ','Ləğv etdi: ')+by:''):c.reason||tt('cancelledBadge','Ləğv edildi'))+' · '+date(c.at));
   }
-  if(o.state==='completed'){
-   const panelHost=el('div',null,'deliveredAccountHost');content.append(panelHost);
-   mountDeliveredAccountPanel(panelHost,o.id,readAccounts,{english:english()});
-   panelHost.querySelector('summary').textContent=english()?'Delivered account':'Təhvil verilən hesab';
+  if(o.state!=='cancelled'){
+   // The money is the sum of the seller's own products in this order.
+   const pay=el('div',null,'moPay');
+   for(let i=0;i<3;i++){
+    const values=o.lines.map(line=>line.money.USD[i]),total=values.some(value=>value==null)?null:Math.round(values.reduce((sum,value)=>sum+value*100,0))/100,row=el('div',null,['isPaid','','moGain'][i]);
+    if(i===2&&total==null)row.append(el('small',say('Price not set','Qiymət təyin edilməyib')));
+    else row.append(el('small',cardText(['sales','cost','profit'][i],['Satış','Maya','Qazanc'][i])),el('b',money(total)));
+    pay.append(row);
+   }
+   main.after(pay);
   }
-  if(['pending','info'].includes(o.state)){
+  const work=ordered.filter(({line})=>(o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction));
+  if(work.length){
+   if(o.canDeliver)for(const {line,index:i} of work){
+    const name=line.delivery?.mode==='renewal'?say('Complete renewal','Yeniləməni tamamla'):cardText('deliver','Təhvil ver');
+    const deliver=b('',()=>launchDelivery(line,i,who));deliver.append(userData(el('span',work.length>1?name+' · '+line.title:name)));
+    deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;actions.append(deliver);
+   }
+   const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):o.renewal?say('Report a problem','Problem bildir'):cardText('wrongPassword','Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id,o.renewal));problem.dataset.teamProblem='';actions.append(problem);
+  }
+  if(o.canReportCorrection)actions.append(b(say('Report again','Yenidən bildir'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id)));
+  if(live){
    const observer=new IntersectionObserver(entries=>{
     if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}
-   });observer.observe(content);
+   });observer.observe(body);
   }
   return box;
  }
  let revision=null,lastSync=0;
  async function read(automatic=false){
   const t=++turn,tab=current;
-  search.placeholder='🔍 '+tx('search','Sifariş № və ya müştəri adı');search.setAttribute('aria-label',tx('search','Sifariş № və ya müştəri adı'));
+  heading.textContent=english()?'Orders':'Sifarişlər';refresh.setAttribute('aria-label',english()?'Refresh':'Yenilə');refresh.title=refresh.getAttribute('aria-label');
+  search.placeholder=tx('search','Sifariş № və ya müştəri adı');search.setAttribute('aria-label',tx('search','Sifariş № və ya müştəri adı'));
   buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(tabs[i][0]===tab)));
   if(!list.childElementCount)status.textContent=tx('loading','Yüklənir…');
   list.setAttribute('aria-busy','true');previous.disabled=next.disabled=true;
@@ -518,7 +539,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     seenPending=ids;
    }
    const count=n=>new Intl.NumberFormat(english()?'en-US':'az-AZ').format(n??0);
-   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=count(d.counts[key]);button.lastElementChild.textContent=tx(key,az);});
+   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=tx(key,az);button.lastElementChild.textContent=count(d.counts[key]);});
    chips.replaceChildren(...[['',tx('allProducts','Bütün məhsullar')],...d.options.products.map(p=>[p.id,p.title])].map(([key,title])=>{
     const button=b(title,()=>{product=key;page=1;void read();});button.setAttribute('aria-pressed',String(product===key));return key?userData(button):button;
    }));

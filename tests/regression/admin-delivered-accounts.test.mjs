@@ -172,8 +172,9 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    assert.equal(await panel.getByText('YENİ',{exact:true}).count(),1);
    assert.equal(await panel.locator('s').first().textContent(),'old@example.com');
    assert.equal(await card.locator('[data-order-line-fields] s').count(),0);
-   await panel.locator('.deliveredAccountField:not(.deliveredAccountFrom)').last().getByRole('button',{name:'Kopyala'}).click();
-   assert.equal(await page.evaluate(()=>window.copied.at(-1)),'0408');
+   // SK-1: one button gives the values of the whole account, each on its own line.
+   assert.equal(await panel.locator('.deliveredAccountUnit button').count(),1);await panel.locator('.deliveredAccountUnit button').click();
+   await page.waitForFunction(()=>window.copied.length);assert.equal(await page.evaluate(()=>window.copied.at(-1)),'numune@example.com\nTest-Pass-123\n0408');
    assert.equal(await page.evaluate(()=>window.panelReads),reads+1);
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
    if(width===1280){

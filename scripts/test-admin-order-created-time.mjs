@@ -63,7 +63,7 @@ try {
     await page.goto(origin+'/admin.html');
     await page.waitForURL('**/admin.html#dashboard');
     if(live){
-      assert.equal(await page.locator('script[src="payment-admin.js?v=br-1c"]').count(),1);
+      assert.equal(await page.locator('script[src="payment-admin.js?v=sk-1"]').count(),1);
       for(const asset of ['payment-admin.js','admin.css']){
         const response=await page.request.get(origin+'/'+asset+'?v=order-created-time-1');
         assert.equal(response.status(),200);

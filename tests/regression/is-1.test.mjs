@@ -206,11 +206,12 @@ test('mixed seller cards put the pending line first without delivered credential
    const card=page.locator('.sellerOrderCard');
    await card.waitFor({timeout:8000});
    assert.match(await card.locator('.sellerOrderProductText').textContent(),/^Spotify/);
-   const pending=card.locator('.sellerOrderLine').first(),completed=card.locator('.sellerOrderLine').last();
+   // SK-1: the buttons stand in one column; only the waiting product has a login and a Deliver button.
+   const pending=card.locator('.sellerOrderLine');assert.equal(await pending.count(),1);
    assert.match(await pending.textContent(),/Spotify/);
-   assert.equal(await pending.locator('[data-seller-deliver]').count(),1);
-   assert.match(await completed.textContent(),/Prime Video/);
-   assert.equal(await completed.locator('.sellerCredentialHost,[data-seller-deliver],[data-team-problem]').count(),0);
+   assert.equal(await card.locator('[data-seller-deliver]').count(),1);assert.equal(await card.locator('[data-team-problem]').count(),1);
+   await card.getByText(/^Prime Video · (Delivered|Təhvil verildi)$/).waitFor({timeout:8000});
+   assert.equal(await card.locator('.sellerCredentialHost').filter({hasText:'Prime Video'}).count(),0);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.close();
   }

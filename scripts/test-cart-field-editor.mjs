@@ -14,7 +14,7 @@ const readAsset=async(file,url)=>{
  const r=await fetch(url,{signal:AbortSignal.timeout(12000)});assert.ok(r.ok,url);return r.text();
 };
 const admin=await readAsset('mirpanel-admin/public/admin.js',adminOrigin+'/admin.js?v=customer-form-1');
-const css=await readAsset('mirpanel-admin/public/admin.css',adminOrigin+'/admin.css?v=br-1c');
+const css=await readAsset('mirpanel-admin/public/admin.css',adminOrigin+'/admin.css?v=sk-1');
 const segment=(start,end)=>admin.slice(admin.indexOf(start),admin.indexOf(end,admin.indexOf(start)));
 const editor=segment("let formScope='product'",'function renderCategories()');
 const definitions=segment('const orderFlows =','function validHttpsUrl')+

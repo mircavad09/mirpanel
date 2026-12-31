@@ -145,7 +145,7 @@
     window.dispatchEvent(new CustomEvent('admin-community-view',{detail:view}));
     if(view==='ownerTeam'&&!teamViews){
       if(!el('ownerTeamView'))createView('ownerTeam','<p role="status">Komanda yüklənir…</p>');
-      import('/team-admin.js?v=br-1c').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
+      import('/team-admin.js?v=sk-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
         .catch(()=>{el('ownerTeamView').textContent='Komanda yüklənmədi. Yenidən açın.';});
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
@@ -167,11 +167,11 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=br-1c').then(m=>{
+    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=sk-1').then(m=>{
       if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'),{withOrders:true});
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
-    if (view === "netflixAccounts") { if(!teamViews)loadNetflixAccounts(); import('/netflix-registry-admin.js?v=br-1c').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
+    if (view === "netflixAccounts") { if(!teamViews)loadNetflixAccounts(); import('/netflix-registry-admin.js?v=sk-1').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
     if (view === "readyStock") import('/ready-stock-admin.js?v=br-1a').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
@@ -240,28 +240,7 @@
     if(sellerTeam)createView('sellerFinance','');
     const orderIcon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
     const orderTab=(key,name,path,count='')=>`<button class="paymentOrderTab${key==='pending'?' active':''}" type="button" role="tab" aria-selected="${key==='pending'}" data-payment-order-tab="${key}">${orderIcon(path)}<span>${name}</span>${count?`<span class="paymentOrderCount" id="${count}">—</span>`:''}</button>`;
-    createView("paymentOrders", panel('Sifarişlər', "", `<div class="paymentOrderTabs" role="tablist" aria-label="Sifariş bölmələri"${sellerTeam?' hidden':''}>
-        ${orderTab('pending','Gözləyən','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7.5V12l3 2','paymentPendingTabCount')}
-        ${sellerTeam?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3','paymentRenewalCount')}
-        ${orderTab('today','Bu gün','M4 12l5 5L20 6','paymentTodayCount')}
-        ${orderTab('all','Ümumi','M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01','paymentAllCount')}
-        ${orderTab('cancelled','Ləğv edilənlər','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6','paymentCancelledCount')}
-        ${orderTab('expiring','Bitənlər','M4 5h16v15H4z M8 3v4m8-4v4M4 10h16','paymentExpiringCount')}`}
-      </div>
-    <div id="paymentPendingStages" class="moChips" role="group" aria-label="Gözləyən sifarişlər">
-      <button class="moChip" type="button" data-payment-pending-stage="delivery" aria-pressed="true">Təhvil verilməli · <span id="paymentDeliveryCount">—</span></button>
-      <button class="moChip" type="button" data-payment-pending-stage="customer" aria-pressed="false">Müştəridən cavab · <span id="paymentWaitingCount">—</span></button>
-    </div>
-    <div id="paymentExpiringViews" class="moChips" role="group" aria-label="Bitən sifarişlər" hidden></div>
-${teamViews?'':`
-    <section id="paymentMonthlyReports" class="paymentMonthlyReports" aria-label="Maliyyə hesabatı" hidden>
-      <div id="paymentMonthChips" class="moChips" role="group" aria-label="Ay" hidden></div>
-      <div id="paymentCurrentMonthReport" class="moSumRow" aria-live="polite"></div>
-      <div id="paymentReportNotes"></div>
-      <div id="paymentCurrentMonthBreakdown"></div>
-    </section>
-`}
-    <form id="paymentOrderFilters" class="paymentOrderFilters" role="search">
+    const orderSearch=`<form id="paymentOrderFilters" class="paymentOrderFilters" role="search">
       <div class="moSearchRow">
         <label class="moSearch">${orderIcon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M20 20l-4-4')}<input id="paymentOrderSearch" type="search" aria-label="Sifariş nömrəsi, RRN, əməliyyat və ya kartın son 4 rəqəmi" placeholder="Sifariş №, RRN, əməliyyat, kart" autocomplete="off"></label>
         <button class="moTool" type="button" id="paymentFilterToggle" aria-expanded="false" aria-controls="paymentFilterPanel" aria-label="Filtr">${orderIcon('M4 6h16 M7 12h10 M10 18h4')}<span>Filtr</span><b hidden></b></button>
@@ -278,7 +257,29 @@ ${teamViews?'':`
         <p id="paymentOrderDateError" class="paymentOrderDateError" role="alert" aria-live="polite"></p>
         <div class="paymentOrderFilterActions"><button class="btn primary" type="submit" id="paymentOrderFiltersApply">Tətbiq et</button><button class="btn" type="button" id="paymentOrderFiltersClear">Təmizlə</button></div>
       </div>
-    </form>
+    </form>`;
+    createView("paymentOrders", `<div class="panel editorPanel cmsPanel moPage"><div class="moTop"><h2>Sifarişlər</h2>${orderSearch}</div><div class="paymentOrderTabs" role="tablist" aria-label="Sifariş bölmələri"${sellerTeam?' hidden':''}>
+        ${orderTab('pending','Gözləyən','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7.5V12l3 2','paymentPendingTabCount')}
+        ${sellerTeam?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3','paymentRenewalCount')}
+        ${orderTab('today','Bu gün','M4 12l5 5L20 6','paymentTodayCount')}
+        ${orderTab('all','Ümumi','M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01','paymentAllCount')}
+        ${orderTab('cancelled','Ləğv edilənlər','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6','paymentCancelledCount')}
+        ${orderTab('expiring','Bitənlər','M4 5h16v15H4z M8 3v4m8-4v4M4 10h16','paymentExpiringCount')}`}
+      </div>
+    <div class="moSub"><div id="paymentPendingStages" class="moChips" role="group" aria-label="Gözləyən sifarişlər">
+      <button class="moChip" type="button" data-payment-pending-stage="delivery" aria-pressed="true">Təhvil verilməli <span id="paymentDeliveryCount">—</span></button>
+      <button class="moChip" type="button" data-payment-pending-stage="customer" aria-pressed="false">Müştəridən cavab <span id="paymentWaitingCount">—</span></button>
+    </div>
+    <div id="paymentExpiringViews" class="moChips" role="group" aria-label="Bitən sifarişlər" hidden></div>
+    <div id="paymentOrdersStatus" class="paymentOrdersStatus" role="status" aria-live="polite"></div></div>
+${teamViews?'':`
+    <section id="paymentMonthlyReports" class="paymentMonthlyReports" aria-label="Maliyyə hesabatı" hidden>
+      <div id="paymentMonthChips" class="moChips" role="group" aria-label="Ay" hidden></div>
+      <div id="paymentCurrentMonthReport" class="moSumRow" aria-live="polite"></div>
+      <div id="paymentReportNotes"></div>
+      <div id="paymentCurrentMonthBreakdown"></div>
+    </section>
+`}
     <section id="paymentExpiringBatch" class="paymentExpiringBatch" hidden aria-label="Bitən məhsullar üçün toplu təsdiq">
       <div class="paymentExpiringBatchActions">
         <button class="btn" type="button" id="paymentSelectPage">Bu səhifədəkiləri seç</button>
@@ -288,9 +289,8 @@ ${teamViews?'':`
       </div>
       <p id="paymentBatchStatus" class="paymentOrdersStatus" role="status" aria-live="polite"></p>
     </section>
-    <div id="paymentOrdersStatus" class="paymentOrdersStatus" role="status" aria-live="polite"></div>
     <div id="paymentOrdersList" class="paymentOrdersAdminList" aria-live="polite"></div>
-    <nav id="paymentOrdersPager" class="paymentOrderPagination" aria-label="Sifariş səhifələri"><button class="btn" type="button" id="paymentOrdersPrevious">Əvvəlki</button><span id="paymentOrdersPageInfo">Səhifə 1 / 1</span><button class="btn" type="button" id="paymentOrdersNext">Növbəti</button></nav>`,orderIcon("m3 7 9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10")));
+    <nav id="paymentOrdersPager" class="paymentOrderPagination" aria-label="Sifariş səhifələri"><button class="btn" type="button" id="paymentOrdersPrevious">Əvvəlki</button><span id="paymentOrdersPageInfo">Səhifə 1 / 1</span><button class="btn" type="button" id="paymentOrdersNext">Növbəti</button></nav></div>`);
     createView("paymentReviews", panel("Ödəniş yoxlamaları", "Gmail bildirişlərinin göndərilmə vəziyyətini izləyin.", '<div class="sectionHead"><div><h3>Gmail bildirişləri</h3><p>Uğursuz bildirişləri təhlükəsiz şəkildə yenidən növbəyə ala bilərsiniz.</p></div><button class="btn" type="button" id="paymentReviewsRefresh">Yenilə</button></div><div id="paymentEmailsList" class="paymentEmailsAdminList"></div>'));
     if(teamViews)createView("netflixAccounts",panel("Netflix hesabları","",'<div id="netflixRegistryHost"></div>'));
     else createView("netflixAccounts", panel("Netflix hesabları", "Ünvanı əlavə etmək yönləndirməni avtomatik qurmur. Mənbə Gmail-də yönləndirmə ayrıca təsdiqlənməlidir.", '<div class="netflix-tabs" role="tablist"><button class="btn primary" type="button" role="tab" aria-selected="true" data-netflix-tab="registry">Hesab reyestri</button> <button class="btn" type="button" role="tab" aria-selected="false" data-netflix-tab="forwarding">Gmail yönləndirmə</button></div><div id="netflixRegistryHost" data-netflix-pane="registry"></div><div data-netflix-pane="forwarding" hidden><h3>Gmail yönləndirmə</h3><div class="formGrid"><label>Gmail ünvanı<input id="netflixAccountEmail" type="email" autocomplete="off"></label><div><button class="btn primary" type="button" id="netflixAccountAdd">Əlavə et</button></div><label class="wide">Axtarış<input id="netflixAccountSearch" type="search" placeholder="Gmail üzrə axtar"></label></div><div id="netflixAccountsList" class="cmsList"></div></div>'));

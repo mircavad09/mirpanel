@@ -1857,49 +1857,51 @@ th {
  #productsView .productImagePair #productImageUploadStatus{font-size:10px}
  #productsView #product-section-0 input:not([type=checkbox]),#productsView #product-section-0 select,#productsView #product-section-0 textarea{font-size:16px;padding:9px 11px}
 }
-.sellerOrderCard.spotifyClaimCard{background:#14171e;border:1px solid #262a33;border-radius:14px;padding:14px;min-width:0;color:#e8e8ea;display:block}
-.spotifyClaimTop,.spotifyClaimProduct,.spotifyClaimTime,.spotifyClaimHint,.spotifyClaimLocked,.spotifyClaimActions button{display:flex;align-items:center;gap:8px}
-.spotifyClaimTop{font-size:13px;flex-wrap:wrap}.spotifyClaimTime{margin-left:auto;font-size:12px;color:#9aa3ad}.spotifyClaimTag{background:#23262d;color:#ccd;border-radius:8px;padding:2px 8px;font-size:11.5px;font-weight:800}
-.spotifyClaimProduct{margin:10px 0}.spotifyClaimProduct .teamOrderArt{width:44px;height:44px;border-radius:10px;background:#1db954;color:#111}.spotifyClaimProduct strong{font-size:15px}.spotifyClaimProduct small{display:block;color:#9aa3ad;font-size:12px}
-.spotifyClaimAccount{background:#0f1116;border-radius:10px;padding:8px 10px;font-size:13px;overflow-wrap:anywhere}.spotifyClaimAccount .sellerCredentialRow{min-width:0;background:none;border:0;padding:0}
-.spotifyClaimActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.spotifyClaimActions button,.spotifyClaimModal button{background:#1d2028!important;color:#e8e8ea!important;border:1px solid #3a3f4a!important;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;justify-content:center}.spotifyClaimActions button:only-child{width:100%}.spotifyClaimActions svg,.spotifyClaimHint svg,.spotifyClaimTime svg,.spotifyClaimLocked svg{width:16px;height:16px;stroke:#9aa3ad;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-.spotifyClaimBar{height:5px;background:#262a33;border-radius:4px;margin-top:8px;overflow:hidden}.spotifyClaimBar i{display:block;height:100%;background:#9aa3ad}.spotifyClaimHint{margin-top:8px;color:#9aa3ad;font-size:12px}.spotifyClaimLocked{width:100%;justify-content:center;background:#1a1d24;border:1px dashed #3a3f4a;border-radius:10px;padding:10px;color:#9aa3ad;font-size:13px}.spotifyClaimReply{display:inline-block;background:#0f2e1c;color:#3ad37a;border-radius:8px;padding:3px 7px;margin-top:8px;font-size:12px}
+.spotifyClaimActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.spotifyClaimActions button,.spotifyClaimModal button{display:flex;align-items:center;gap:8px;background:#1d2028!important;color:#e8e8ea!important;border:1px solid #3a3f4a!important;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;justify-content:center}
 .spotifyClaimModal{background:#161a22;color:#e8e8ea;border:1px solid #3a3f4a;border-radius:14px;padding:14px;width:min(500px,calc(100% - 28px));box-sizing:border-box}.spotifyClaimModal::backdrop{background:#0009}.spotifyClaimModal h3{font-size:15px;margin:0 0 10px}.spotifyClaimModal>div:first-of-type{display:grid;gap:6px}.spotifyClaimModal button[aria-pressed=true]{border-color:#9aa3ad!important}.spotifyClaimWarning{font-size:12.5px;line-height:1.5;background:#1a1d24;border:1px solid #2a2e38;border-radius:10px;padding:10px}
-@media(max-width:768px){.spotifyClaimActions{flex-direction:column}.spotifyClaimActions button{width:100%;min-height:40px}.spotifyClaimCard .spotifyClaimProduct strong{font-size:14px}}
-.sellerOrders .sellerOrderCard.spotifyClaimCard[data-state=pending]{border-inline-start:1px solid #262a33}
-.sellerOrders .sellerOrderCard.spotifyClaimCard .teamOrderArt{width:44px;height:44px;border-radius:10px;flex:0 0 44px}
-.spotifyClaimCard .spotifyClaimTime:has(svg){border:1px solid #333;border-radius:10px;padding:4px 10px;font-weight:700;color:#e8e8ea}
-.spotifyClaimTag.is-waiting{background:#3a1416;color:#ff8a8a}
 .spotifyClaimModal button[aria-pressed]{display:flex;align-items:center;gap:10px}.spotifyClaimModal button[aria-pressed]::before{content:'';width:14px;height:14px;border-radius:50%;border:2px solid #666}.spotifyClaimModal button[aria-pressed=true]::before{border-color:#e8e8ea;background:radial-gradient(#e8e8ea 45%,transparent 50%)}
 
 /* Orders: one section row, one search row, one-line cards that open with a press. */
-#paymentOrdersView .paymentOrderTabs{display:flex;gap:8px;margin:12px 0 14px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+#paymentOrdersView .paymentOrderTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:0 0 9px;max-width:100%}
 #paymentOrdersView .paymentOrderTabs[hidden]{display:none}
-#paymentOrdersView .paymentOrderTabs::-webkit-scrollbar,.moChips::-webkit-scrollbar{display:none}
-#paymentOrdersView .paymentOrderTab{display:flex;flex:1 0 auto;gap:7px;align-items:center;justify-content:center;min-height:44px;padding:9px 13px;margin:0;border:1px solid #2f3238;border-radius:10px;background:#16181c;color:#f0f1f4;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.moChips::-webkit-scrollbar{display:none}
+#paymentOrdersView .paymentOrderTab{display:flex;gap:5px;align-items:center;justify-content:center;min-width:0;height:36px;min-height:0;padding:0 4px;margin:0;border:1px solid #363a41;border-radius:9px;background:#1b1d21;color:#e6e8ec;font:inherit;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap;cursor:pointer}
 #paymentOrdersView .paymentOrderTab svg{display:none}
-#paymentOrdersView .paymentOrderCount{padding:0;background:none;color:inherit;opacity:.7;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-#paymentOrdersView .paymentOrderTab.active{border-color:#f4c93d;background:#f4c93d;color:#111}
-#paymentOrdersView :is(.paymentOrderTab,.moChip,.moTool,.moCopy,.moCopyAll):focus-visible,.paymentOrderCardToggle:focus-visible::after{outline:2px solid #e2b93f;outline-offset:-2px}
-.moChips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;max-width:100%}
+#paymentOrdersView .paymentOrderCount{padding:0;background:none;color:#a4aab3;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#paymentOrdersView .paymentOrderTab.active{border-color:#f4c93d;background:#f4c93d;color:#17140b}
+#paymentOrdersView .paymentOrderTab.active .paymentOrderCount{color:#5c4a0c}
+#paymentOrdersView :is(.paymentOrderTab,.moChip,.moTool,.moCopy):focus-visible,.paymentOrderCardToggle:focus-visible::after{outline:2px solid #e2b93f;outline-offset:-2px}
+.moChips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 0 9px;max-width:100%}
 .moChips[hidden]{display:none}
-.moChip{flex:0 0 auto;min-height:36px;padding:0 14px;border:1px solid #2a2e35;border-radius:18px;background:none;color:#a9afb9;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
-.moChip[aria-pressed=true]{border-color:#a4853a;color:#f0cb5e;background:#1d190c}
-#paymentOrdersView .paymentOrderFilters{display:block;margin:0 0 16px;padding:0;border:0;background:none}
-.moSearchRow{display:flex;gap:9px;align-items:center}
-.moSearch{flex:1 1 auto;max-width:420px;min-width:0;height:44px;display:flex;align-items:center;gap:9px;padding:0 13px;margin:0;border:1px solid #2a2e35;border-radius:12px;background:#121417;color:#8d939d}
+.moChip{flex:0 0 auto;height:31px;min-height:0;padding:0 13px;border:1px solid #363a41;border-radius:20px;background:none;color:#e6e8ec;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.moChip>span{margin-left:3px;color:#a4aab3}
+.moChip[aria-pressed=true]>span{color:inherit}
+.moChip[aria-pressed=true]{border-color:#8f7333;color:#f5c842;background:#1f1a0c}
+#paymentOrdersView .moPage{position:relative;padding-top:12px}
+.moTop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 14px;align-items:center;margin:0 0 9px}
+.moTop h2{margin:0;color:#eceef1;font-size:20px;font-weight:700;line-height:1.3}
+#paymentOrdersView .paymentOrderFilters{display:contents}
+.moSub{display:flex;align-items:center;gap:7px;min-width:0;margin:0 0 9px}
+.moSub .moChips{margin:0}
+.moSub:not(:has(.moChips:not([hidden]))):has(#paymentOrdersStatus:empty){display:none}
+#paymentOrdersView .paymentExpiringBatch{padding:9px;margin:0 0 9px;border-radius:11px}
+#paymentOrdersView .paymentExpiringBatch .btn{min-height:34px;margin:0;padding:4px 12px;border-radius:9px;font-size:13px;font-weight:600;line-height:1.2}
+#paymentBatchStatus{margin:7px 0 0;min-height:0}
+#paymentBatchStatus:empty{display:none}
+#paymentOrdersStatus.isCount{flex:none;margin:0 0 0 auto;padding:0;color:#8b919b;font-size:12.5px;white-space:nowrap}
+.moSr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.moSearchRow{display:flex;gap:9px;align-items:center;justify-content:flex-end;min-width:0}
+.moSearch{box-sizing:border-box;flex:1 1 auto;max-width:440px;min-width:0;height:38px;display:flex;align-items:center;gap:8px;padding:0 11px;margin:0;border:1px solid #2c2f35;border-radius:10px;background:#141518;color:#8b919b}
 .moSearch:focus-within{border-color:#a4853a}
 .moSearch svg,.moTool svg{flex:none;width:17px;height:17px}
-#paymentOrdersView .paymentOrderHeading{display:flex;align-items:center;gap:8px}
-#paymentOrdersView .paymentOrderHeading svg{width:20px;height:20px;flex:none}
-#paymentOrdersView .panelHead p:empty{display:none}
-#paymentOrdersView .moSearch input{flex:1;width:100%;min-width:0;height:42px;min-height:0;margin:0;padding:0;border:0;outline:0;box-shadow:none;background:none;color:#e9ebee;font-size:16px;text-overflow:ellipsis}
-.moTool{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 13px;border:1px solid #2a2e35;border-radius:12px;background:#121417;color:#d6d9de;font:inherit;font-size:14px;cursor:pointer}
+
+.moSearch input[type=search]{flex:1;width:100%;min-width:0;height:36px;min-height:0;margin:0;padding:0;border:0;outline:0;box-shadow:none;background:none;color:#e9ebee;font-size:13.5px;text-overflow:ellipsis}
+.moTool{box-sizing:border-box;position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:38px;height:38px;min-height:0!important;padding:0 11px;border:1px solid #363a41;border-radius:9px;background:#1b1d21;color:#e6e8ec;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .moTool[hidden]{display:none}
 .moTool.isActive{border-color:#a4853a;color:#f0cb5e}
 .moTool b{min-width:18px;padding:0 5px;border-radius:9px;background:#3a300f;color:#f0cb5e;font-size:12px;font-weight:600;text-align:center}
 .moTool b[hidden]{display:none}
-.moFilterPanel{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:10px;padding:14px;border:1px solid #23272e;border-radius:16px;background:#121417}
+.moFilterPanel{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;grid-column:1/-1;padding:12px;border:1px solid #2c2f35;border-radius:12px;background:#141518}
 .moFilterPanel[hidden]{display:none}
 .moFilterPanel label{display:grid;gap:5px;margin:0;min-width:0;color:#a7adb7;font-size:13px}
 .moFilterPanel :is(select,input){box-sizing:border-box;width:100%;min-width:0;height:42px;margin:0;padding:0 10px;border:1px solid #2a2e35;border-radius:10px;background:#0e1012;color:#e9ebee;font-size:14px;text-overflow:ellipsis;color-scheme:dark}
@@ -1989,15 +1991,15 @@ th {
 
 .paymentMonthlyReports{margin:0 0 6px}
 .paymentMonthlyReports[hidden]{display:none}
-.moSumRow{display:grid;grid-template-columns:1.35fr repeat(5,minmax(0,1fr));border:1px solid #23272e;border-radius:18px;background:#121417;margin:0 0 14px;overflow:hidden}
-.moSumRow .paymentMonthlyMetric{min-width:0;padding:16px 17px;border-left:1px solid #23272e}
+.moSumRow{display:grid;grid-template-columns:1.35fr repeat(5,minmax(0,1fr));border:1px solid #2c2f35;border-radius:12px;background:#141518;margin:0 0 9px;overflow:hidden}
+.moSumRow .paymentMonthlyMetric{min-width:0;padding:8px 14px;border-left:1px solid #23272e}
 .moSumRow .paymentMonthlyMetric:first-child{border-left:0}
 .moSumRow small{display:block;color:#949aa4;font-size:12.5px}
-.moSumRow strong{display:block;margin-top:3px;color:#fff;font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.moSumRow strong{display:block;margin-top:1px;color:#fff;font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .moSumRow em{display:block;color:#949aa4;font-size:12px;font-style:normal}
-.moSumRow .moMain strong{margin-top:0;color:#67d79a;font-size:26px;line-height:1.25}
+.moSumRow .moMain strong{margin-top:0;color:#4ade80;font-size:18px;line-height:1.3}
 .moSumRow .moMain.moLoss strong{color:#f2a0a0}
-.moSumRow .moMain.moUnknown strong{color:#f0cb5e;font-size:18px}
+.moSumRow .moMain.moUnknown strong{color:#f0cb5e;font-size:15px}
 .moReportState{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 17px;color:#a7adb7}
 #paymentReportNotes>.moReportState{padding:0 2px 12px;color:#f2a0a0}
 .moFilterPanel .btn{border:1px solid #30353d;border-radius:12px;background:none;color:#dfe2e7;font-size:14px;font-weight:500}
@@ -2006,11 +2008,11 @@ th {
 .moCostReview{margin:0 0 14px;padding:11px 14px;border:1px solid #23272e;border-radius:14px;background:#121417;color:#a7adb7;font-size:13px}
 .moCostReview summary{color:#f0cb5e;cursor:pointer}
 .moCostReview ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px}
-.moPanel{margin:0 0 14px;border:1px solid #23272e;border-radius:18px;background:#121417;overflow:hidden}
-.moPanel h3{margin:0;padding:14px 17px;font-size:15px;font-weight:600}
+.moPanel{margin:0 0 9px;border:1px solid #2c2f35;border-radius:12px;background:#121417;overflow:hidden}
+.moPanel h3{margin:0;padding:9px 17px;font-size:14px;font-weight:600}
 .moPanel>.moText{padding:0 17px 14px;margin:0}
 .moTable{display:table;width:100%;margin:0;border:0;border-collapse:collapse;font-size:14px}
-.moTable :is(th,td){padding:11px 6px;border:0;border-top:1px solid #1f2329;background:none;color:#d6d9de;font-weight:400;text-align:right;text-transform:none;letter-spacing:0;white-space:nowrap}
+.moTable :is(th,td){padding:7px 6px;border:0;border-top:1px solid #1f2329;background:none;color:#d6d9de;font-weight:400;text-align:right;text-transform:none;letter-spacing:0;white-space:nowrap}
 .moTable thead th{padding-block:8px;color:#8d939d;font-size:12.5px}
 .moTable :is(th,td):first-child{padding-left:17px;text-align:left;white-space:normal}
 .moTable .moArrow{width:34px;padding-right:17px;color:#7c828c}
@@ -2050,9 +2052,24 @@ th {
  .moDetails{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
- #paymentOrdersView .paymentOrderTabs{gap:6px;margin-block:9px}
- #paymentOrdersView .paymentOrderTab{flex:none;padding:7px 11px;font-size:13px}
- .moChip{min-height:38px}
+ .moTop{grid-template-columns:minmax(0,1fr);gap:8px}
+ .moTop h2{font-size:19px}
+ /* The cards take the whole phone width: no frame around the frames. */
+ #paymentOrdersView .moPage{margin:0;padding:0;border:0;background:none;box-shadow:none}
+ .moTop .moSearch{max-width:none;height:40px}
+ .moTop .moTool{width:40px;min-width:40px!important;height:40px;padding:0}
+ .moTop .moTool>b{position:absolute;top:-5px;right:-5px}
+ .moChip{height:40px}
+ #paymentOrdersView .paymentExpiringBatchActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #paymentOrdersView .paymentExpiringBatch .btn{width:100%;min-width:0;min-height:40px!important;padding:4px 8px;white-space:normal}
+ .moSub #paymentPendingStages{flex:1}
+ .moSub #paymentPendingStages .moChip{flex:1 1 0;min-width:0;padding:0 6px}
+ .moSub #paymentExpiringViews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
+ .moSub #paymentExpiringViews[hidden]{display:none}
+ .moSub #paymentExpiringViews .moChip{min-width:0;height:auto;min-height:40px;padding:4px 6px;white-space:normal}
+ #paymentMonthChips:not([hidden]){flex-wrap:wrap}
+ .moSearch input[type=search]{font-size:16px}
+ #paymentOrdersStatus.isCount{position:absolute;box-sizing:border-box;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%)}
  .moTool>span{display:none}
  .moFilterPanel{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
  .moFilterPanel :is(select,input){height:44px;font-size:16px}
@@ -2102,152 +2119,172 @@ th {
  .moMethods li>small{display:none}
  .renewalPolicy{grid-template-columns:minmax(0,1fr)}
 }
+@media(max-width:1000px){
+ #paymentOrdersView .paymentOrderTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #paymentOrdersView .paymentOrderTab{flex-direction:column;gap:1px;height:42px;font-size:12px}
+ #paymentOrdersView .paymentOrderCount{font-size:12.5px}
+}
+@media(min-width:761px){
+ /* A section without small buttons shows the count beside the title, so it never takes a line of its own. */
+ .moSub:not(:has(.moChips:not([hidden]))) #paymentOrdersStatus.isCount{position:absolute;top:23px;left:128px}
+ .moSub:not(:has(.moChips:not([hidden]))):has(#paymentOrdersStatus.isCount){margin:0}
+}
 
-/* Order card: number and state on top, then product, money and account side by side, the rest under "Ətraflı". */
-.moOrder{container-type:inline-size;border-color:#31343b;border-radius:14px;background:#15171b;color:#f0f1f4;font-size:15px;line-height:1.4}
+/* Order card (SK-1): product, account and customer on the left, money beside them, every button in one column. */
+.moOrder{container-type:inline-size;box-sizing:border-box;border:1px solid #2c2f35;border-radius:13px;background:#141518;color:#eceef1;font-size:14px;line-height:1.4}
 .moOrder.isSelected{border-color:#f4c93d}
-.moHead{position:relative;display:flex;align-items:center;gap:10px;padding:10px 16px}
-.moHead:has(~.moDetails:not([hidden])){border-bottom:1px solid #2a2c32}
-.moHead .paymentOrderCardNumber{color:#f0f1f4;font-size:16px;font-weight:700;white-space:nowrap}
-.moHead :is(.moCopyText,.paymentOrderSelect,.teamInfoBadge button){position:relative;z-index:1}
-.moHead .paymentOrderCardToggle{flex:none;min-width:0!important;min-height:0!important;margin-left:auto}
-.moHead .paymentOrderCardMeta{display:flex;min-width:0}
-.moOrder .statusPill{padding:4px 12px;border-radius:20px;background:#22252b;color:#c3c7cf;font-size:13px;font-weight:700}
+.moHead{position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:8px 14px}
+.moHead:has(~.moDetails:not([hidden])){border-bottom:1px solid #24272c}
+.moOrder .paymentOrderCardNumber{position:relative;z-index:1;flex:none;width:auto;min-width:0!important;min-height:0!important;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#eceef1;font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:copy}
+.moOrder .paymentOrderCardNumber::before{content:"";position:absolute;inset:-10px -5px}
+.moOrder .paymentOrderCardNumber:hover{color:#f5c842}
+.moHead :is(.paymentOrderSelect,.teamInfoBadge button){position:relative;z-index:1}
+.moCopied{position:absolute;z-index:3;top:50%;left:calc(100% + 6px);transform:translateY(-50%);padding:4px 10px;border:1px solid #2a6b4b;border-radius:20px;background:#10301f;color:#6fe39a;font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap}
+.moCopyFailed{grid-column:1/-1;flex:1 1 100%;margin:0;color:#ff9aa3;font-size:12.5px;overflow-wrap:anywhere}
+.moHead .paymentOrderCardToggle{flex:none;min-width:0!important;min-height:0!important;margin-left:auto;color:#9aa0aa}
+.moHead .paymentOrderCardMeta{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.moOrder .statusPill{padding:3px 10px;border:0;border-radius:20px;background:#26292e;color:#c9ccd2;font-size:12px;font-weight:600;line-height:1.4}
 .moOrder .statusPill:is(.status-completed,.status-approved,.status-active){background:#12351f;color:#6fe39a}
-.moOrder .statusPill:is(.status-preparing,.status-reviewing,.status-new_receipt_requested,.status-renewal_waiting,.status-partial_cancelled,.status-tomorrow,.status-soon,.status-today,.status-info-waiting){background:#3b3010;color:#ffd85a}
+.moOrder .statusPill:is(.status-preparing,.status-reviewing,.status-new_receipt_requested,.status-renewal_waiting,.status-partial_cancelled,.status-tomorrow,.status-soon,.status-today,.status-info-waiting){background:#3a2e08;color:#f5c842}
 .moOrder .statusPill:is(.status-cancelled,.status-rejected,.moWaiting.moLate){background:#3b181c;color:#ff9aa3}
-.moWhen{min-width:0;color:#a9aeb8;font-size:14px}
+.moOrder .statusPill.isUpdated{background:#102a3e;color:#7cc4ff}
+.moWhen{min-width:0;color:#9aa0aa;font-size:13px;overflow-wrap:anywhere}
 .moHead .moWhen small{font-size:inherit;color:inherit}
 .moHead .moWhen small:not(:empty)::before{content:" · "}
-.moHead .moWhen .moLate,.moOrder .moText.moLate{color:#ff9aa3}
+.moHead .moWhen :is(.moLate,[data-urgency=high]),.moOrder .moText.moLate{color:#ff9aa3}
 .moHead .teamInfoBadge{display:inline-block;margin:0 0 0 8px;padding:2px 9px}
-.moCopyText,.deliveredAccountPanel .deliveredAccountCopy.moCopyText{position:relative;flex:none;width:auto!important;min-width:0!important;min-height:0!important;margin:0!important;padding:4px 10px!important;border:1px solid #383b43;border-radius:8px;background:#1e2025;color:#f0f1f4;font:inherit;font-size:12.5px!important;font-weight:600;line-height:1.35;white-space:nowrap;cursor:pointer}
-.moCopyText::before{content:"";position:absolute;inset:-7px -4px}
-.moCopyText:hover{border-color:#5a5e68}
-.moCopyText:focus-visible,.moInfo>summary:focus-visible{outline:2px solid #f4c93d;outline-offset:1px}
-.moShut{display:none;margin:0;padding:0 16px 11px;color:#c3c7cf;font-size:14px;overflow-wrap:anywhere}
+.moCopyText{position:relative;flex:none;width:auto!important;min-width:0!important;min-height:0!important;margin:0 0 0 8px!important;padding:2px 8px!important;border:1px solid #363a41;border-radius:8px;background:#1b1d21;color:#e6e8ec;font:inherit;font-size:11.5px!important;font-weight:600;line-height:1.35;white-space:nowrap;cursor:pointer}
+.moCopyText::before{content:"";position:absolute;inset:-9px -4px}
+.moCopyText em,.moCopyBox em{font-style:normal}
+.moOrder :is(.moCopyText,.moCopyBox,.paymentOrderCardNumber):focus-visible,.moInfo>summary:focus-visible{outline:2px solid #f4c93d;outline-offset:1px}
+.moShut{display:none;margin:0;padding:0 14px 9px;color:#c9ccd2;font-size:13px;overflow-wrap:anywhere}
 .moShut:has(+.moDetails[hidden]){display:block}
 .moOrder .moDetails{display:block;padding:0;border:0}
 .moOrder .moDetails[hidden]{display:none}
-.moNotes{display:grid;gap:4px;padding:10px 16px 0}
-.moNotes .moText{margin:0;color:#ffd85a;font-size:14px}
+.moNotes{display:grid;gap:3px;padding:9px 14px 0}
+.moNotes .moText{margin:0;color:#f5c842;font-size:13px}
 .moNotes .moText b{font-weight:600}
-.moNotes:not(:has(.moText)){display:none}
-.moBody{display:grid;grid-template-columns:minmax(0,1.15fr) 260px minmax(0,1.1fr);gap:22px;padding:16px}
-.moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.moMain,.moAccounts{min-width:0}
-.moGoods{display:flex;gap:16px;align-items:center;margin-bottom:14px}
-.moGoods:has(.moName:nth-child(3)){align-items:flex-start}
-.moNames{min-width:0;display:grid;gap:7px}
-.moOrder .moName b{display:block;color:#f0f1f4;font-size:17px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
-.moOrder .moName small{display:block;color:#a9aeb8;font-size:13.5px}
-.moOrder .paymentOrderArtwork{--w:112px;--h:63px;--dx:0px;--dy:0px;--n:0;position:relative;flex:none;display:block;width:calc(var(--w) + var(--dx)*var(--n));height:calc(var(--h) + var(--dy)*var(--n));min-width:0;max-width:none;margin:0}
-.moOrder .paymentOrderArtwork[data-pictures="2"]{--w:104px;--h:59px;--dx:72px;--dy:19px;--n:1}
-.moOrder .paymentOrderArtwork[data-pictures="3"]{--w:104px;--h:59px;--dx:48px;--dy:15px;--n:2}
-.moOrder .paymentOrderArtworkUnit{--i:0;position:absolute;left:calc(var(--dx)*var(--i));bottom:calc(var(--dy)*var(--i));z-index:calc(3 - var(--i));width:var(--w);height:var(--h);max-width:none;margin:0;border-radius:10px}
-.moOrder .paymentOrderArtworkUnit:nth-child(2){--i:1}
-.moOrder .paymentOrderArtworkUnit:nth-child(3){--i:2}
-.moOrder .paymentOrderArtwork:not([data-pictures="1"]) .paymentOrderArtworkUnit:not(:last-child){box-shadow:0 0 0 3px #15171b}
-.moOrder .paymentOrderArtworkFrame{position:relative;box-sizing:border-box;display:grid;place-items:center;width:100%;height:100%;border:1px solid #3a3d45;border-radius:10px;overflow:hidden;background:#1f2329;color:#969da4}
+.moNotes .moNote{margin:0;color:#9aa0aa;font-size:12.5px}
+.moNotes:not(:has(.moText,.moNote)){display:none}
+.moBody{display:grid;grid-template-columns:minmax(0,1fr) 190px 136px;gap:20px;align-items:center;padding:12px 14px}
+.moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr) 136px}
+.moBody:has(>.moActions:empty){grid-template-columns:minmax(0,1fr) 190px}
+.moBody:not(:has(>.moPay)):has(>.moActions:empty){grid-template-columns:minmax(0,1fr)}
+.moBody:has(.moInfo[open]){align-items:start}
+.moMain{display:grid;gap:9px;min-width:0}
+.moGoods{display:flex;gap:11px;align-items:center;min-width:0}
+.moNames{min-width:0}
+.moNames>b{display:block;color:#eceef1;font-size:15px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.moNames>b :is(span,strong){font-weight:700}
+.moNames small{display:block;color:#9aa0aa;font-size:13px;overflow-wrap:anywhere}
+.moPlus{color:#f5c842;font-size:18px;font-style:normal;line-height:1;margin:0 3px}
+.moTimes{color:#f5c842;white-space:nowrap}
+.moOrder .paymentOrderArtwork{display:flex;flex:none;align-items:flex-start;width:auto;min-width:0;max-width:none;margin:0}
+.moOrder .paymentOrderArtworkUnit{position:relative;z-index:3;flex:none;width:46px;height:46px;max-width:none;margin:0;border-radius:9px}
+.moOrder .paymentOrderArtworkUnit+.paymentOrderArtworkUnit{z-index:2;margin:8px 0 0 -14px}
+.moOrder .paymentOrderArtworkUnit+.paymentOrderArtworkUnit+.paymentOrderArtworkUnit{z-index:1}
+.moOrder .paymentOrderArtworkFrame{position:relative;box-sizing:border-box;display:grid;place-items:center;width:100%;height:100%;border:1px solid #33363c;border-radius:9px;overflow:hidden;background:#0d0e10;color:#969da4;font-weight:600}
 .moOrder .paymentOrderArtworkFrame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.moWho{display:flex;gap:10px;align-items:baseline;padding:3px 0}
-.moOrder .moWho>span{flex:none;width:74px;color:#a9aeb8}
-.moOrder .moWho>:is(a,b){min-width:0;color:#ffd85a;font-size:16px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
-.moOrder .moWho>a:hover{text-decoration:underline}
-.moOrder .moWho>.moMethod{color:#f0f1f4;font-size:15px;font-weight:600}
-.moPay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px;align-content:start}
-.moPay small{display:block;color:#a9aeb8;font-size:13.5px}
-.moPay b{color:#f0f1f4;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.moPay .isPaid b{color:#ffd85a}
-.moPay .moGain b{color:#5fe08f}
-.moPay .moLoss b{color:#ff9aa3}
-.moAccounts{display:grid;gap:12px;align-content:start}
-.moBox{min-width:0;padding:11px 14px;border:1px solid #5b4a1d;border-radius:12px;background:#121317}
-.moBox h4{margin:0 0 6px;color:#f0f1f4;font-size:15px;font-weight:700}
-.moOwn:not(:has(.paymentOrderLineFields:not(:empty))),.moOwnLine:has(.paymentOrderLineFields:empty){display:none}
-.moProductName,.moOrder .deliveredAccountProduct>strong{margin:8px 0 2px;color:#ffd85a;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
-.moBox :is(.moOwnLine:first-of-type .moProductName,.deliveredAccountProduct:first-child>strong){margin-top:0}
-.moOrder .moBox :is(.moField,.deliveredAccountField){display:grid;grid-template-columns:minmax(56px,auto) minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 0;font-size:14.5px}
-.moOrder .paymentOrderLineFields{display:block}
-.moOrder .moField>[data-order-field-label],.moOrder .deliveredAccountField>span:first-child{color:#a9aeb8;font-size:14px}
-.moOrder .moField>[data-order-field-value]{overflow-wrap:anywhere;white-space:pre-wrap}
-.moOrder .moField>[data-order-field-value],.moOrder .moAccount .deliveredAccountValue{color:#f0f1f4;font-size:14.5px;font-weight:600;text-align:left}
-.moOrder .moCopyAll{display:block;margin:4px 0 0 auto;color:#ffd85a}
-.moOrder .moAccount :is(.deliveredAccountContent,.deliveredAccountBody,.deliveredAccountProduct,.deliveredAccountUnit){gap:0}
+.moOrder .paymentOrderArtworkMore{align-self:center;margin-left:6px;color:#f5c842;font-size:13px;font-weight:700}
+.moAccounts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0}
+.moAccounts:not(:has(.moField,.moFieldNote,.moGiven)),.moOwn:not(:has(.moField,.moFieldNote)){display:none}
+.moGiven{min-width:0;max-width:100%}
+.moGiven>h4,.moBox>h4{margin:0;color:#f5c842;font-size:12px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.moGiven:has(.moBox)>h4{display:none}
+.moOrder .moBox{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;width:fit-content;max-width:100%;min-width:0;padding:7px 8px 7px 12px;border:1px solid #5d4d1f;border-radius:10px;background:none}
+.moOrder .moOwn:not(:has(.moField,.moFieldNote)){display:none}
+.moOrder .paymentOrderLineFields{display:contents}
+.moFields{grid-column:1;min-width:0}
+.moBox>h4,.moBox .deliveredAccountField,.moBox .deliveredAccountNew{grid-column:1}
+.moOrder :is(.moField,.deliveredAccountField){display:grid;grid-template-columns:minmax(40px,auto) minmax(0,1fr);gap:9px;align-items:baseline;min-width:0;padding:0;font-size:14px}
+.moOrder :is(.moField,.deliveredAccountField)>span:first-child{color:#9aa0aa;font-size:13px}
+.moOrder :is(.moField>[data-order-field-value],.deliveredAccountField>.deliveredAccountValue){min-width:0;color:#eceef1;font-size:14px;font-weight:600;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.moField s{color:#8a8f96;font-weight:400}
+.moField .teamPasswordReview strong{color:#4ade80}
+.moCopyBox,.deliveredAccountPanel .deliveredAccountCopy.moCopyBox{display:flex!important;grid-column:2;align-items:center;gap:6px;width:auto!important;min-width:0!important;min-height:0!important;height:36px;margin:0!important;padding:0 11px!important;border:1px solid #5d4d1f;border-radius:9px;background:#1b1d21;color:#f5c842;font:inherit;font-size:13px!important;font-weight:600;white-space:nowrap;cursor:pointer}
+.moCopyBox:hover{border-color:#8f7333}
+.moOwn>h4~.paymentOrderLineFields .moCopyBox{grid-row:1/span 2}
+.moOrder .moBox>.deliveredAccountCopy{grid-row:1/span 8}
+.moFieldNote{grid-column:1/-1;margin:0;color:#ff9aa3;font-size:13px;overflow-wrap:anywhere}
+.moFieldNote p{margin:0;color:#c9ccd2}
+.moBox :is(.deliveredAccountInstructions,.deliveredAccountOld){grid-column:1/-1;margin-top:5px;font-size:12.5px}
+.moBox .deliveredAccountInstructions>summary{color:#9aa0aa;cursor:pointer}
+.moBox .deliveredAccountMessage{gap:6px;margin-top:5px;font-size:13px}
+.moOrder .moAccount :is(.deliveredAccountContent,.deliveredAccountBody){display:flex;flex-wrap:wrap;gap:8px;padding:0}
+.moOrder .moAccount .deliveredAccountContent{flex:0 1 auto;max-width:100%}
+.moOrder .moAccount .deliveredAccountProduct{display:contents}
+.moOrder .moAccount :is(.deliveredAccountBody,.deliveredAccountContent,.deliveredAccountProduct)>p{margin:0;padding:0;color:#c5cad2;font-size:13px}
 .moOrder .moAccount .deliveredAccountNew{justify-self:start}
-.moOrder .moAccount .deliveredAccountOld{margin-top:5px}
-.moOrder .paymentOrderLineFields>p{margin:0 0 6px;color:#ff9aa3;font-size:13.5px}
-.moInfo{padding:0 16px;border-top:1px solid #2a2c32}
-.moInfo>summary{width:fit-content;padding:10px 0;color:#c3c7cf;font-size:14px;font-weight:600;cursor:pointer}
-.moFacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;padding:2px 0 14px}
+.moWho{display:flex;flex-wrap:wrap;gap:3px 18px;color:#9aa0aa;font-size:13px}
+.moWho>span{min-width:0;overflow-wrap:anywhere}
+.moWho :is(a,b){color:#f5c842;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.moWho a:hover{text-decoration:underline}
+.moWho .moMethod{color:#eceef1}
+.moInfo{min-width:0}
+.moInfo[open]{flex:1 0 100%}
+.moInfo>summary{position:relative;display:block;box-sizing:border-box;width:fit-content;min-width:0!important;min-height:0!important;padding:0;list-style:none;color:#c9ccd2;font-weight:400;text-decoration:underline;cursor:pointer}
+.moInfo>summary::-webkit-details-marker{display:none}
+.moInfo>summary::before{content:"";position:absolute;inset:-11px 0 -11px -8px}
+.moFacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 18px;padding:8px 0 4px}
 .moFacts :is(.moSteps,.moMore){display:contents}
 .moOrder .moFacts .moSteps.hasClaim>:not([data-step]){display:none}
-.moFacts div>:is(span,time){display:block;color:#a9aeb8;font-size:13px;text-align:left;white-space:normal}
-.moFacts div>b,.moFacts [data-step]>span{color:#f0f1f4;font-size:14.5px;font-weight:600;overflow-wrap:anywhere}
+.moFacts div>:is(span,time){display:block;color:#9aa0aa;font-size:12.5px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.moFacts div>b,.moFacts [data-step]>span{color:#eceef1;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
 .moFacts .moSteps>div{display:block}
-.moFacts .moCopyText{margin-left:8px!important;padding:2px 8px!important;font-size:11.5px!important}
-.moSource{padding:0 0 14px;color:#a9aeb8;font-size:13px}
-.moSource ul{margin:4px 0 0;padding-left:18px;color:#f0f1f4}
-.moOrder .moActions{padding:12px 16px;border-top:1px solid #2a2c32}
-.moOrder .moActions .btn{min-height:42px;padding:0 17px;border:1px solid #3d4048;border-radius:10px;background:#1c1e23;color:#f0f1f4;font-size:14.5px;font-weight:700}
+.moSource{padding:4px 0 2px;color:#9aa0aa;font-size:12.5px}
+.moSource ul{margin:4px 0 0;padding-left:18px;color:#eceef1}
+.moPay{display:grid;gap:3px;min-width:0;padding-left:18px;border-left:1px solid #2c2f35}
+.moPay>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;align-items:baseline}
+.moPay small{color:#9aa0aa;font-size:13px}
+.moPay b{margin-left:auto;color:#eceef1;font-size:14.5px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.moPay .isPaid b{color:#f5c842}
+.moPay .moGain{color:inherit!important}
+.moPay .moGain b{color:#4ade80}
+.moPay .moLoss b{color:#ff9aa3}
+.moOrder .moActions{grid-column:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;width:auto;margin:0;padding:0;border:0}
+.moOrder .moActions:empty{display:none}
+.moOrder .moActions .btn{display:flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;width:100%;min-width:0;height:auto;min-height:34px;margin:0;padding:4px 6px;border:1px solid #363a41;border-radius:9px;background:#1b1d21;color:#e6e8ec;font-size:13px;font-weight:600;line-height:1.2;white-space:normal;text-align:center}
+.moOrder .moActions .btn[hidden]{display:none}
 .moOrder .moActions .btn:hover{border-color:#5a5e68;background:#24272d}
-.moOrder .moActions .btn.primary{border-color:#f4c93d;background:#f4c93d;color:#111;font-weight:700}
+.moOrder .moActions .btn.primary{border-color:#f5c842;background:#f5c842;color:#17140b;font-weight:600}
 .moOrder .moActions .btn.primary:hover{border-color:#ffd85a;background:#ffd85a}
-.moOrder .moActions .btn.moGold{border-color:#8f7328;color:#ffd85a}
-.moOrder .moActions .btn.danger{margin-left:auto;border-color:#7a333b;background:#24161a;color:#ff9aa3}
-@container (max-width:1060px){
- .moBody{grid-template-columns:minmax(0,1fr) 200px minmax(0,1.16fr);gap:18px}
- .moGoods{gap:13px}
- .moOrder .paymentOrderArtwork[data-pictures="2"]{--w:86px;--h:49px;--dx:50px;--dy:17px}
- .moOrder .paymentOrderArtwork[data-pictures="3"]{--w:80px;--h:45px;--dx:27px;--dy:13px}
- .moPay b{font-size:19px}
+.moOrder .moActions .btn.moGold{border-color:#8f7328;color:#f5c842}
+.moOrder .moActions .btn.danger{margin:0;border-color:#6d2a30;background:#241416;color:#f59a9a}
+.moOrder .moActions small{color:#9aa0aa;font-size:12px}
+@container (max-width:700px){
+ .moHead{flex-wrap:wrap;gap:4px 9px;padding-right:40px}
+ .moHead .moWhen{order:9;flex:1 1 100%;font-size:12.5px}
+ .moHead .paymentOrderCardToggle{position:absolute;top:0;right:0;width:46px;height:40px}
+ .moHead .paymentOrderCardToggle::after{inset:0}
+ .moBody,.moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr) 126px;gap:11px 14px}
+ .moMain{grid-column:1/-1}
+ .moBody:has(>.moActions:empty){grid-template-columns:minmax(0,1fr)}
+ .moBody:not(:has(>.moPay))>.moMain{display:contents}
+ .moBody:not(:has(>.moPay))>.moMain>:not(.moWho),.moBody:not(:has(>.moPay)) .moWho:has(.moInfo[open]),.moBody:not(:has(>.moPay)):has(.moInfo[open])>.moActions{grid-column:1/-1}
+ .moBody:not(:has(>.moPay)) .moWho{flex-direction:column;align-self:center;gap:5px}
+ .moAccounts,.moOwn,.moGiven,.moGiven .deliveredAccountHost{width:100%}
+ .moOrder .moBox{width:100%;gap:0 7px;padding:7px 7px 7px 10px}
+ .moOrder .moAccount .deliveredAccountContent{flex:1 1 100%}
+ .moOrder :is(.moField,.deliveredAccountField){grid-template-columns:minmax(36px,auto) minmax(0,1fr);gap:6px}
+ .moOrder :is(.moField>[data-order-field-value],.deliveredAccountField>.deliveredAccountValue){font-size:13px}
+ .moCopyBox,.deliveredAccountPanel .deliveredAccountCopy.moCopyBox{height:40px;gap:5px;padding:0 8px!important}
+ .moWho{gap:3px 12px}
+ .moPay{padding:0;border:0}
+ .moOrder .moActions .btn{min-height:40px!important}
 }
-@container (max-width:780px){
- .moBody{grid-template-columns:minmax(0,1fr) 220px}
- .moBody:has(>.moPay)>.moAccounts{grid-column:1/-1}
-}
-@container (max-width:560px){
- .moHead{flex-wrap:wrap;gap:4px 8px;padding:8px 11px}
- .moHead .paymentOrderCardNumber{font-size:15px}
- .moHead .moWhen{order:9;flex:1 1 calc(100% - 40px);font-size:12.5px}
- .moHead .paymentOrderCardMeta{margin-left:auto}
- .moHead .paymentOrderCardToggle{order:10}
- .moOrder .statusPill{padding:3px 10px;font-size:12px}
- .moHead .moCopyText,.moBox .moCopyText,.moOrder .moBox .deliveredAccountCopy.moCopyText{padding:3px 7px!important;font-size:11px!important}
- .moShut{padding:0 11px 9px;font-size:12.5px}
- .moNotes{padding:8px 11px 0}
- .moNotes .moText{font-size:13px}
- .moBody,.moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr);gap:10px;padding:11px}
- .moGoods{gap:11px;margin-bottom:7px}
- .moNames{gap:5px}
- .moOrder .paymentOrderArtwork{--w:80px;--h:45px}
- .moOrder .paymentOrderArtwork[data-pictures="2"]{--w:66px;--h:37px;--dx:46px;--dy:13px}
- .moOrder .paymentOrderArtwork[data-pictures="3"]{--w:60px;--h:34px;--dx:24px;--dy:10px}
- .moOrder .paymentOrderArtworkUnit,.moOrder .paymentOrderArtworkFrame{border-radius:7px}
- .moOrder .moName b{font-size:14.5px;line-height:1.25}
- .moOrder .moName small{font-size:12px}
- .moWho{padding:1px 0;font-size:13.5px}
- .moOrder .moWho>span{width:62px}
- .moOrder .moWho>:is(a,b){font-size:14px}
- .moOrder .moWho>.moMethod{font-size:13.5px}
- .moPay{grid-template-columns:repeat(4,auto);gap:6px 10px;padding:8px 0;border-block:1px solid #2a2c32}
- [data-order-cancelled] .moPay{grid-template-columns:repeat(3,auto)}
- .moPay small{font-size:11.5px}
- .moPay b{font-size:14.5px}
- .moBox{padding:8px 11px}
- .moBox h4{margin-bottom:3px;font-size:13.5px}
- .moProductName,.moOrder .deliveredAccountProduct>strong{margin-top:5px;font-size:12.5px}
- .moOrder .moBox :is(.moField,.deliveredAccountField){grid-template-columns:minmax(46px,auto) minmax(0,1fr) auto;gap:5px;padding:2px 0}
- .moOrder :is(.moField>[data-order-field-label],.moField>[data-order-field-value],.moAccount .deliveredAccountField>span:first-child,.moAccount .deliveredAccountValue){font-size:12.5px}
- .moInfo{padding:0 11px}
- .moInfo>summary{padding:8px 0;font-size:13px}
- .moFacts{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}
- .moFacts div>:is(span,time){font-size:12px}
- .moFacts div>b,.moFacts [data-step]>span{font-size:13px}
- .moOrder .moActions{gap:6px;padding:9px 11px}
- .moOrder .moActions .btn,.moOrder .moActions .btn.primary{flex:0 1 auto;min-height:44px;padding:0 8px;font-size:12px;white-space:nowrap}
- .moOrder .moActions .btn.danger{margin-left:auto}
-}
-@container (max-width:300px){
- .moPay,[data-order-cancelled] .moPay{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(pointer:coarse){.moOrder .moActions .btn{min-height:40px}.moCopyBox,.deliveredAccountPanel .deliveredAccountCopy.moCopyBox{height:40px}}
+/* Spotify order of two sellers: no price, so the buttons stand right beside the product. */
+.spotifyClaimCard .moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr) 156px}
+.moOrder .statusPill.is-waiting{background:#3b181c;color:#ff9aa3}
+.spotifyClaimTime.isClock{display:inline-flex;align-items:center;gap:5px;color:#f5c842;font-weight:600;font-variant-numeric:tabular-nums}
+.spotifyClaimTime svg{vertical-align:-3px;margin-right:4px}.spotifyClaimTime.isClock svg{margin:0}
+.spotifyClaimBar{height:2px;background:#24272c}.spotifyClaimBar i{display:block;height:2px;background:#f5c842}
+.spotifyClaimHint{color:#9aa0aa;font-size:12.5px;overflow-wrap:anywhere}
+.spotifyClaimReply{width:fit-content;padding:3px 9px;border-radius:20px;background:#12351f;color:#6fe39a;font-size:12.5px}
+.spotifyClaimLocked{display:flex;align-items:center;gap:8px;color:#9aa0aa;font-size:13px}
+@container (max-width:700px){
+ .spotifyClaimCard .moBody:not(:has(>.moPay)){grid-template-columns:minmax(0,1fr) 126px}
+ .spotifyClaimCard .moMain>.spotifyClaimHint,.spotifyClaimCard .moMain>.spotifyClaimReply{grid-column:1/-1!important}
+ .spotifyClaimCard .moMain>.spotifyClaimHint:last-child{grid-column:1!important;align-self:center}
+ .sellerOrderCard:not(.spotifyClaimCard) .moBody:has(>.moPay)>.moMain{grid-column:1/-1}
 }

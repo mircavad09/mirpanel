@@ -31,5 +31,27 @@
   children(root,template.content);
  });}
  function notice(root,count,onShow,label='Yeni qeydlər var'){let b=notices.get(root);if(!count){b?.remove();notices.delete(root);return;}if(!b){b=document.createElement('button');b.type='button';b.className='btn primary';b.style.cssText='min-height:44px;max-width:100%;white-space:normal;position:sticky;top:8px;z-index:5;display:block';b.dataset.liveNew='';notices.set(root,b);root.before(b);}b.textContent=label+' · '+count;b.onclick=async()=>{await onShow();b.remove();notices.delete(root);root.scrollIntoView({block:'start'});};}
+ // Copying for every order card: the clipboard first, then the old way that iPhone Safari and refused pages still allow.
+ async function copy(text){
+  try{await navigator.clipboard.writeText(text);return true;}catch{}
+  const focus=document.activeElement,box=document.createElement('textarea');
+  box.value=text;box.readOnly=true;box.setAttribute('aria-hidden','true');box.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+  (document.querySelector('dialog[open]')||document.body).append(box);
+  let done=false;
+  try{box.focus({preventScroll:true});box.setSelectionRange(0,text.length);done=document.execCommand('copy');}catch{}
+  box.remove();focus?.focus?.({preventScroll:true});return done;
+ }
+ const words={az:['Kopyalandı','Kopyalama alınmadı. Mətni basılı saxlayıb əl ilə kopyalayın.'],en:['Copied','Could not copy. Press and hold the text to copy it.']},timers=new WeakMap();
+ // The answer stands where the finger is: on the button itself, or beside the order number.
+ async function copyFrom(button,text,english=false){
+  const [good,bad]=words[english?'en':'az'],done=await copy(text),host=button.closest('.moBox,.moHead')||button.parentElement;
+  host.querySelector('.moCopyFailed')?.remove();
+  if(!done){const p=document.createElement('p');p.className='moCopyFailed';p.setAttribute('role','alert');p.textContent=bad;host.append(p);setTimeout(()=>p.remove(),6000);return false;}
+  const name=button.querySelector('em');clearTimeout(timers.get(button));
+  if(name){name.dataset.word??=name.textContent;name.textContent=good;timers.set(button,setTimeout(()=>{name.textContent=name.dataset.word;},1500));}
+  else{button.querySelector('.moCopied')?.remove();const note=document.createElement('span');note.className='moCopied';note.setAttribute('role','status');note.textContent=good;button.append(note);timers.set(button,setTimeout(()=>note.remove(),1500));}
+  return true;
+ }
+ window.MirpanelCopy={copy,from:copyFrom,icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>'};
  window.AdminLive={update,preserve,anchor,notice,isDirty:e=>dirty.has(e),clearDirty:e=>dirty.delete(e),message};
 })();

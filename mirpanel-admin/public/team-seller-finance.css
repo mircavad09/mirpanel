@@ -7,9 +7,6 @@
 .sellerTotals{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sellerTotals span,.sellerTotals small{display:block;overflow-wrap:anywhere}
 .sellerReport{padding:10px;margin-bottom:8px}
-.sellerOrderSwitch{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
-.sellerOrderSwitch .btn{min-width:0;white-space:normal}
-.sellerOrderSwitch [aria-pressed=true]{border-color:#ffd400}
 .sellerOrderHistory> :not(.sellerOrderSwitch):not(.sellerOrderArchive){display:none!important}
 .sellerOrderArchive[hidden]{display:none}
 [data-team-role=seller] .paymentOrderTabs[hidden]{display:none!important}
@@ -23,73 +20,28 @@
 }
 .sellerOrdersMounted > :not(.sellerOrders){display:none!important}
 .sellerOrders > .btn{margin-bottom:12px}
-.sellerOrderReport,.sellerOrderCard{padding:14px;border:1px solid #343840;border-radius:12px;background:#17191c;margin-bottom:10px}
+.sellerOrderReport{padding:14px;border:1px solid #343840;border-radius:12px;background:#17191c;margin-bottom:10px}
 .sellerOrderReport h3,.sellerOrderPaid{color:#ffd400}
 .sellerOrderGain{color:#52d695}
 .sellerOrderMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .sellerOrderMetric{display:grid;gap:4px;padding:8px;overflow-wrap:anywhere}
-.sellerOrderCardMeta,.sellerOrderCard .paymentOrderCardMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.sellerOrders .sellerOrderCard{display:block}
-.sellerOrders .sellerOrderCard .paymentOrderHead{justify-content:flex-start}
-.sellerOrderBadge{border-radius:999px;padding:3px 8px;background:#453804;color:#ffdd6e}
-.sellerOrderBadge[data-state=completed]{background:#153928;color:#8ce4af}
-.sellerOrderBadge[data-state=info]{background:#4a2d18;color:#ffbe87}
-.sellerOrderBadge[data-state=cancelled]{background:#4b2229;color:#ffb5bc}
-.sellerOrderBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:24px;margin-top:8px}
-.sellerOrderBody .sellerOrderMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}
-.sellerOrderLine{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-.sellerOrderLine img{width:48px;height:36px;border-radius:5px;object-fit:cover}
-.sellerOrderLine small{display:block}
 .sellerOrderDay{margin-top:16px}
 .sellerOrderDay h3,.sellerOrderDay p{margin:0 0 6px}
 .sellerReportTable{width:100%;border-collapse:collapse;table-layout:fixed;text-align:start}
 .sellerReportTable :is(th,td){padding:8px;text-align:start;overflow-wrap:anywhere;border-bottom:1px solid #343840}
 .sellerReportTable small{display:block;color:#a9adb2}
 @media(max-width:720px){
- .sellerOrderSwitch,.sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
- .sellerOrderBody{grid-template-columns:minmax(0,1fr);gap:8px}
  .sellerReportTable,.sellerReportTable tbody{display:block}
  .sellerReportTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .sellerReportTable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .sellerReportTable th{grid-column:1/-1}
  .sellerReportTable td::before{content:attr(data-label);display:block;color:#a9adb2;font-size:12px}
 }
-.sellerOrders .sellerOrderCard{background:#141619;border-color:#262a30;border-radius:14px}
-.sellerOrders .sellerOrderCard[data-state=pending]{border-inline-start:4px solid #ffd84d}
-.sellerOrders .sellerOrderBody{grid-template-columns:64px minmax(0,1fr) minmax(190px,295px);gap:12px;align-items:start;margin-top:0}
-.teamOrderArt{width:64px;height:64px;border-radius:12px;overflow:hidden;background:#262a30;display:grid;place-items:center;font-size:25px}
-.teamOrderArt img{width:100%;height:100%;object-fit:cover}
 .teamOrderTitle,.teamOrderDayHead,.teamOrderDayPills{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 .teamOrderDayHead{justify-content:space-between;margin-block:10px}
 .teamOrderDayPills span{border:1px solid #262a30;background:#141619;border-radius:999px;padding:4px 8px}
-.sellerOrders .sellerCompactMeta{color:#aeb3ba;font-size:12px;min-width:0;gap:5px;white-space:nowrap;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
-.sellerCompactMeta> *{flex-shrink:0}
 .sellerOrders .sellerOrderMetrics{background:#101215;border:1px solid #262a30;border-radius:12px}
 .sellerOrders .sellerOrderGain{color:#4ade80}
-.sellerOrders .paymentOrderActions{margin-block-start:6px}
-@media(max-width:720px){
- .sellerOrders .sellerOrderBody{grid-template-columns:64px minmax(0,1fr)}
- .sellerOrders .sellerOrderBody>div:last-child{grid-column:1/-1}
-}
-.sellerOrders .sellerOrderFilters{display:grid;gap:8px;margin-block:10px}
-.sellerOrderFilters input{width:100%;min-width:0;box-sizing:border-box}
-.sellerProductChips{display:flex;gap:6px;overflow-x:auto;padding-block:2px}
-.sellerProductChips button{flex:none}
-.sellerProductChips [aria-pressed=true]{border-color:#ffd84d;color:#ffd84d}
-.sellerOrders .sellerOrderHeader,.sellerOrders .sellerOrderDetails{display:grid;gap:7px;min-width:0}
-.sellerOrders .sellerOrderLine{display:grid;gap:6px;min-width:0}
-.sellerOrders .sellerOrderDetails[hidden]{display:none}
-.sellerOrders .sellerCardToggle{width:100%;min-width:0;display:grid;grid-template-columns:52px minmax(0,1fr) auto 14px;align-items:center;gap:8px;background:transparent;color:inherit;border:0;text-align:start;padding:0;cursor:pointer}
-.sellerOrders .sellerCardToggle .teamOrderArt{width:52px;height:52px}
-.sellerOrderProductText{display:grid;gap:2px;overflow-wrap:anywhere;min-width:0}
-.sellerOrderProductText small,.sellerOrderCaret,.sellerOrderFields dt{color:#aeb3ba}
-.sellerCardToggle[aria-expanded=true] .sellerOrderCaret{transform:rotate(180deg)}
-.sellerCardNumber{display:flex;align-items:center;gap:6px}
-.sellerCardNumber button,.sellerOrderFields button{min-height:28px;padding:3px 7px}
-.sellerOrderFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}
-.sellerOrderFields>div{min-width:0;padding:7px;background:#1a1d21;border:1px solid #262a30;border-radius:8px}
-.sellerOrderFields dt{font-size:11px}.sellerOrderFields dd{margin:2px 0 0;display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:13px;overflow-wrap:anywhere}
-.sellerOrderFields dd span{min-width:0}
 .sellerOrders .sellerOrderMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sellerOrders>section>.sellerOrderMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 .sellerOrderSheet{width:min(480px,calc(100% - 24px));max-height:88dvh;box-sizing:border-box;overflow:auto;color:#f4f4f5;background:#141619;border:1px solid #262a30;border-radius:14px;padding:15px}
@@ -101,50 +53,14 @@
 .sellerOrderSheet .teamDialogActions{display:flex;justify-content:flex-end;gap:8px}
 .sellerOrderSheet .sellerProblemReason{border-color:#ffd84d;color:#ffd84d}
 @media(max-width:768px){
- .sellerOrders .sellerOrderSwitch{grid-template-columns:repeat(4,minmax(0,1fr))}
- .sellerOrders .sellerOrderSwitch button{padding-inline:3px;font-size:11px;white-space:normal}
  .sellerOrderSheet{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;padding-bottom:max(15px,env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
- .sellerOrders .sellerCardToggle{grid-template-columns:44px minmax(0,1fr) auto 10px}
- .sellerOrders .sellerCardToggle .teamOrderArt{width:44px;height:44px}
- .sellerOrders .sellerCardToggle .statusPill{max-width:110px;white-space:normal;text-align:center}
  .sellerOrders>section>.sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.sellerOrders .sellerOrderCard{
- padding:10px;
- margin:0 0 8px;
- border-inline-start:3px solid #f5c400;
- min-width:0;
-}
-.sellerOrders .sellerOrderCard[data-state=pending]{border-inline-start:3px solid #f5c400}
-.sellerOrderCard .sellerOrderHeader{gap:4px}
-.sellerOrderCard .sellerOrderDetails,.sellerOrderCard .sellerOrderLine{gap:8px}
-.sellerOrderCard .sellerOrderDetails{margin-top:8px}
-.sellerOrders .sellerOrderCard .sellerCardToggle{grid-template-columns:30px minmax(0,1fr) auto 9px;gap:7px}
-.sellerOrders .sellerOrderCard .teamOrderArt{width:30px;height:30px;border-radius:7px;font-size:15px}
-.sellerOrderCard .sellerOrderProductText strong{font-size:13.5px;font-weight:700;line-height:1.2;white-space:normal;text-wrap:pretty}
-.sellerOrderCard .sellerOrderProductText small{font-size:11px;color:#9aa0a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sellerOrders .sellerOrderCard .statusPill{font-size:10.5px;padding:3px 6px;max-width:none;white-space:nowrap}
-.sellerOrderCard .sellerCompactMeta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;font-size:11.5px;color:#9aa0a6;overflow-wrap:anywhere;white-space:normal;overflow:visible}
-.sellerOrderCard .sellerCompactMeta>*{flex-shrink:1;min-width:0}
-.sellerCompactMeta>*+*::before{content:"·";margin-inline-end:6px}
-.sellerCompactNumber{display:inline-flex;align-items:center;gap:2px}
-.sellerOrderCard .sellerPasswordUpdated{margin:0;padding:4px 8px;border-radius:6px;background:#173d24;color:#8ff0a4;font-size:11.5px}
 .sellerCredentialRow{display:grid;grid-template-columns:70px minmax(0,1fr) 26px;align-items:center;gap:6px;min-height:30px;box-sizing:border-box;padding:0 6px;background:#0f1216;border:1px solid #232830;border-radius:8px}
 .sellerCredentialLabel{font-size:11px;color:#9aa0a6;white-space:nowrap}
 .sellerCredentialValue{font-size:12px;min-width:0;overflow-wrap:anywhere}
 .sellerCredentialValue s{color:#8a8f96}
 .sellerCredentialValue strong,.sellerOrderCard .sellerOrderGain{color:#3ddc84;font-weight:700}
-.sellerCompactNumber button,.sellerCredentialRow button{background:transparent;color:#b4bac2;border:0;border-radius:5px;min-width:24px;height:26px;padding:0;cursor:pointer}
-.sellerCompactNumber button{height:22px}
-.sellerOrderCard .sellerOrderMetrics{gap:6px}
-.sellerOrderCard .sellerOrderMetric{padding:3px 6px;min-height:0}
-.sellerOrderCard .sellerOrderMetric small{margin:0}
-.sellerOrderCard .sellerOrderMetric small:empty{display:none}
-.sellerOrderCard .sellerOrderPaid{color:#f5c400}
-.sellerOrderCard .paymentOrderActions{display:flex;gap:8px;flex-wrap:nowrap;width:100%;margin:0}
-.sellerOrderCard .paymentOrderActions button{flex:1;min-width:0;height:34px;min-height:34px;padding:0 3px;border-radius:8px;font-size:13px;font-weight:700}
-.sellerOrderCard .paymentOrderActions [data-team-problem]{background:#23272e;color:#f4f5f6}
-.sellerOrderCard .paymentOrderActions [data-seller-deliver]{background:#f5c400;color:#000}
 .sellerDeliverySheet{width:min(420px,calc(100% - 24px));border-radius:18px}
 .sellerDeliverySummary,.sellerDeliveryCredentials{display:grid;gap:5px;margin-bottom:8px;overflow-wrap:anywhere}
 .sellerDeliverySummary small{color:#aeb3ba}
@@ -162,47 +78,14 @@
 @media(max-width:768px){
  .sellerDeliverySheet,.paymentDeliveryDialog.sellerDeliverySheet{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;border-radius:18px 18px 0 0}
 }
-@media(min-width:1000px){
- .sellerOrders .sellerOrderDay:has(.sellerOrderCard){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;align-items:start}
- .sellerOrders .sellerOrderDay>.teamOrderDayHead{grid-column:1/-1}
-}
-.sellerOrders .sellerCurrentReport{background:linear-gradient(135deg,#1c1a10,#15181d);border-color:#4a3a10}
-.sellerOrders .sellerCurrentReport h3{color:#f5c400;margin:0 0 8px}
-.sellerOrders .sellerCurrentReport .sellerOrderMetrics{grid-template-columns:repeat(4,minmax(0,1fr));background:transparent;border:0}
-.sellerOrders .sellerOrderCard .sellerOrderProductText strong{white-space:normal;overflow-wrap:anywhere}
-.sellerOrders .sellerCardToggle[aria-expanded=true] .sellerOrderCaret{transform:rotate(180deg)}
-.sellerOrders .sellerOrderSwitch{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:3px;border:1px solid #2a2f37;border-radius:11px;background:#15181d}
-.sellerOrders .sellerOrderSwitch .btn{display:grid;place-content:center;justify-items:center;gap:2px;padding:5px 2px;border:0;border-radius:8px;background:transparent;box-shadow:none}
-.sellerOrders .sellerOrderSwitch .btn strong{font-size:13px;font-weight:700}
-.sellerOrders .sellerOrderSwitch .btn small{font-size:12px;color:#9aa0a6}
-.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true]{background:#24282f}
-.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true] strong,.sellerOrders .sellerCurrentReport .sellerOrderPaid{color:#f5c400}
-.sellerOrders .sellerCurrentReport .sellerOrderGain{color:#3ddc84}
-.sellerOrders .sellerCurrentReport .sellerOrderMetric{min-width:0;overflow-wrap:anywhere}
-.sellerOrders .sellerCurrentReport .sellerOrderMetric small{font-size:11px;color:#9aa0a6}
-.sellerOrders .sellerCurrentReport .sellerOrderMetric strong{font-size:14px;font-weight:700}
-.sellerOrders .sellerCurrentReport .sellerOrderMetric .sellerSecondCurrency{font-size:10.5px}
-.sellerOrders .teamOrderDayHead h3{font-size:12px;text-transform:uppercase;color:#9aa0a6}
-.sellerOrders .sellerOrderBadge[data-state=completed]{background:#10301f;color:#3ddc84;border-color:#2a6b4b}
 .sellerCopy{display:inline-flex;align-items:center;gap:4px;max-width:100%;vertical-align:middle}
 .sellerCopy .sellerCopyButton{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;background:#1b1f25;color:#c9cdd2;border:1px solid #2b313a;border-radius:7px;cursor:pointer}
 .sellerCopy .sellerCopyButton.is-copied{color:#3ddc84;border-color:#2a6b4b;background:#10301f}
 .sellerCopyFeedback{font-size:10.5px;color:#3ddc84}
-.sellerOrderArrival{justify-self:start;width:max-content;padding:3px 7px;border-radius:999px;background:#2e2710;color:#f5c400;font-size:11px;font-weight:700}
-.sellerOrderArrival[data-updated=true]{background:#102a3e;color:#7cc4ff}
 .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content}
 .sellerDeliverySheet .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content 30px}
 
-.sellerOrderCard[data-state=completed]{border-left:3px solid #22c55e}
-.sellerOrderCard[data-state=completed] .deliveredAccountPanel{border:1px solid #2f6b44;background:#10221a;border-radius:10px;padding:10px}
-.sellerOrderCard[data-state=completed] .deliveredAccountSummary{color:#6ee7a0;font-size:12.5px;font-weight:700}
 .sellerDeliveryNotice{background:#10221a;border:1px solid #2f6b44;color:#6ee7a0;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700}
-.sellerOrderCard[data-state=completed] .sellerOrderDetails{grid-template-columns:minmax(0,1fr)}
-.sellerOrderCard[data-state=completed] .deliveredAccountHost{grid-column:1/-1;grid-row:auto}
-.sellerOrderCard[data-state=completed] .deliveredAccountHeading{display:none}
-.sellerOrderCard[data-state=completed] .deliveredAccountUnit{background:transparent;border:0;padding:0}
-.sellerOrderCard[data-state=completed] .deliveredAccountSummary{padding:0}
-.sellerOrderCard[data-state=completed] .deliveredAccountPanel[open] .deliveredAccountSummary{border-color:#2f6b44}
 .paymentDeliveryDialog.deliveryCompact,.sellerOrderSheet.deliveryCompact{box-sizing:border-box;inset:0;margin:auto;width:min(350px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #2d3037;border-radius:20px;background:#17191d;color:#f3f4f6;padding:0;font:500 14px/1.4 'Segoe UI',system-ui,sans-serif}
 .paymentDeliveryDialog.deliveryCompact form,.sellerOrderSheet.deliveryCompact{padding:14px}
 .deliveryCompact [hidden]{display:none!important}
@@ -234,4 +117,44 @@
 @media(max-width:767px){
  .deliveryCompactGroup .deliveryCompactRow input{font-size:16px}
  .paymentDeliveryDialog.deliveryCompact,.sellerOrderSheet.deliveryCompact{position:fixed;inset:calc(var(--delivery-top,0px) + var(--delivery-height,100dvh)/2) 0 auto;margin:0 auto;transform:translateY(-50%);max-height:calc(var(--delivery-height,100dvh) - 24px)}
+}
+/* Seller orders (SK-1): one thin row for each part of the page top; the card frame itself is .moOrder in admin.css. */
+.sellerOrders .moTop{grid-template-columns:auto minmax(0,1fr)}
+.sellerOrders .sellerOrderFilters{display:flex;gap:9px;align-items:center;justify-content:flex-end;min-width:0;margin:0}
+.sellerOrders .moSearch{max-width:320px}
+.sellerOrders .sellerOrderSwitch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 9px}
+.sellerOrders .sellerOrderSwitch .btn{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:auto;height:36px;min-height:0;margin:0;padding:0 4px;border:1px solid #363a41;border-radius:9px;background:#1b1d21;box-shadow:none;color:#e6e8ec;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap}
+.sellerOrders .sellerOrderSwitch .btn b{color:#a4aab3;font-weight:600}
+.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true]{border-color:#f5c842;background:#f5c842;color:#17140b}
+.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true] b{color:#5c4a0c}
+.sellerOrders .sellerCurrentReport{margin:0 0 9px;padding:8px 14px;border:1px solid #2c2f35;border-radius:10px;background:#141518}
+.sellerOrders .sellerCurrentReport .sellerOrderMetrics{display:flex;flex-wrap:wrap;gap:2px 26px;border:0;background:none}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric{display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline;min-width:0;padding:0}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric small{color:#9aa0aa;font-size:13px}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric strong{font-size:15px;font-weight:700}
+.sellerOrders .sellerCurrentReport .sellerOrderPaid{color:#f5c842}
+.sellerOrders .sellerCurrentReport .sellerSecondCurrency{font-size:12px}
+.sellerProductChips{display:flex;gap:7px;margin:0 0 9px;overflow-x:auto;scrollbar-width:none}
+.sellerProductChips::-webkit-scrollbar{display:none}
+.sellerOrders .sellerProductChips .btn{flex:none;width:auto;height:31px;min-height:0;margin:0;padding:0 13px;border:1px solid #363a41;border-radius:20px;background:none;box-shadow:none;color:#e6e8ec;font-size:12.5px;font-weight:600;white-space:nowrap}
+.sellerOrders .sellerProductChips .btn[aria-pressed=true]{border-color:#8f7333;background:#1f1a0c;color:#f5c842}
+.sellerOrderStatus{margin:0 0 9px;color:#9aa0aa;font-size:13px}
+.sellerOrderStatus:empty{display:none}
+.sellerOrders .sellerOrderDay{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:0 0 12px}
+.sellerOrders .teamOrderDayHead{margin:0}
+.sellerOrders .teamOrderDayHead h3{margin:3px 2px 0;color:#9aa0aa;font-size:13px;font-weight:600}
+.sellerOrderPair{display:grid;gap:9px;min-width:0}
+.sellerOrderCard .moText{margin:0}
+.sellerOrderCard .moText.sellerPasswordUpdated{color:#6fe39a}
+@media(max-width:760px){
+ .sellerOrders .moTop{grid-template-columns:minmax(0,1fr)}
+ .sellerOrders .moSearch{max-width:none}
+ .sellerOrders .sellerOrderSwitch{gap:6px}
+ .sellerOrders .sellerOrderSwitch .btn{flex-direction:column;gap:1px;height:42px;font-size:12px}
+ .sellerOrders .sellerCurrentReport{padding:7px 10px}
+ .sellerOrders .sellerCurrentReport .sellerOrderMetrics{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px}
+ .sellerOrders .sellerCurrentReport .sellerOrderMetric{display:block}
+ .sellerOrders .sellerCurrentReport .sellerOrderMetric small{display:block;font-size:11.5px}
+ .sellerOrders .sellerCurrentReport .sellerOrderMetric strong{font-size:14px}
+ .sellerOrders .sellerProductChips .btn{flex:1 0 auto;height:40px;min-height:40px!important}
 }
