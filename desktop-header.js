@@ -1,4 +1,4 @@
-(()=>{'use strict';const version='ms-1';if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}window.mirpanelDesktopHeader=true;const sheet=[...document.querySelectorAll('link[rel=stylesheet]')].find(n=>new URL(n.href).pathname==='/desktop-header.css')||document.createElement('link');sheet.rel='stylesheet';sheet.href='/desktop-header.css?v=ms-1';sheet.dataset.shellPersistent='';if(!sheet.isConnected)document.head.append(sheet);const media=matchMedia('(min-width:1000px)'),wide=matchMedia('(min-width:1024px)');
+(()=>{'use strict';const version='ms-1';if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}window.mirpanelDesktopHeader=true;const sheet=[...document.querySelectorAll('link[rel=stylesheet]')].find(n=>new URL(n.href).pathname==='/desktop-header.css')||document.createElement('link');sheet.rel='stylesheet';sheet.href='/desktop-header.css?v=ms-1&panel=1';sheet.dataset.shellPersistent='';if(!sheet.isConnected)document.head.append(sheet);const media=matchMedia('(min-width:1000px)'),wide=matchMedia('(min-width:1024px)');
  const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',mobile=matchMedia('(max-width:767px)');let purchases,highlights,purchasesLoading,originalPlaceholder,desktopMenu,directory,menuLoading,menuAttempts=0;function loadMenu(){if(desktopMenu||menuLoading||menuAttempts>=2)return;const attempt=++menuAttempts;menuLoading=import('/desktop-category-menu.js?v=ms-1'+(attempt>1?'&retry='+attempt:'')).then(m=>{desktopMenu=m.mountDesktopMenu;directory=m.mountCategoryDirectory;menuLoading=null;update();}).catch(()=>{menuLoading=null;if(attempt<2)setTimeout(loadMenu,250);else document.querySelector('.site-header')?.setAttribute('data-desktop-menu-state','unavailable');});}
  function update(){document.querySelectorAll('.site-header-nav').forEach(n=>{if(!n.querySelector('[data-panel-services]')){const a=document.createElement('a');a.href='/panel-xidmetleri';a.dataset.panelServices='';a.textContent='Panel xidmətləri';n.append(a);}});const header=document.querySelector('.site-header'),inner=header?.querySelector('.site-header-inner'),tools=header?.querySelector('.site-header-tools'),nav=header?.querySelector('.site-header-nav'),search=header?.querySelector('.site-header-tools>.site-header-search,.site-header-inner>.site-header-search');if(!inner||!tools||!nav||!search)return;
  const input=search.querySelector('input');if(originalPlaceholder===undefined)originalPlaceholder=input?.getAttribute('placeholder')||'';
@@ -23,6 +23,13 @@
    header.classList.remove('desktop-sales-layout','is-compact');header.nextElementSibling?.matches('.desktop-header-space')&&header.nextElementSibling.remove();return;
   }
   header.classList.add('desktop-sales-layout');
+  const panelLink=nav.querySelector('[data-panel-services]'),category=nav.querySelector('.desktop-category-toggle');
+  if(panelLink){
+   if(category&&category.nextElementSibling!==panelLink)category.after(panelLink);
+   if(!panelLink.querySelector('svg'))panelLink.insertAdjacentHTML('afterbegin',svg('M4 20V10h3v10z M11 20V4h3v16z M18 20v-7h3v7z'));
+   if(location.pathname===panelLink.pathname)panelLink.setAttribute('aria-current','page');
+   else panelLink.removeAttribute('aria-current');
+  }
   if(!header.nextElementSibling?.matches('.desktop-header-space')){const space=document.createElement('div');space.className='desktop-header-space';space.setAttribute('aria-hidden','true');header.after(space);}
   header.classList.toggle('is-compact',scrollY>100);
   let strip=header.querySelector('.desktop-service-strip');

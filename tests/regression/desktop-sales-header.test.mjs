@@ -95,6 +95,13 @@ test('desktop storefront header, resize gate, ticker and highlights browser cont
    }else{
     await page.locator('.desktop-purchase').first().waitFor();
     assert.equal(counts.length,1);
+    const panel=page.locator('.desktop-category-toggle + [data-panel-services]');
+    assert.equal(await panel.isVisible(),true);
+    assert.equal(await panel.getAttribute('href'),'/panel-xidmetleri');
+    assert.equal(await page.locator('.site-header-nav [data-panel-services]').count(),1);
+    const ticker=await page.locator('.desktop-purchases').boundingBox();
+    const button=await panel.boundingBox();
+    assert.ok(ticker.x>=button.x+button.width-1 && ticker.width>180);
     assert.equal(await page.locator('.desktop-home-highlight').count(),2);
     assert.equal(await page.locator('.home-discovery').isVisible(),false);
     assert.equal(await page.locator(width===1280?'.desktop-signup':'.desktop-account-name').isVisible(),true);
