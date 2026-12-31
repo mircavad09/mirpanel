@@ -14,7 +14,7 @@ const {supportCustomer,supportStaff}=await import('../../mirpanel-admin/communit
 const {createCustomerOrderMailer}=await import('../../mirpanel-admin/community/order-delivery.mjs');
 const {createOrderPush,ensureOrderPush}=await import('../../mirpanel-admin/community/order-push.mjs');
 const {ensureSupportPush}=await import('../../mirpanel-admin/community/support-push.mjs');
-const {ensureInfoChat}=await import('../../mirpanel-admin/community/order-info-chat.mjs').catch(()=>({}));
+const {ensureInfoChat,remindAt}=await import('../../mirpanel-admin/community/order-info-chat.mjs').catch(()=>({}));
 const {ORDER_INFO}=await import('../../mirpanel-admin/community/public/order-info-words.js').catch(()=>({}));
 const S='mirpanel_community.',SECRET='Test-Pass-777',owner={role:'owner',id:null,login:'Synthetic operator'},reporter='qa.reporter';
 async function open({start=true}={}){
@@ -134,7 +134,12 @@ test('older requests: own day, one letter and one phone notice each, never twice
   const listBefore=await x.list(),logs=[];
   // Two servers start together, then one restarts.
   await Promise.all([ensureInfoChat(x.pool,{log:(...a)=>logs.push(a)}),ensureInfoChat(x.pool,{log:(...a)=>logs.push(a)})]);await ensureInfoChat(x.pool,{log:(...a)=>logs.push(a)});
-  assert.deepEqual(logs,[['ORDER_INFO_CHAT_START','{"cards":4,"letters":3}']],'numbers only, once');
+  assert.equal(logs.length,1);const {at:start,...counts}=JSON.parse(logs[0][1]);assert.equal(logs[0][0],'ORDER_INFO_CHAT_START');assert.deepEqual(counts,{cards:4,letters:3},'numbers only, once');
+  // Nobody is woken up: the reminders go out between 10:00 and 21:00 in Baku (UTC+4).
+  for(const [now,then] of [['2026-12-31T01:15:00Z','2026-12-31T06:00:00Z'],['2026-12-31T05:50:00Z','2026-12-31T06:05:00Z'],['2026-12-31T12:00:00Z','2026-12-31T12:15:00Z'],['2026-12-31T16:50:00Z','2027-01-01T06:00:00Z'],['2026-12-31T21:30:00Z','2027-01-01T06:00:00Z']])
+   assert.equal(remindAt(Date.parse(now)).toISOString(),then.replace('Z','.000Z'),now);
+  const {rows:times}=await x.pool.query(`select (select min(remind_at) from ${S}order_info_chat_old) phone,(select min(next_at) from ${S}customer_order_mail where event_key like '%:reminder') letter`);
+  assert.equal(times[0].phone.toISOString(),start);assert.equal(times[0].letter.toISOString(),start);
   assert.deepEqual(await x.list(),listBefore,'the support list keeps its order and last message');
   const card=(await x.cards('a')).find(c=>c.requestId===made.waits.id);assert(Math.abs(Date.parse(card.at)-at(75))<60000,'under its own day and hour');
   assert.equal(card.state,'waiting');assert.equal(card.customerRead,false);assert.equal((await x.session('a')).infoMark.split('.').length,2);
@@ -151,7 +156,9 @@ test('older requests: own day, one letter and one phone notice each, never twice
   const make=()=>createOrderPush({pool:x.pool,security:x.f.security,keys:async()=>({publicKey:'x',privateKey:'y'}),send:async(to,raw)=>{sent.push({to:to.endpoint.at(-1),raw});}});
   // Answered between the queue and the sending: nothing goes out.
   await x.v2.customerUpdate('e',made.late.order,{requestId:made.late.id,password:SECRET});
-  push=make();await Promise.all([push.drain(),make().drain()]);await push.drain();await make().drain();
+  push=make();await push.drain();assert.equal((await x.pool.query(`select 1 from ${S}customer_info_push_jobs`)).rowCount,0,'not before the hour');
+  await x.pool.query(`update ${S}order_info_chat_old set remind_at=now()-interval '1 second'`);
+  await Promise.all([push.drain(),make().drain()]);await push.drain();await make().drain();
   const phone=sent.filter(s=>JSON.parse(s.raw).kind==='order');
   const events=await Promise.all(phone.map(async s=>({to:s.to,...await push.handle({user:s.to,session:s.to},'check',{},{event:JSON.parse(s.raw).id}).catch(()=>null)})));
   const info=events.filter(e=>e.card);assert.deepEqual(info.map(e=>[e.to,e.card]).sort(),[['a',made.waits.id],['e',made.bare.id]].sort());

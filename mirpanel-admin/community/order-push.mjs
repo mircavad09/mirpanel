@@ -140,7 +140,7 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    from jsonb_to_recordset($1::jsonb) e(key text,order_id uuid,order_code text,kind text,at timestamptz,user_id text)
    join ${D} d on d.user_id=e.user_id and e.at>d.enabled_at on conflict(event_key,endpoint_hash) do nothing`,[JSON.stringify(events)]);
  }
- // One notice per request and device. An older request is announced once, when the cards begin (order-info-chat.mjs).
+ // One notice per request and device. An older request is announced once, at the hour set when the cards begin (order-info-chat.mjs).
  async function queueInfo(){
   if(!(await pool.query(`select to_regclass('${S}order_info_requests') is not null ok`)).rows[0].ok)return;
   const {rows}=await pool.query(`select r.id,r.reason,o.order_code::text code,l.user_id,d.endpoint_hash from ${D} d join ${S}community_order_owners l on l.user_id=d.user_id
@@ -148,7 +148,7 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    left join ${S}order_info_chat_old old on old.request_id=r.id
    where r.status='waiting_customer' and not exists(select 1 from ${I} j where j.request_id=r.id and j.endpoint_hash=d.endpoint_hash)
     and (r.created_at>=(select at from ${S}order_info_chat_start) and r.created_at>greatest(d.enabled_at,now()-interval '1 day')
-     or old.remind and old.created_at>greatest(d.enabled_at,now()-interval '1 day')) limit 500`);
+     or old.remind and old.remind_at<=now() and old.remind_at>greatest(d.enabled_at,now()-interval '1 day')) limit 500`);
   const waiting=await waitingInfo(pool,[...new Set(rows.map(row=>row.id))]),fresh=rows.filter(row=>waiting.has(row.id));
   if(fresh.length)await pool.query(`insert into ${I}(id,request_id,endpoint_hash,user_id,order_code,password)
    select gen_random_uuid(),x.id,x.endpoint_hash,x.user_id,x.code,x.reason='password' from jsonb_to_recordset($1::jsonb) x(id uuid,reason text,code text,user_id text,endpoint_hash text)

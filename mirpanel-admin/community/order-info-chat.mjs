@@ -11,7 +11,7 @@ const S='mirpanel_community.';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const infoEventId=id=>id+':info';
 export const INFO_CHAT_SQL=`create table if not exists ${S}order_info_chat_start(id boolean primary key default true check(id),at timestamptz not null);
-create table if not exists ${S}order_info_chat_old(request_id uuid primary key,remind boolean not null,created_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}order_info_chat_old(request_id uuid primary key,remind boolean not null,remind_at timestamptz,created_at timestamptz not null default clock_timestamp());
 alter table ${S}order_info_chat_start enable row level security;
 alter table ${S}order_info_chat_old enable row level security;
 revoke all on ${S}order_info_chat_start,${S}order_info_chat_old from public,anon,authenticated;`;
@@ -122,8 +122,13 @@ export async function waitingInfo(db,ids){
 }
 // Runs once per database, whatever the number of servers and restarts: the moment the cards begin, the older
 // requests that still wait, and one reminder letter for each of them unless the letter went out in the last day.
-const DAY='24 hours';
-export async function ensureInfoChat(pool,{log=console.info}={}){
+const DAY='24 hours',HOUR=3600000,BAKU=4*HOUR;
+// A quarter of an hour after the start, and by day: between 10:00 and 21:00 in Baku.
+export function remindAt(now=Date.now()){
+ const local=now+BAKU+HOUR/4,day=local-local%(24*HOUR),hour=(local-day)/HOUR;
+ return new Date((hour<10?day+10*HOUR:hour>=21?day+34*HOUR:local)-BAKU);
+}
+export async function ensureInfoChat(pool,{log=console.info,now=Date.now}={}){
  await ensureSchema(pool,'order-info-chat',INFO_CHAT_SQL);
  if((await pool.query(`select 1 from ${S}order_info_chat_start`)).rowCount)return;
  const c=await pool.connect();
@@ -131,21 +136,21 @@ export async function ensureInfoChat(pool,{log=console.info}={}){
   await c.query('begin');
   if(!(await c.query(`insert into ${S}order_info_chat_start(id,at) values(true,clock_timestamp()) on conflict do nothing returning id`)).rowCount){await c.query('commit');return;}
   const {rows:[t]}=await c.query(`select to_regclass('${S}order_info_requests') is not null requests,to_regclass('${S}customer_order_mail') is not null mail`);
-  let cards=0,letters=0;
+  let cards=0,letters=0;const at=remindAt(now());
   if(t.requests){
    const open=(await c.query(`select r.id,r.order_id,r.status,r.reason,r.requested_role,r.product_line_id,r.created_at,l.user_id,o.status order_status,o.completed_at,o.quantity,o.checkout_snapshot,
      to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,r.created_at<clock_timestamp()-interval '${DAY}' remind,
      coalesce((select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'after',d.delivered_at>r.created_at)) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) deliveries
     from ${S}order_info_requests r join ${S}community_order_owners l on l.order_id=r.order_id and (r.user_id is null or r.user_id=l.user_id) join public.payment_orders o on o.id=r.order_id
     where r.status='waiting_customer' and ${teamRequest} order by r.created_at`)).rows.filter(row=>!row.completed_at&&row.order_status!=='completed'&&!infoClosed(row));
-   for(const row of open)cards+=(await c.query(`insert into ${S}order_info_chat_old(request_id,remind) values($1,$2) on conflict do nothing`,[row.id,row.remind])).rowCount;
+   for(const row of open)cards+=(await c.query(`insert into ${S}order_info_chat_old(request_id,remind,remind_at) values($1,$2,$3) on conflict do nothing`,[row.id,row.remind,at])).rowCount;
    // The usual letter of the usual queue, spread out; the queue checks the order again before it sends.
    if(t.mail)for(const row of open.filter(row=>row.remind))letters+=(await c.query(`insert into ${S}customer_order_mail(event_key,order_id,next_at)
-     values($1,$2,clock_timestamp()+interval '15 minutes'+$3*interval '30 seconds') on conflict do nothing`,
-    [(row.reason==='password'?'password-correction:':'order-problem:')+row.id+':reminder',row.order_id,letters])).rowCount;
+     values($1,$2,$4::timestamptz+$3*interval '30 seconds') on conflict do nothing`,
+    [(row.reason==='password'?'password-correction:':'order-problem:')+row.id+':reminder',row.order_id,letters,at])).rowCount;
   }
   await c.query('commit');
-  log('ORDER_INFO_CHAT_START',JSON.stringify({cards,letters}));
+  log('ORDER_INFO_CHAT_START',JSON.stringify({cards,letters,at:at.toISOString()}));
  }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
 }
 // One line of the support list: the team's newest request. Requests from before the cards keep the list as it was.
