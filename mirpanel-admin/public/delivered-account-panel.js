@@ -1,26 +1,21 @@
 const el=(tag,text,cls)=>{const elem=document.createElement(tag);if(text!=null)elem.textContent=text;if(cls)elem.className=cls;return elem;};
 const date=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'});
-const copyIcon='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
-const copy=(value,english,inline=false,words=false)=>{const text=english?'Copy':'Kopyala',button=el('button',inline&&!words?null:text,words?'deliveredAccountCopy moCopyText':inline?'deliveredAccountCopy moCopy':'btn deliveredAccountCopy');button.type='button';
- if(words)inline=false;
- if(inline){button.innerHTML=copyIcon;button.title=text;button.setAttribute('aria-label',text);}
- const say=done=>{if(inline){button.title=done;button.setAttribute('aria-label',done);}else button.textContent=done;};
- button.onclick=async()=>{
- try{await navigator.clipboard.writeText(value);say(english?'Copied':'Kopyalandı');if(inline)window.toast?.('Kopyalandı.');setTimeout(()=>say(text),1000);}
- catch{say(english?'Try again':'Yenidən cəhd et');}
-};return button;};
+// One button for the whole account: only the values, one under the other.
+const copy=(value,english)=>{const button=el('button',null,'deliveredAccountCopy moCopyBox'),name=el('em',english?'Copy':'Kopyala');button.type='button';button.setAttribute('aria-label',english?'Copy the account':'Hesabı kopyala');
+ button.innerHTML=window.MirpanelCopy?.icon||'';button.append(name);button.onclick=()=>void window.MirpanelCopy?.from(button,value,english);return button;};
+const ordinal=n=>n+(n%10===3||n%10===4?'-cü':n%10===6?'-cı':n%10===9||n===10?'-cu':'-ci');
 let panelSequence=0;
 const names={email:'Email',password:'Password',roomName:'Room',roomCode:'Room PIN',profile:'Profile',pin:'PIN',code:'Code'};
 export function ensureDeliveredAccountStyle(){
  if(document.querySelector('link[data-delivered-account]'))return;
- const css=el('link');css.rel='stylesheet';css.href='/delivered-account-panel.css?v=ms-1';css.dataset.deliveredAccount='';document.head.append(css);
+ const css=el('link');css.rel='stylesheet';css.href='/delivered-account-panel.css?v=sk-1';css.dataset.deliveredAccount='';document.head.append(css);
 }
 
 export function renderDeliveredAccounts(host,data,english=false,inline=false){
  const t=(az,en)=>english?en:az;
  const body=el('div',null,'deliveredAccountContent');
  // Inside an order card the box already has its own heading; where it came from belongs to "Ətraflı" there.
- const words=inline&&!!host.closest('.moOrder'),facts=words?host.closest('.moOrder').querySelector('[data-account-facts]'):null;facts?.replaceChildren();
+ const card=host.closest('.moOrder'),words=inline&&!!card,facts=words?card.querySelector('[data-account-facts]'):null;facts?.replaceChildren();
  const extra=(unit,name,value,line)=>{
   if(facts){const several=data.lines.length>1;facts.append(el('div'));facts.lastChild.append(el('span',(several?line.title+': ':'')+name),el('b',value));return;}
   const row=el('div',null,'deliveredAccountField deliveredAccountFrom');row.append(el('span',name),el('span',value,'deliveredAccountValue'));unit.append(row);
@@ -28,13 +23,20 @@ export function renderDeliveredAccounts(host,data,english=false,inline=false){
  if(inline)body.classList.add('isInline');
  else if(data.cancelled)body.append(el('strong',t('Ləğvdən əvvəl verilmiş hesab','Account delivered before cancellation'),'deliveredAccountCancelled'));
  else body.append(el('strong',t('Təhvil verilən hesab','Delivered account'),'deliveredAccountHeading'));
+ const all=(data.lines||[]).flatMap(line=>line.accounts.map(()=>line.title)),several=new Set((data.lines||[]).map(line=>line.title)).size>1,count=new Map();
  for(const line of data.lines||[]){
   const section=el('section',null,'deliveredAccountProduct');
   const twins=data.lines.filter(other=>other.title===line.title).length>1;
-  const product=el('strong',[line.title,words&&!twins?'':line.plan].filter(Boolean).join(' · '));product.dataset.i18nData='';if(!inline||data.lines.length>1)section.append(product);
-  if(!line.accounts.length)section.append(el('p',inline&&data.cancelled?'Hesab verilməyib.':t('Təhvil qeydi yoxdur.','No delivery recorded.')));
+  const product=el('strong',[line.title,words&&!twins?'':line.plan].filter(Boolean).join(' · '));product.dataset.i18nData='';if(!card&&(!inline||data.lines.length>1)||card&&!line.accounts.length&&data.lines.length>1)section.append(product);
+  if(!line.accounts.length)section.append(el('p',inline&&data.cancelled?t('Hesab verilməyib.','No account was delivered.'):t('Təhvil qeydi yoxdur.','No delivery recorded.')));
   for(const account of line.accounts){
-   const unit=el('article',null,'deliveredAccountUnit');
+   const unit=el('article',null,'deliveredAccountUnit'+(card?' moBox':'')),values=[];
+   if(card){
+    // The name says that this is the delivered account and which one it is.
+    const number=(count.get(line.title)||0)+1;count.set(line.title,number);
+    const title=el('h4',[data.cancelled?t('Əvvəl verilən hesab','Account delivered before cancellation'):t('Verilən hesab','Delivered account'),several?line.title:'',all.filter(x=>x===line.title).length>1?t(ordinal(number)+' hesab','Account '+number):''].filter(Boolean).join(' · '));
+    title.dataset.i18nData='';unit.append(title);
+   }
    if(account.unavailable){unit.append(el('p',t('Təhvil qeydi açıla bilmədi.','Delivery record unavailable.')));section.append(unit);continue;}
    const kind={stock:t('Stokdan','From stock'),own:t('Müştərinin öz hesabı · aktivləşdirildi','Customer account · activated'),code:t('Kod','Code'),manual:t('Əl ilə təhvil','Manual delivery')}[account.kind];
    const head=el('div',null,'deliveredAccountMeta');
@@ -47,16 +49,17 @@ export function renderDeliveredAccounts(host,data,english=false,inline=false){
     if(field.key==='password'&&field.value==='')continue;
     const row=el('div',null,'deliveredAccountField');
     const link=field.key==='password'&&/^https?:\/\/\S+$/i.test(field.value||'');
-    const label=el('span',link?'Link':english?(names[field.key]||field.label):field.label),value=el('span',field.value,'deliveredAccountValue');value.dataset.i18nData='';
+    const label=el('span',link?'Link':card&&field.key==='email'?'Gmail':card&&field.key==='password'?(english?'Pass':'Şifrə'):english?(names[field.key]||field.label):field.label),value=el('span',field.value,'deliveredAccountValue');value.dataset.i18nData='';
     if(link)value.classList.add('deliveredAccountLink');
-    row.append(label,value,copy(field.value,english,inline,words));unit.append(row);
+    row.append(label,value);if(field.value)values.push(field.value);unit.append(row);
    }
-   if(inline&&kind)extra(unit,'Haradan',kind,line);
-   if(inline&&account.replaced&&Number.isFinite(Date.parse(account.at)))extra(unit,'Dəyişdirilib',date.format(new Date(account.at)),line);
+   if(values.length)unit.append(copy(values.join('\n'),english));
+   if(inline&&kind)extra(unit,t('Haradan','Source'),kind,line);
+   if(inline&&account.replaced&&Number.isFinite(Date.parse(account.at)))extra(unit,t('Dəyişdirilib','Replaced'),date.format(new Date(account.at)),line);
    if(account.message){
     const instructions=el('details',null,'deliveredAccountInstructions');
     const row=el('div',null,'deliveredAccountMessage'),message=el('span',account.message);message.dataset.i18nData='';
-    row.append(message,copy(account.message,english,inline,words));
+    row.append(message,copy(account.message,english));
     instructions.append(el('summary',english?'Instructions (hidden)':'Təlimat (gizli)'),row);unit.append(instructions);
    }
    for(const item of account.history||[]){
@@ -71,7 +74,8 @@ export function renderDeliveredAccounts(host,data,english=false,inline=false){
   }
   body.append(section);
  }
- if(!data.lines?.length)body.append(el('p',inline&&data.cancelled?'Hesab verilməyib.':t('Təhvil qeydi yoxdur.','No delivery recorded.')));
+ card?.querySelector('.moGiven')?.classList.toggle('isFilled',!!body.querySelector('.moBox'));
+ if(!data.lines?.length)body.append(el('p',inline&&data.cancelled?t('Hesab verilməyib.','No account was delivered.'):t('Təhvil qeydi yoxdur.','No delivery recorded.')));
  host.replaceChildren(body);
 }
 
@@ -93,7 +97,7 @@ export function mountDeliveredAccountPanel(host,id,read,{english=false}={}){
   actions.append(trigger);
  }
  let request,generation=0,loaded=false;
- function clear(){generation++;loaded=false;body.replaceChildren();host.closest('.moOrder')?.querySelector('[data-account-facts]')?.replaceChildren();}
+ function clear(){generation++;loaded=false;body.replaceChildren();host.closest('.moGiven')?.classList.remove('isFilled');host.closest('.moOrder')?.querySelector('[data-account-facts]')?.replaceChildren();}
  async function load(){
   if(loaded||request||!details.open||!host.isConnected)return;
   const turn=++generation;

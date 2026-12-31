@@ -303,14 +303,14 @@
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
-  ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered today'],['all','Hamısı','All orders'],['cancelled','Ləğv','Cancelled'],
+  ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
   ['empty','Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
   ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
   ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],
-  ['problem','⚠ Problem','⚠ Problem'],['deliver','✓ Təhvil et','✓ Deliver'],['deliverTitle','Təhvil et · № {n}','✓ Deliver · #{n}'],
-  ['close','Bağla','Close'],['confirm','✓ Təhvili təsdiqlə','✓ Confirm delivery'],['product','Məhsul','Product'],
+  ['problem','Problem','Problem'],['deliver','Təhvil et','Deliver'],['deliverTitle','Təhvil et · № {n}','Deliver · #{n}'],
+  ['close','Bağla','Close'],['confirm','Təhvili təsdiqlə','Confirm delivery'],['product','Məhsul','Product'],
   ['deliveryMessage','Müştəriyə gedəcək təhvil mesajı','Message to the customer'],['deliverySuccess','№ {n} təhvil verildi','№ {n} delivered'],
   ['qty','Say {n}','Qty {n}'],['edit','Redaktə et','Edit'],['apply','Tətbiq et','Apply'],
   ['showMessage','▾ Tam mesajı göstər','▾ Show full message'],['hideMessage','▴ Mesajı yığ','▴ Hide full message'],
@@ -319,7 +319,7 @@
   ['invalidCredentials','E-poçt və şifrəni düzgün daxil edin.','Enter a valid email address and a non-empty password.'],
   ['deliveryError','Təhvil təsdiqlənmədi.','Delivery could not be confirmed.'],
   ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
-  ['passwordUpdated','Müştəri şifrəni yenilədi','Customer updated the password'],['problemAgain','Yenidən problem bildir','Report again'],['wrongPassword','🔑 Şifrə yanlışdır','Wrong password'],['reportTitle','Problem bildir','Report a problem'],
+  ['passwordUpdated','Müştəri şifrəni yenilədi','Customer updated the password'],['problemAgain','Yenidən problem bildir','Report again'],['wrongPassword','Şifrə yanlışdır','Wrong password'],['reportTitle','Problem bildir','Report a problem'],
   ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
  ])D['seller.orders.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';

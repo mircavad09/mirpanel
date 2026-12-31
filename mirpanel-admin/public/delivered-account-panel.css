@@ -37,14 +37,13 @@
 /* Inside an order card the account is plain rows, without its own box or button. */
 .moAccount .deliveredAccountPanel{border:0;background:none;border-radius:0;margin:0;overflow:visible}
 .moAccount .deliveredAccountSummary{display:none}
-.moAccount .deliveredAccountContent,.moAccount .deliveredAccountBody{padding:0;display:grid;gap:7px}
-.moAccount .deliveredAccountUnit{padding:0;border:0;background:none;gap:7px}
-.moAccount .deliveredAccountUnit+.deliveredAccountUnit{border-top:1px solid #23272e;border-radius:0;padding-top:9px}
-.moAccount .deliveredAccountField{grid-template-columns:auto minmax(0,1fr) auto;gap:7px 12px;font-size:14px}
-.moAccount .deliveredAccountField>span:first-child{color:#a7adb7}
-.moAccount .deliveredAccountValue{color:#fff;font-weight:500;text-align:right}
-.moAccount .deliveredAccountFrom .deliveredAccountValue{grid-column:2/-1}
-.moAccount .deliveredAccountMessage{font-size:13px;color:#c5cad2}
-.moAccount :is(.deliveredAccountBody,.deliveredAccountProduct)>p{margin:0;padding:0;font-size:13px;color:#949aa4}
-.moAccount .deliveredAccountOld{border-top-color:#30353d;font-size:12.5px}
-.deliveredAccountPanel .deliveredAccountCopy.moCopy{min-height:0!important;padding:2px!important}
+.moCard:not(.moOrder) .moAccount .deliveredAccountContent,.moCard:not(.moOrder) .moAccount .deliveredAccountBody{padding:0;display:grid;gap:7px}
+.moCard:not(.moOrder) .moAccount .deliveredAccountUnit{padding:0;border:0;background:none;gap:7px}
+.moCard:not(.moOrder) .moAccount .deliveredAccountUnit+.deliveredAccountUnit{border-top:1px solid #23272e;border-radius:0;padding-top:9px}
+.moCard:not(.moOrder) .moAccount .deliveredAccountField{grid-template-columns:auto minmax(0,1fr) auto;gap:7px 12px;font-size:14px}
+.moCard:not(.moOrder) .moAccount .deliveredAccountField>span:first-child{color:#a7adb7}
+.moCard:not(.moOrder) .moAccount .deliveredAccountValue{color:#fff;font-weight:500;text-align:right}
+.moCard:not(.moOrder) .moAccount .deliveredAccountFrom .deliveredAccountValue{grid-column:2/-1}
+.moCard:not(.moOrder) .moAccount .deliveredAccountMessage{font-size:13px;color:#c5cad2}
+.moCard:not(.moOrder) .moAccount :is(.deliveredAccountBody,.deliveredAccountProduct)>p{margin:0;padding:0;font-size:13px;color:#949aa4}
+.moCard:not(.moOrder) .moAccount .deliveredAccountOld{border-top-color:#30353d;font-size:12.5px}

@@ -252,7 +252,7 @@
  }
  const problemText=(az,en)=>lang()==='az'?az:en;
  async function openProblem(id,renewal=false){
-  const reason=renewal?el('select',{'aria-label':t('problem.reason')}):el('span',{class:'sellerProblemReason','aria-label':problemText('Seçili səbəb','Selected reason')},problemText('🔑 Şifrə yanlışdır','🔑 Incorrect password'));
+  const reason=renewal?el('select',{'aria-label':t('problem.reason')}):el('span',{class:'sellerProblemReason','aria-label':problemText('Seçili səbəb','Selected reason')},problemText('Şifrə yanlışdır','Incorrect password'));
   if(renewal)for(const [value,az,en] of [['password','Şifrə yanlışdır','Incorrect password'],['email','E-poçt yanlışdır','Incorrect email'],['no_access','Hesaba giriş yoxdur','No account access'],['code','2FA/kod lazımdır','2FA/code needed'],['other','Digər','Other']])reason.append(new Option(problemText(az,en),value));
   const note=el('textarea',{name:'note',maxlength:500,rows:5,required:true});
   const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
@@ -325,10 +325,6 @@
     field.classList.add('teamPasswordReview');
     field.dataset.i18nSkip='';
     field.replaceChildren(...(change.previous?[el('s',{},change.previous),' → ']:[]),el('strong',{},change.current));
-    if(!seller&&!field.parentElement.querySelector('[data-copy-team-field]')){
-     const copy=el('button',{type:'button',class:'btn compact','data-copy-team-field':'','aria-label':problemText('Yeni məlumatı kopyala','Copy updated value')},'⧉');
-     field.after(copy);
-    }
    }
   }).catch(()=>{for(const [,field] of fields)delete field.dataset.review;});
  }

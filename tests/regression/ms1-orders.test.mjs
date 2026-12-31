@@ -80,8 +80,8 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
   await sizes('cancelled cards: full, partial and missing refunds as they are',async(p,width)=>{
    await p.tab('cancelled');const [full,part,none,unpaid]=data.cancelled;
    const seen=[];for(const o of [full,part,none,unpaid]){const c=await p.open(o);await c.locator('.moAccount').getByText(/Hesab verilməyib|kohne@example\.com/).waitFor();seen.push(await p.text(c));assert.equal(await c.locator('[data-order-delivery]').count(),0);}
-   assert.match(seen[0],/Ləğv etdi: Nümunə İşçi.*Ödənilib 3,60 ₼ Qaytarılıb 3,60 ₼ Hara Balansa.*Ləğvin səbəbi Müştəri fikrini dəyişdi/);
-   assert.match(seen[1],/Ödənilib 5,99 ₼ Qaytarılıb 2,50 ₼ Hara Balansa.*Ləğvin səbəbi Yazılmayıb/);assert.match(seen[1],/kohne@example\.com/);assert.doesNotMatch(seen[1],/Ləğv etdi|Ləğv edən/,'nobody is invented');
+   assert.match(seen[0],/Ləğv etdi: Nümunə İşçi.*Ləğvin səbəbi Müştəri fikrini dəyişdi.*Ödənilib 3,60 ₼ Qaytarılıb 3,60 ₼ Hara Balansa/);
+   assert.match(seen[1],/Ləğvin səbəbi Yazılmayıb.*Ödənilib 5,99 ₼ Qaytarılıb 2,50 ₼ Hara Balansa/);assert.match(seen[1],/kohne@example\.com/);assert.doesNotMatch(seen[1],/Ləğv etdi|Ləğv edən/,'nobody is invented');
    assert.match(seen[2],/Qaytarılıb Qaytarılmayıb/);assert.doesNotMatch(seen[2],/Balansa/);
    assert.match(seen[3],/Ödənilib Alınmayıb/);assert.doesNotMatch(seen[3],/qaytarılıb|Balansa/i);
    for(const s of seen)assert.doesNotMatch(s,technical);
@@ -97,7 +97,7 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
    await p.tab('pending');await p.card(data.delivery[0]).waitFor();
    const picture=p.card(data.delivery[0]).locator('.moGoods img');await picture.evaluate(async n=>{await n.decode();});
    assert.match(await picture.evaluate(n=>n.currentSrc),/^https:\/\/mirpanel\.com\//);
-   const box=await picture.evaluate(n=>{const b=n.getBoundingClientRect();return b.width/b.height;});assert(Math.abs(box-16/9)<.12,'16:9, not '+box);
+   const box=await picture.evaluate(n=>{const b=n.getBoundingClientRect();return b.width/b.height;});assert(Math.abs(box-1)<.05,'a small square picture, not '+box);
    assert.equal(await p.card(data.delivery[4]).locator('.moGoods img').count(),0,'no picture is invented');
   });
   await t.test('a month moves the figures and the list together; the last choice wins; a failure can be retried',async()=>{

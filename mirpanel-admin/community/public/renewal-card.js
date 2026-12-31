@@ -15,8 +15,9 @@ const copyIcon='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stro
 const copy=(value,label)=>`<button type="button" class="moCopy" data-copy-value="${esc(value)}" aria-label="${esc(label)} kopyala" title="${esc(label)} kopyala">${copyIcon}</button>`;
 const rows=list=>`<dl class="moRows">${list.filter(Boolean).map(([label,value,extra=''])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}${extra}</dd></div>`).join('')}</dl>`;
 const column=(title,body,cls='')=>`<section class="moCol${cls}"><h4>${title}</h4>${body}</section>`;
-// One closed line, opened with a press: the same card as every other order.
-export function renewalCard(row,now=Date.now(),{open=false,key=''}={}){
+// The seller's own list keeps its closed lines; the owner and the worker see the same card as every other order.
+export const renewalOrderCard=(row,now=Date.now(),options={})=>renewalCard(row,now,{...options,compact:true});
+export function renewalCard(row,now=Date.now(),{open=false,key='',compact=false}={}){
  const end=renewalDate(row.dueAt),paid=renewalDate(row.paidAt);
  const confirmed=!!paid||['paid_waiting','awaiting_delivery','delivered'].includes(row.state);
  const automatic=row.method==='new_account';
@@ -39,6 +40,25 @@ export function renewalCard(row,now=Date.now(),{open=false,key=''}={}){
   problemOrderId?`<button type="button" class="btn teamProblemButton" data-renewal-problem="${esc(problemOrderId)}">Problem bildir</button>`:'',
   row.state==='paid_waiting'&&row.orderId?`<button type="button" class="btn danger" data-renewal-cancel="${esc(row.orderId)}">Ləğv et</button>`:''].join('');
  const payment=row.payment;
+ if(compact){
+  const fact=(label,value,extra='')=>value?`<div><span>${esc(label)}</span><b>${esc(value)}${extra}</b></div>`:'';
+  const take=(value,label)=>`<button type="button" class="moCopyText" data-copy-value="${esc(value)}" aria-label="${esc(label)} kopyala"><em>Kopyala</em></button>`;
+  const facts=[fact('Ödənilib',paid?dayText(row.paidAt):confirmed?'Bəli':'Xeyr'),row.sourceOrderCode?fact('Köhnə sifariş','№ '+row.sourceOrderCode,take(row.sourceOrderCode,'Köhnə sifariş nömrəsini')):'',
+   lastPaid?fact('Son gün',dayText(lastPaid.end)):'',fact('Müştəri ID',row.customerId),payment?.rrn?fact('RRN',payment.rrn,take(payment.rrn,'RRN')):'',payment?.transaction?fact('Əməliyyat',payment.transaction,take(payment.transaction,'Əməliyyat')):'','<div class="moMore" data-account-facts></div>'].join('');
+  const plain=row.state==='delivered'?row.orderId?'':row.status||'Təhvil verilib.':row.state==='unrenewed'||row.state==='cancelled'?'Yenilənməyib.':'Hələ təhvil verilməyib.';
+  const shown=confirmed&&row.state==='awaiting_delivery'?'preparing':confirmed?'completed':'ended';
+  return `<article class="paymentOrderAdminCard moCard moOrder renewalCard" data-renewal-key="${esc(key)}"${number?` data-order-code="${esc(number)}"`:''}${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
+   <div class="moHead">${number?`<button type="button" class="paymentOrderCardNumber" data-copy-value="${esc(number)}" title="Nömrəni kopyala">№ ${esc(number)}</button>`:''}
+    <div class="paymentOrderCardMeta"><span class="statusPill status-${shown}">${esc(status)}</span></div>
+    <div class="moWhen">${end?`<time datetime="${esc(row.dueAt)}">${esc(dayText(row.dueAt))}, ${end.time}</time>`:''}<small class="renewalDays"${days!==null&&days<=1&&!over?' data-urgency="high"':''}>${esc(remain)}</small></div>
+    <button type="button" class="paymentOrderCardToggle" data-renewal-toggle aria-label="Sifariş № ${esc(number||'')}" aria-expanded="${open}" aria-controls="${id}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+   <div class="moDetails" id="${id}"${open?'':' hidden'}><div class="moBody${amount?'':' noPay'}"><div class="moMain">
+    <div class="moGoods"><div class="paymentOrderArtwork" data-pictures="1"><div class="paymentOrderArtworkUnit"><div class="paymentOrderArtworkFrame"><span aria-hidden="true">${esc(String(row.title||'?').trim().charAt(0))}</span>${image}</div></div></div><div class="moNames"><b><span class="paymentOrderProductName">${esc(row.title)}</span></b><small class="paymentOrderPackage">${[row.plan,row.method?automatic?'avtomatik təhvil':'əl ilə təhvil':''].filter(Boolean).map(esc).join(' · ')}</small></div></div>
+    ${row.state==='delivered'&&row.orderId?`<div class="moAccounts"><section class="moGiven"><h4>Verilən hesab</h4><div class="deliveredAccountHost moAccount" data-delivered-account-id="${esc(row.orderId)}"></div></section></div>`:`<p class="moText renewalStock" data-stock="${row.stockAvailable===true?'yes':'no'}">${esc([plain,next&&'Bitəndə: '+next].filter(Boolean).join(' '))}</p>`}
+    <div class="moWho">${row.customer?`<span>Müştəri <b class="moCustomer">${esc(row.customer)}</b></span>`:''}${payment?.method?`<span>Ödəniş <b class="moMethod">${esc(payment.method)}</b></span>`:''}<details class="moInfo"><summary>Ətraflı</summary><div class="moFacts">${facts}</div></details></div></div>
+    ${amount?`<div class="moPay"><div class="isPaid"><small>${confirmed?'Ödənilib':'Məbləğ'}</small><b>${esc(amount)}</b></div></div>`:''}<div class="paymentOrderActions moActions">${actions}</div></div></div>
+   <p class="moShut">${[row.title,row.customer,amount].filter(Boolean).map(esc).join(' · ')}</p></article>`;
+ }
  return `<article class="moCard renewalCard" data-renewal-key="${esc(key)}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
   <div class="moRow">
    <div class="paymentOrderArtwork"><div class="paymentOrderArtworkFrame"><span aria-hidden="true">${esc(String(row.title||'?').trim().charAt(0))}</span>${image}</div></div>
@@ -64,7 +84,7 @@ export function renewalCard(row,now=Date.now(),{open=false,key=''}={}){
 }
 
 export function ensureRenewalCardStyle(){
- const href='/community-assets/renewal-card.css?v=ms-1';
+ const href='/community-assets/renewal-card.css?v=sk-1';
  if(!document.querySelector('link[data-renewal-card-style]')){
   const link=document.createElement('link');
   link.rel='stylesheet';link.href=href;link.dataset.renewalCardStyle='';document.head.append(link);

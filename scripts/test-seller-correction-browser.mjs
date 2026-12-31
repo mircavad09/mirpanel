@@ -12,7 +12,7 @@ try{
    if(path==='/api/payments/my-orders/info-requests')return route.fulfill({json:{requests:[{orderId:'synthetic',reason:'password',spotify:true,deliveryCorrection:true,status:'waiting_customer',message:'Synthetic correction'}]}});
    if(path==='/api/payments/my-orders/synthetic/info-request'){customerReply=route.request().postDataJSON();return route.fulfill({json:{ok:true}});}
    if(path!=='/')return route.fulfill({path:'mirpanel-admin/public'+path,contentType:path.endsWith('.css')?'text/css':'text/javascript'});
-   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><section id="orders"></section><script src="/admin-live-list.js?v=fix3-1"></script><script type="module">
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><section id="orders"></section><script src="/admin-live-list.js?v=sk-1"></script><script type="module">
     import {mountSellerOrderTabs} from '/team-seller-finance.js';
     const money={USD:[9,7,2],INR:[],PKR:[]}; let completed=false;
     const item={id:'synthetic',code:'5001',day:'2026-12-16',createdAt:'2026-12-16T08:00:00Z',customer:{name:'Synthetic Customer'},
