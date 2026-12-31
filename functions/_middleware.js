@@ -225,7 +225,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?(seo-router|frontend-routing-detail-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=sr1-1$3');
   next=next.replace(/(src=["'])\/?app\.js\?v=([^"']+)(["'])/g,'$1/app.js?v=$2&route=category-storefront-1$3');
   next=next.replace(/(src=["'])\/?catalog-card\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-card.js?v=ms-1$2');
-  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=ms-1$2');
+  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=ms-1-filter$2');
   next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=ms-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=sales-threshold-20261129-v1$2');
   next=next.replace(/(src=["'])\/?payment-flow\.js(?:\?[^"']*)?(["'])/g,'$1/payment-flow.js?v=order-delivery-20261108$2');
@@ -251,7 +251,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=ms-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203$2');
   next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=selected-stock-20261202$3');
-  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=ms-1$2');
+  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=ms-1-filter$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=dp1-home$2');
   if (/class=["'][^"']*\b(?:home-page|catalog-as1)\b/.test(next)) {
     next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections)\.css|\/catalog-card\.js)\?v=[^"'&]+/g,'$1?v=ms-1').replace(/(\/(?:cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=kl-1');

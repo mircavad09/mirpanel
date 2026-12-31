@@ -193,7 +193,7 @@ document.addEventListener('click', async event => {
   let instantLink=document.querySelector('[data-catalog-instant]');
   const nav=document.querySelector('nav[aria-label="Məhsul kateqoriyaları"]');
   if(nav&&!instantLink){const all=document.createElement('a');all.href='/mehsul';all.textContent='Hamısı';instantLink=document.createElement('a');instantLink.href='/mehsul?delivery=instant';instantLink.textContent='⚡ Anında təhvil';instantLink.dataset.catalogInstant='';nav.prepend(all,instantLink);}
-  if(nav){nav.classList.add('catalog-filter-tabs');for(const a of nav.querySelectorAll('a')){const u=new URL(a.href);const chosen=instant?a===instantLink:!u.searchParams.has('delivery')&&(u.searchParams.get('category')||'')===(selected||'');a.classList.toggle('active',chosen);a.setAttribute('aria-current',chosen?'true':'false');}}
+  if(nav){nav.classList.add('catalog-filter-tabs');for(const a of nav.querySelectorAll('a')){const u=new URL(a.href);const chosen=instant?a===instantLink:u.pathname===location.pathname&&!u.searchParams.has('delivery')&&(u.searchParams.get('category')||'')===(selected||'');a.classList.toggle('active',chosen);a.setAttribute('aria-current',chosen?'true':'false');}}
   if(instant){
    if(!grid.dataset.instantScrolled){grid.dataset.instantScrolled='1';nav?.scrollIntoView({block:'start',behavior:'instant'});}
    document.getElementById('catalogCategoryEmpty')?.remove();
