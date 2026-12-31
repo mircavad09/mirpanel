@@ -212,17 +212,20 @@
 .checkout-balance-loading::before{content:"";flex:none;width:13px;height:13px;border:2px solid #605846;border-top-color:#ffd400;border-radius:50%;animation:checkout-balance-spin .75s linear infinite}
 @keyframes checkout-balance-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.checkout-balance-loading::before{animation:none}}
-.checkout-warning.checkout-shortfall{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:10px;border-color:#a66221;background:#241b10;color:#f4efdf}
-.checkout-shortfall>.checkout-icon{width:32px;height:32px;border-radius:9px;background:#a45315;color:#fff}
-.checkout-shortfall-copy>strong{color:#ffd063;font-size:14px}
-.checkout-shortfall-copy p,.checkout-shortfall .checkout-shortfall-note{margin:0;color:#d2c6b4;font-size:12px;line-height:1.4}
-.checkout-shortfall-copy p strong{color:#fff;white-space:nowrap}
-.shop-page .checkout-shortfall .checkout-topup-link{min-height:44px;padding:5px 9px;white-space:nowrap;font-size:13px}
-.checkout-shortfall-progress{grid-column:2/-1;width:100%;height:4px;border:0;border-radius:5px;overflow:hidden;appearance:none;background:#393026;color:#ff9e34}
-.checkout-shortfall-progress::-webkit-progress-bar{background:#393026}
-.checkout-shortfall-progress::-webkit-progress-value{background:#ff9e34}
-.checkout-shortfall-progress::-moz-progress-bar{background:#ff9e34}
-.checkout-shortfall .checkout-shortfall-note{grid-column:1/-1}
+.checkout-warning.checkout-shortfall{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px;border-color:#6d5a21;border-radius:14px;background:#1f1a0f;color:#f4efdf}
+.checkout-shortfall>.payment-tile-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#3a2f0f;color:#ffd400}
+.checkout-shortfall>.payment-tile-icon svg{display:block;width:21px;height:21px}
+.checkout-shortfall-copy{display:grid;gap:2px;min-width:0}
+.checkout-shortfall-copy>strong{color:#fff;font-size:14px;line-height:1.35}
+.checkout-shortfall-copy>small{color:#c9c2b4;font-size:12.5px;line-height:1.35}
+html body .shop-page .checkout-shortfall .checkout-topup-link{display:inline-flex;align-items:center;gap:4px;width:auto;min-height:40px;margin:0;padding:0 11px 0 8px;border:0;border-radius:11px;background:#ffd21f;color:#1a1300;white-space:nowrap;font-size:13px;font-weight:700}
+.checkout-shortfall .checkout-topup-link svg{width:16px;height:16px}
+.checkout-shortfall-progress{grid-column:1/-1;display:block;width:100%;height:4px;border:0;border-radius:5px;overflow:hidden;appearance:none;background:#3b3322;color:#f5c842}
+.checkout-shortfall-progress::-webkit-progress-bar{background:#3b3322}
+.checkout-shortfall-progress::-webkit-progress-value{background:#f5c842}
+.checkout-shortfall-progress::-moz-progress-bar{background:#f5c842}
+.checkout-shortfall .checkout-shortfall-note{grid-column:1/-1;margin:0;color:#aaa39e;font-size:12px;line-height:1.4}
+@media(max-width:374px){.checkout-warning.checkout-shortfall{gap:8px;padding:10px}.checkout-shortfall-copy>strong{font-size:13px}}
 .checkout-retry{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .apple-topup-actions[hidden]{display:none!important}
 .wallet-method-tile[aria-pressed=false] .wallet-method-check{display:none}
@@ -289,8 +292,6 @@
 .checkout-other-methods summary{border:1px solid #3e3b31;border-radius:12px;padding:0 10px;min-height:44px;display:list-item;align-content:center;cursor:pointer;font-weight:650;font-size:14px}
 .checkout-secondary-methods{padding:4px 0 10px}
 .checkout-method-hint{display:block;margin-top:10px;line-height:1.5}
-.checkout-payment-groups img[src$="apple-pay-mark.svg"]{filter:invert(1)}
-.checkout-payment-groups img[src$="google-pay-mark.svg"]{background:#fff;border-radius:5px;padding:3px}
 
 /* Lower checkout controls only. */
 .checkout-other-methods{overflow-anchor:none}
@@ -310,9 +311,14 @@ html body .checkout-consent a{color:#ffe16b;text-decoration:underline;text-under
 
 /* Final consent and payment footer. */
 .checkout-submit-label{text-align:center;line-height:1.3;min-width:0;font-size:inherit}
-html body .checkout-consent-required{border-color:#ffd400!important;box-shadow:0 0 0 1px #ffd400}
-html body .checkout-consent-warning{margin:10px 0;color:#ffd400;text-align:center;font-size:13px;line-height:1.5}
-html body .checkout-consent-warning[hidden]{display:none!important}
+/* SB-2: a tap without the accepted terms lights this box up; no payment starts. */
+html body .shop-page .checkout-choices .checkout-consent-required{border-color:#f5c842;background:#2b210d;animation:checkout-consent-blink .6s ease-in-out 4}
+html body .shop-page .checkout-consent-required input[type=checkbox]{outline:2px solid #ffd76a;outline-offset:2px}
+html body .shop-page .checkout-choices .checkout-consent-required.is-still{animation:none}
+@keyframes checkout-consent-blink{50%{background:#5a4312;border-color:#ffe08a}}
+@media(prefers-reduced-motion:reduce){html body .shop-page .checkout-choices .checkout-consent-required{animation:none}}
+.checkout-consent-hint{display:block;margin-top:5px;color:#ffd76a;font-size:13px;font-weight:700}
+.checkout-consent-hint[hidden]{display:none}
 html body .checkout-choices .checkout-consent{font-size:13px;line-height:1.55;background:#1c1d1f;padding:12px;border-radius:13px;grid-template-columns:25px minmax(0,1fr);gap:9px}
 html body .checkout-choices .checkout-cancel-secondary{background:transparent;border:0;color:#aaa;font-size:13px;font-weight:400;min-height:40px;padding:8px;box-shadow:none}
 .checkout-method-explanation{text-align:center;color:#aaa;font-size:12px;line-height:1.5;margin:7px 0 16px}
@@ -334,15 +340,16 @@ html body .shop-page .checkout-other-toggle:is(:hover,:focus-visible,[aria-expan
 html body .shop-page .checkout-other-toggle:focus-visible{outline:1px solid #ffd40088;outline-offset:0}
 html body .shop-page .checkout-other-toggle[aria-expanded=true] .checkout-other-chevron{transform:rotate(225deg);margin-top:3px}
 html body .shop-page .checkout-choices .checkout-fee-note{max-width:49ch;margin:5px auto 12px;color:#999;font-size:11.5px;font-weight:400;line-height:1.5;text-align:center}
-html body .shop-page .checkout-choices .checkout-consent{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:8px;padding:10px;border:1px solid #333536;border-radius:11px;background:#222323;font-size:12px;line-height:1.5;overflow-wrap:break-word}
-html body .shop-page .checkout-consent input[type=checkbox]{width:15px;height:15px;min-height:15px;margin:2px 0 0;accent-color:#ffd400}
+html body .shop-page .checkout-choices .checkout-consent{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:10px;padding:12px;border:1px solid #352e2e;border-radius:14px;background:#1b181a;font-size:12.5px;line-height:1.5;overflow-wrap:break-word}
+html body .shop-page .checkout-consent input[type=checkbox]{width:24px;height:24px;min-height:24px;margin:0;accent-color:#ffd400}
 html body .shop-page .checkout-consent input:focus-visible{outline:2px solid #ffd400;outline-offset:3px}
 
 .shop-page .cart-upper-info .cart-renewal-badge{display:block;margin-top:4px}.shop-page .cart-upper-info .cart-renewal-badge+small{display:block}
 /* Final checkout action: scoped SVG geometry, readable gold finish, distinct states. */
 html body .shop-page .checkout-method-explanation{margin:9px 0 0}
 html body .shop-page .checkout-selected-method{display:flex;align-items:center;justify-content:center;gap:7px;min-height:22px}
-html body .shop-page .checkout-selected-method img{width:36px;height:22px;object-fit:contain}
+html body .shop-page .checkout-selected-method .payment-tile-icon{display:grid;place-items:center;flex:none;width:20px;height:20px;color:#c9c2bc}
+html body .shop-page .checkout-selected-method .payment-tile-icon svg{display:block;width:18px;height:18px}
 html body .shop-page .checkout-footer-fee{margin:6px 0 14px;text-align:center;color:#aaa;font-size:12px;line-height:1.5}
 /* Payment methods: 2×2 on mobile and desktop, checkout and balance top-up. "Tezliklə" methods are grey and inert. */
 html body .shop-page .checkout-primary-methods{grid-template-columns:repeat(2,minmax(0,1fr))}

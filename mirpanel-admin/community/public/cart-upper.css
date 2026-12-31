@@ -52,5 +52,11 @@
  .cart-upper-foot{padding-inline:8px}
 }
 
-.cart-upper-head .cart-upper-jump.mbtn{width:auto}
-@media(max-width:760px){.cart-upper-head{flex-wrap:wrap}.cart-upper-head .cart-upper-jump.mbtn{flex:1 0 100%}}
+/* SB-2: small "Ödənişə keç ↓", the same as on the cart page. */
+html body .shop-page .cart-upper-head .cart-upper-jump{position:relative;display:inline-flex;flex:none;align-items:center;gap:6px;width:auto;height:34px;min-height:34px;margin:0;padding:0 13px;border:1px solid #a88338;border-radius:99px;background:#241c10;color:#f5c842;font:600 13px/1 system-ui;white-space:nowrap;cursor:pointer}
+html body .shop-page .cart-upper-head .cart-upper-jump:disabled{opacity:.5}
+html body .shop-page .cart-upper-jump::after{content:'';position:absolute;inset:-6px 0}
+.cart-upper-jump-arrow{display:block;animation:cart-upper-jump 1.1s ease-in-out infinite alternate}
+.cart-upper-jump-arrow svg{display:block;width:15px;height:15px}
+@keyframes cart-upper-jump{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){.cart-upper-jump-arrow{animation:none}}
