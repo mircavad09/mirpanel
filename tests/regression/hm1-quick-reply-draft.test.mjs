@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import test from 'node:test';
-import {openPanel,STAFF} from './hm1-panel.mjs';
+import {openPanel,ONCE,STAFF} from './hm1-panel.mjs';
 import {randomUUID} from 'node:crypto';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
@@ -115,10 +115,10 @@ test('work extends the sign-in without touching the page; after a real end the t
  assert.equal(extended.length,calls+1,'both tabs share one extension');
  assert.equal(await editor(page).inputValue(),text);assert.equal(await page.evaluate(()=>document.querySelector('.sc-template-editor textarea')===window.__same),true,'nothing was redrawn');
  // Past the first twelve hours the person is still signed in.
- await p.clock(13*HOUR,page,second);assert.equal((await c.request.get(p.h.base+'/api/team/me')).status(),200);assert.deepEqual(refused,[]);
+ await p.clock(13*HOUR,page,second);assert.equal((await c.request.get(p.h.base+'/api/team/me',{headers:ONCE})).status(),200);assert.deepEqual(refused,[]);
  // Nobody touches the panel until the sign-in really ends.
  await p.clock(24*HOUR,page,second);
- await page.waitForTimeout(100);assert.equal(await c.request.get(p.h.base+'/api/team/me').then(r=>r.status()),401);
+ await page.waitForTimeout(100);assert.equal(await c.request.get(p.h.base+'/api/team/me',{headers:ONCE}).then(r=>r.status()),401);
  const signIn=async who=>{
   await page.goto(p.h.base+'/login.html');await page.locator('#username').fill(who.username);await page.locator('#password').fill(who.password);
   await page.locator('#loginBtn').click();await page.waitForURL(/\/(?:team|admin\.html)/,{waitUntil:'domcontentloaded'});
