@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -66,4 +66,16 @@ test('CI starts every part, and "regression" is green only when all of them are'
  assert.match(last.trimEnd(),/\[ "\$PARTS" = success \]$/);
  const testStep=workflow.split('- run: npm run test:regression')[1].split('- if: always()')[0];
  assert.doesNotMatch(testStep,/continue-on-error/);
+});
+
+// One slow answer of the Ubuntu mirror took all twenty minutes of a part before its first test.
+test('the browsers and their system packages come from a cache that main keeps for every pull request',()=>{
+ const read=path=>{const url=new URL('../../.github/'+path,import.meta.url);return existsSync(url)?readFileSync(url,'utf8').replaceAll('\r\n','\n'):'';};
+ const step='      - uses: ./.github/actions/browsers\n',main=read('workflows/playwright-cache.yml'),action=read('actions/browsers/action.yml');
+ for(const text of [workflow,main]){assert(text.includes(step));assert.doesNotMatch(text,/playwright install/);}
+ assert(workflow.indexOf(step)<workflow.indexOf('- run: npm run test:regression'));
+ assert.match(main,/^  push:\n    branches: \[main\]$/m);
+ assert.match(action,/path: ~\/\.cache\/playwright-packages\n        key: playwright-packages-\$\{\{ steps\.versions\.outputs\.image \}\}/);
+ const cached=action.indexOf('sudo dpkg --install'),download=action.indexOf('--with-deps');
+ assert(cached>0&&cached<download,'packages of the same image are installed without the network');
 });

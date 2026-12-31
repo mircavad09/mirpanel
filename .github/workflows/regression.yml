@@ -47,15 +47,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix mirpanel-admin --ignore-scripts
       - run: npm ci --prefix receipt-worker --ignore-scripts
-      - id: playwright
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        continue-on-error: true
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
-      # Always runs: it installs the system packages and downloads only the browsers the cache did not bring.
-      - run: npx playwright install --with-deps chromium webkit
+      - uses: ./.github/actions/browsers
       - run: psql -h 127.0.0.1 -U shop_test -d postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
       # The synthetic panel must listen on 55464. That number is inside Linux's range for outgoing
       # connections, so without this the kernel sometimes gives it to a database client first.

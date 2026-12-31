@@ -1,0 +1,49 @@
+name: Test browsers
+description: Chromium and WebKit with their system packages. Both come from a cache.
+# The packages (187 files, 140 MB) used to be downloaded in every part. On a day when the Ubuntu mirror answered with
+# 20 KB a second this step alone used up the time of the whole part, and no test ran.
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      run: |
+        echo "playwright=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      continue-on-error: true
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}-chromium-webkit
+    # The list of missing packages depends on the runner image. A newer image starts from the files of the older one.
+    - id: packages
+      uses: actions/cache@v4
+      continue-on-error: true
+      with:
+        path: ~/.cache/playwright-packages
+        key: playwright-packages-${{ steps.versions.outputs.image }}-${{ steps.versions.outputs.playwright }}
+        restore-keys: playwright-packages-${{ steps.versions.outputs.os }}-
+    - shell: bash
+      env:
+        SAME_IMAGE: ${{ steps.packages.outputs.cache-hit }}
+      run: |
+        files="$HOME/.cache/playwright-packages"
+        if [ "$SAME_IMAGE" = true ] && sudo dpkg --install "$files"/*.deb > /dev/null; then
+          echo "System packages: $(ls "$files"/*.deb | wc -l) from the cache"
+          npx playwright install chromium webkit
+          exit
+        fi
+        # apt keeps what it downloads here and does not download again what is already here.
+        mkdir -p "$files/partial"
+        printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$files" | sudo tee /etc/apt/apt.conf.d/99playwright-packages > /dev/null
+        npx playwright install --with-deps chromium webkit
+        sudo rm -rf "$files/partial" "$files/lock"
+        sudo chown -R "$(id -u):$(id -g)" "$files"
+        # Only what this image really uses is saved.
+        for file in "$files"/*.deb; do
+          [ -e "$file" ] || continue
+          read -r name version < <(dpkg-deb --show --showformat='${Package}:${Architecture} ${Version}\n' "$file")
+          [ "$(dpkg-query --show --showformat='${Version}' "${name%:all}" 2> /dev/null)" = "$version" ] || rm "$file"
+        done
+        echo "System packages: $(ls "$files" | wc -l) kept for the next run"
