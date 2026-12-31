@@ -1,3 +1,4 @@
+import {hourOfDay} from '../baku-format.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {epinbyPlan} from '../../epinby-product.mjs';
@@ -293,7 +294,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  }
  async function queueExpiring(){
   const date=now(),day=bakuDate(date);
-  const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(date);
+  const hour=hourOfDay.format(date);
   if(!hasSellers||!metadata.netflix||hour!=='10'||expiryDay===day)return;
   let queued=false;
   await withClient(async db=>{

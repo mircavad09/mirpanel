@@ -1,3 +1,4 @@
+import {isoDay} from './baku-format.mjs';
 const BAKU_OFFSET = "+04:00";
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -14,9 +15,7 @@ export function safeCalendarDate(value) {
 }
 
 export function bakuDate(value = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(value instanceof Date ? value : new Date(value));
+  return isoDay.format(value instanceof Date ? value : new Date(value));
 }
 
 export function shiftCalendarDays(date, days) {

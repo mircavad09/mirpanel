@@ -1,3 +1,4 @@
+import {hourOfDay} from '../baku-format.mjs';
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
 import {OWNER_NOTIFY_ID} from './team-settings.mjs';
 import {adminDeliveryCompletions} from '../community/order-delivery.mjs';
@@ -11,7 +12,7 @@ export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,
    from mirpanel_community.team_notify_settings s left join mirpanel_community.team_accounts a on a.id=s.account_id
    where (s.account_id=$1 or (s.email_verified_at is not null and not a.blocked))
     and (s.notify_stock or s.notify_expiry or s.notify_daily)`,[OWNER_NOTIFY_ID]);
-  const date=now(),day=bakuDate(date),hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(date);
+  const date=now(),day=bakuDate(date),hour=hourOfDay.format(date);
   let stock,registry,dailyCompletions;
   for(const member of recipients){
    try{

@@ -168,6 +168,7 @@ export const checks=[
  ['--test','tests/regression/br1-card.test.mjs'],
  ['--test','tests/regression/yd1-passwords.test.mjs'],
  ['--test','tests/regression/yd1-memory.test.mjs'],
+ ['--test','tests/regression/yd2-formatters.test.mjs'],
  ['--test','tests/regression/cb1-card.test.mjs'],
  ['--test','tests/regression/cb1-chat.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],

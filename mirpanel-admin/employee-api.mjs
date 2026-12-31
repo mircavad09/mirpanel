@@ -1,3 +1,4 @@
+import {isoDay,isoMonth} from './baku-format.mjs';
 import crypto from 'node:crypto';
 import {hashPassword,verifyPassword,createStockCrypto,signature,customerDetails,text,quantity,validateTemplate,renderDelivery,fail} from './employee-security.mjs';
 import {planKey} from './payment-profit.mjs';
@@ -78,7 +79,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
       // page using the existing created_at DESC, id ASC order, not a guessed ID.
       const record=await result(client.from('payment_orders').select('id,created_at,status').eq('id',anchor).maybeSingle());
       const assignment=record?await result(client.from('employee_order_assignments').select('state,admin_completed_at').eq('order_id',anchor).maybeSingle()):null;
-      const day=v=>v?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v)):'';
+      const day=v=>v?isoDay.format(new Date(v)):'';
       const matches=record&&(tab==='all'||tab==='NEW'&&!assignment&&['reviewing','new_receipt_requested'].includes(record.status)||assignment?.state===tab||tab==='today'&&assignment?.state==='COMPLETED'&&day(assignment.admin_completed_at)===day(new Date()));
       if(!matches)liveWindow.anchorMissing=true;
       else{let low=0,high=10000,found=-1,at=-1;while(low<=high){const mid=Math.floor((low+high)/2),chunk=await read(mid);if(!chunk.length){high=mid-1;continue;}const i=chunk.findIndex(o=>o.id===anchor);if(i>=0){found=mid;at=i;break;}const last=chunk.at(-1),before=Date.parse(last.created_at)>Date.parse(record.created_at)||Date.parse(last.created_at)===Date.parse(record.created_at)&&last.id.localeCompare(anchor)<0;if(before)low=mid+1;else high=mid-1;}
@@ -91,7 +92,7 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
    }
    if(suffix==='/stock'&&req.method==='GET'){json(res,200,{counts:await rpc('employee_inventory_counts')});return true;}
    if(suffix==='/dashboard'&&req.method==='GET'){const id=admin?uuid(u.searchParams.get('employeeId')):actor.id;const s=await rpc('employee_reporting_snapshot',{p_employee_id:id});const stock=await catalog();const ready=await rpc('employee_order_list',{p_employee:id,p_tab:'NEW',p_page:0});json(res,200,{...s,alerts:admin?await rpc('employee_stock_alerts'):[],newOrders:s.employeeStartedAt?Number(await rpc('employee_queue_count',{p_employee:id})):0,exhausted:[...new Set(stock.filter(p=>p.active&&p.plans.some(pl=>pl.active&&pl.tracked&&Number(pl.available)===0)).map(p=>p.id))],low:[...new Set(stock.filter(p=>p.active&&p.plans.some(pl=>pl.active&&pl.tracked&&Number(pl.available)>0&&Number(pl.available)<=pl.lowStock)).map(p=>p.id))]});return true;}
-   if(suffix==='/payroll'&&req.method==='GET'){const month=u.searchParams.get('month')||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit'}).format(new Date());if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw fail('Ay düzgün deyil.');json(res,200,await rpc('employee_monthly_pay',{p_employee:admin?uuid(u.searchParams.get('employeeId')):actor.id,p_month:month+'-01'}));return true;}
+   if(suffix==='/payroll'&&req.method==='GET'){const month=u.searchParams.get('month')||isoMonth.format(new Date());if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw fail('Ay düzgün deyil.');json(res,200,await rpc('employee_monthly_pay',{p_employee:admin?uuid(u.searchParams.get('employeeId')):actor.id,p_month:month+'-01'}));return true;}
    const action=suffix.match(/^\/orders\/([0-9a-f-]+)\/(claim|accept|reserve|preview|sent|submit|verify|return|complete|cancel|receipt|fill|review)$/i);
    if(action){const id=uuid(action[1]),op=action[2];
     if(!admin&&['claim','complete','return','cancel','fill','review'].includes(op))throw fail('Əməliyyata icazə yoxdur.',403);

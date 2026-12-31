@@ -1,3 +1,4 @@
+import {fullStamp} from '../baku-format.mjs';
 export async function epinbyProgress(db,ids,{admin=false}={}){
  if(!ids.length||!(await db.query("select to_regclass('mirpanel_community.epinby_order_units') n")).rows[0].n)return new Map();
  const {rows}=await db.query(`select d.order_id,d.state,
@@ -8,7 +9,7 @@ export async function epinbyProgress(db,ids,{admin=false}={}){
   from mirpanel_community.api_dispatches d where d.order_id=any($1::uuid[]) and d.settings->>'provider'='epinby' and d.state not in('delivered','skipped')`,[ids]);
  // Default is the private customer's projection. Only the authenticated admin
  // order path opts in to funding diagnostics; no codes or provider payloads.
- const time=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku'}):null;
+ const time=v=>v&&Number.isFinite(Date.parse(v))?fullStamp.format(new Date(v)):null;
  const result=new Map();for(const r of rows){
   const prior=result.get(r.order_id),waitingBalance=r.state==='waiting_balance'||r.reason?.includes('Epinby balansı');
   const label=waitingBalance?'Təchizatçı balansı gözlənilir':r.reason?.startsWith('Təchizatçı stoku')?'Təchizatçı stoku gözlənilir':r.processing?'Təchizatçı nəticəsi yoxlanılır':r.state==='failed'?'Yoxlama tələb olunur':'Təhvil hazırlanır';

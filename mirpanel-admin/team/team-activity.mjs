@@ -1,3 +1,4 @@
+import {isoDay} from '../baku-format.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {ensureTeamOnline,readTeamOnline,IDLE_MS} from './team-online.mjs';
 
@@ -96,7 +97,7 @@ export async function readTeamActivity(pool, now) {
  const byActor=new Map(logs.rows.map(r=>[r.actor_id,r]));
  const bySeller=new Map(sales.rows.map(r=>[r.account_id,r]));
  const loginsOf=new Map(logins.rows.map(r=>[r.account_id+r.day,r.login_count]));
- const dayKey=offset=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset*864e5));
+ const dayKey=offset=>isoDay.format(new Date(now-offset*864e5));
  // Status, today's total, the bar, the week and first/last action all come from the same merged intervals.
  const timeOf=(key,{blocked=false,oldSeenAt=null}={})=>{
   const days=onlineTime.days.get(key)||[],find=day=>days.find(x=>x.day===day);
