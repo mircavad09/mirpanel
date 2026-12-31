@@ -26,7 +26,7 @@ export function promoMessage(url){return {subject:promoSubject,textBody:promoBod
 export async function marketingNotice(pool,event){
  const rows=(await pool.query(`select id,value from ${table} where identifier='marketing-recipient' and value::jsonb->>'providerId'=$1`,[event.providerId])).rows;
  for(const row of rows){const data=JSON.parse(row.value);data.providerEvent=event.reason;data.providerEventAt=new Date().toISOString();await writeMarketing(pool,row.id,data);
-  if(['RESEND_BOUNCED','RESEND_SUPPRESSED','RESEND_FAILED'].includes(event.reason))await writeMarketing(pool,'marketing-suppression:'+data.recipientHash,{at:data.providerEventAt,reason:event.reason});
+  if(['RESEND_BOUNCED','RESEND_SUPPRESSED','RESEND_FAILED','RESEND_COMPLAINED'].includes(event.reason))await writeMarketing(pool,'marketing-suppression:'+data.recipientHash,{at:data.providerEventAt,reason:event.reason});
  }
  return rows.length>0;
 }
