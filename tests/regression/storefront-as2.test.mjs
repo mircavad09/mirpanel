@@ -123,3 +123,22 @@ test('Reduced motion pauses banner rotation while preserving manual navigation',
   assert.equal(await active.textContent(),'One');
  }finally{await browser.close();}
 });
+test('Catalog highlights only the current filter when a separate category page is linked',async()=>{
+ const source=await readFile('catalog-listing.js','utf8');
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage();
+  await page.route('https://catalog.test/**',route=>route.request().resourceType()==='document'
+   ?route.fulfill({contentType:'text/html',body:'<meta charset=utf-8><nav aria-label="Məhsul kateqoriyaları"><a data-catalog-category="ai" href="/mehsul?category=ai">AI</a><a data-catalog-category="ps" href="/kateqoriya/playstation-oyunlari">PS</a></nav><div class="catalog-grid"></div><script type="application/json" id="catalogCartProducts">[]</script>'})
+   :route.fulfill({contentType:'application/javascript',body:'export const instantPlanIndices=()=>[],inventoryAvailability=()=>({});'}));
+  await page.goto('https://catalog.test/mehsul');
+  await page.addScriptTag({content:source.slice(source.lastIndexOf('(async function(){'))});
+  await page.waitForSelector('.catalog-filter-tabs',{timeout:5000});
+  for(const query of ['','?category=ai','?delivery=instant','']){
+   await page.evaluate(q=>{history.replaceState({},'','/mehsul'+q);window.dispatchEvent(new Event('popstate'));},query);
+   for(const selector of ['a.active','a[aria-current="true"]']){
+    assert.deepEqual(await page.locator('nav '+selector).evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/mehsul'+query]);
+   }
+  }
+ }finally{await browser.close();}
+});
