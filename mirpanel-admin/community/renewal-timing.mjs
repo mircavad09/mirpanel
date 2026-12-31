@@ -1,8 +1,9 @@
+import {isoDay} from '../baku-format.mjs';
 import {renewalDueAt} from './renewal-contract.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 
-const dateAt=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+const dateAt=value=>isoDay.format(new Date(value));
 export function exactExpiry({expiresOn,explicitAt,deliveredAt,period}={}){
  const explicit=renewalDueAt(explicitAt);
  if(explicit&&(!expiresOn||dateAt(explicit)===expiresOn))return {at:explicit,source:'saved-service-expiry'};

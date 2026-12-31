@@ -1,3 +1,4 @@
+import {mediumStamp} from './baku-format.mjs';
 import crypto from "node:crypto";
 import { safeText } from "./payment-security.mjs";
 
@@ -43,9 +44,7 @@ function encodeSubject(value) {
 }
 
 export function paymentEmailContent({ order, method, reviewUrl, recipient, fromName }) {
-  const date = new Intl.DateTimeFormat("az-AZ", {
-    timeZone: "Asia/Baku", dateStyle: "medium", timeStyle: "short"
-  }).format(new Date(order.created_at || Date.now()));
+  const date = mediumStamp.format(new Date(order.created_at || Date.now()));
   const subject = `Yeni ödəniş yoxlaması — ${order.order_code}`;
   const rows = [
     ["Sifariş ID-si", order.order_code],

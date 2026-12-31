@@ -1,3 +1,4 @@
+import {isoDay} from './baku-format.mjs';
 import {epointDisplay,stripEpointColumns} from './epoint-identifiers.mjs';
 import {compareResponseOrders} from './team/order-info-state.mjs';
 import {renewalPresentation,renewalPresentations} from './community/renewal-contract.mjs';
@@ -178,7 +179,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbySavedCosts,e
   async function statsForMethods(methodIds) {
     if (!methodIds.length) return new Map();
     await rpc("expire_payment_reservations");
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const today = isoDay.format(new Date());
     const [{ data: counters, error: counterError }, { data: reservations, error: reservationError }] = await Promise.all([
       client.from("payment_method_daily_counters").select("method_id,confirmed_count,updated_at").eq("counter_date", today).in("method_id", methodIds),
       client.from("payment_reservations").select("method_id,status,expires_at,usage_day").eq("usage_day", today).in("method_id", methodIds).in("status", ["reserved", "reviewing"])
@@ -337,7 +338,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbySavedCosts,e
       return rpc("delete_payment_method_safely", { p_method_id: id, p_actor: actor });
     },
     async resetMethodCounter(id, actor) {
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const today = isoDay.format(new Date());
       const { error } = await client.from("payment_method_daily_counters").upsert({ method_id: id, counter_date: today, confirmed_count: 0, updated_at: new Date().toISOString() });
       if (error) throw paymentError(error);
       await client.from("payment_audit_log").insert({ actor_type: "admin", actor_ref: actor, action: "method.counter_reset", entity_type: "payment_method", entity_id: id });

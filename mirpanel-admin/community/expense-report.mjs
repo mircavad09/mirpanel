@@ -1,7 +1,8 @@
+import {isoMonth} from '../baku-format.mjs';
 import {safeOrderImage} from '../order-artwork.mjs';
 const integer=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
 
-const key=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit'}).format(d):null;};
+const key=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?isoMonth.format(d):null;};
 function distribute(total,weights){const sum=weights.reduce((a,b)=>a+b,0);if(!sum)return weights.map((_,i)=>i===0?total:0);const values=weights.map(w=>Math.floor(total*w/sum));let remainder=total-values.reduce((a,b)=>a+b,0);for(const {i}of weights.map((w,i)=>({i,r:total*w/sum-values[i]})).sort((a,b)=>b.r-a.r||a.i-b.i)){if(!remainder)break;values[i]++;remainder--;}return values;}
 // Old and catalog spellings of the shop's own sections. An English key is never shown.
 const categoryNames={subscriptions:'Rəqəmsal abunəliklər',subscription:'Rəqəmsal abunəliklər',design:'Dizayn proqramları',games:'Oyunlar',game:'Oyunlar',ai:'Süni intellekt',software:'Proqramlar',licenses:'Proqram lisenziyaları',marketing:'Marketinq',other:'Digər',digital:'Rəqəmsal məhsullar',education:'Təhsil',music:'Musiqi',streaming:'Film və serial',vpn:'VPN',tokens:'MirPanel tokenləri',gift:'Hədiyyə kartları'};

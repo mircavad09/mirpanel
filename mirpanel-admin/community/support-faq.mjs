@@ -1,3 +1,4 @@
+import {clock} from '../baku-format.mjs';
 import {randomUUID} from 'node:crypto';
 import {ensureSchema} from './schema-setup.mjs';
 
@@ -44,7 +45,7 @@ export async function supportFaq(pool,{owner=false,input}={}){
  return owner?doc:{...doc,categories:doc.categories.filter(cat=>cat.questions.length)};
 }
 export function outsideSupportHours({start,end},at=new Date()){
- const local=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).format(at);
+ const local=clock.format(at);
  return start<end?local<start||local>=end:local>=end&&local<start;
 }
 export function faqEscalation(doc,choice){

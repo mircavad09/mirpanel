@@ -1,3 +1,4 @@
+import {isoDay} from '../baku-format.mjs';
 import crypto from 'node:crypto';
 import {poolOperation} from '../database-pool.mjs';
 import {ensureSellerBalance,appendSellerBalance} from './seller-balance.mjs';
@@ -15,7 +16,7 @@ import {spotifyOrdersChanged} from './seller-order-event.mjs';
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const denied=()=>bad(403,'Bu məlumat sizə açıq deyil.');
-const date=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(x);
+const date=x=>isoDay.format(x);
 const cents=v=>v==null?null:Math.round(Number(v)*100);
 const amount=v=>v==null?null:v/100;
 const cancelled="('cancelled','canceled','rejected','refunded','returned','expired','failed')";

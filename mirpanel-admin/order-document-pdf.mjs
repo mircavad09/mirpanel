@@ -1,7 +1,8 @@
+import {shortStamp} from './baku-format.mjs';
 import PDFDocument from 'pdfkit';
 import {fileURLToPath} from 'node:url';
 export const documentMoney=(c,currency='AZN')=>c===null?'Məlumat saxlanmayıb':(c/100).toFixed(2).replace('.',',')+' '+(currency==='AZN'?'₼':currency);
-const date=x=>x&&!isNaN(Date.parse(x))?new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(new Date(x))+' · Bakı vaxtı':'Məlumat saxlanmayıb';
+const date=x=>x&&!isNaN(Date.parse(x))?shortStamp.format(new Date(x))+' · Bakı vaxtı':'Məlumat saxlanmayıb';
 export async function orderDocumentPDF(data){
  const doc=new PDFDocument({size:'A4',margins:{top:48,bottom:52,left:48,right:48},bufferPages:true,info:{Title:data.title,Author:'MirPanel',CreationDate:new Date(data.createdAt)}}),chunks=[];
  const done=new Promise((resolve,reject)=>{doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);});
