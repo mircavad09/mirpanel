@@ -246,6 +246,8 @@ async function payment(reveal=false,preview=null){
 // Nothing here pays: the server checks the balance again when the order is placed.
 // /quote 503: quietly ask again every 2 s, at most 5 times (same pattern as the balance retry).
 async function quoteAfter503(items,active,{tries=5,delay=2000}={}){let last;for(let i=0;i<tries;i++){await new Promise(r=>setTimeout(r,delay));if(!active())return null;try{return await api('/quote',{items,...tokenPayload(items)});}catch(e){last=e;if(e.status!==503)throw e;}}throw last;}
+// The customer was sent to the terms box: a price check that redraws the page meanwhile keeps the note.
+let consentAsked=false;
 let balanceRetry=null,quoteRetryTimer=null,quoteAutoRetries=0,emailVerifiedKnown=null;
 const QUOTE_AUTO_RETRIES=6,BALANCE_RETRY_DELAYS=[1000,2000,4000,8000],BALANCE_RETRY_EVERY=15000,BALANCE_RETRY_FOR=120000;
 // The header's account state (browser-nav / account-header): its balance and e-mail confirmation.
@@ -346,12 +348,14 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
  const legalLink=(title,id)=>{const a=link(title,'/sertler#sertler-'+id);a.target='_blank';a.rel='noopener';a.addEventListener('click',event=>event.stopPropagation());return a;};
  const hint=el('b','Əvvəlcə buranı işarələyin','checkout-consent-hint');hint.id='checkout-consent-hint';hint.setAttribute('role','status');hint.hidden=true;
  legal.append(legalLink('Ödəniş qaydalarını',4),' və ',legalLink('geri qaytarma şərtlərini',6),' oxudum və qəbul edirəm. ',checkoutConsentExecution,hint);
- consent.append(accept,legal);choices.append(consent);accept.onchange=()=>{consentAccepted=accept.checked;if(returnSelection)try{sessionStorage.setItem('mirpanel.cart.consent-choice.'+returnSelection.id,String(accept.checked));}catch{}if(accept.checked){hint.hidden=true;consent.classList.remove('checkout-consent-required');accept.removeAttribute('aria-invalid');}updateChoice();};
+ consent.append(accept,legal);choices.append(consent);accept.onchange=()=>{consentAccepted=accept.checked;if(returnSelection)try{sessionStorage.setItem('mirpanel.cart.consent-choice.'+returnSelection.id,String(accept.checked));}catch{}if(accept.checked){consentAsked=false;hint.hidden=true;consent.classList.remove('checkout-consent-required','is-still');accept.removeAttribute('aria-invalid');}updateChoice();};
  accept.setAttribute('aria-describedby',hint.id);
  // Terms not accepted yet: nothing is sent, the terms box comes into view, blinks and says what to do.
+ if(consentAsked&&!consentAccepted){hint.hidden=false;consent.classList.add('checkout-consent-required','is-still');}
  function askConsent(){
+  consentAsked=true;
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;hint.hidden=false;
-  consent.classList.remove('checkout-consent-required');void consent.offsetWidth;consent.classList.add('checkout-consent-required');
+  consent.classList.remove('checkout-consent-required','is-still');void consent.offsetWidth;consent.classList.add('checkout-consent-required');
   accept.setAttribute('aria-invalid','true');consent.scrollIntoView({block:'center',behavior:calm?'instant':'smooth'});accept.focus({preventScroll:true});
  }
  const progressNote=el('p',null,'shop-muted checkout-submit-status');progressNote.id='checkout-submit-status';progressNote.setAttribute('role','status');progressNote.hidden=true;

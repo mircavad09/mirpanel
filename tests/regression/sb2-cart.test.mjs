@@ -19,10 +19,18 @@ test('SB-2: cart window, cart page and support button',{timeout:180000},async t=
   return {c,posts,page:await c.newPage(),label:width+'px'};
  };
  const button=page=>page.evaluate(()=>{const r=document.querySelector('#aiSupportToggle').getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round);});
+ // The account and the price list arrive on their own and restart the price check: go on once the account is
+ // known, no check runs and nothing was redrawn for a second.
+ const quiet=async(page,selector)=>{await page.evaluate(()=>{window.sb2Changed=performance.now();new MutationObserver(()=>{window.sb2Changed=performance.now();}).observe(document.querySelector('.mir-cart-drawer'),{childList:true,subtree:true});});
+  await page.waitForFunction(s=>window.mirpanelAccountProfile&&!document.querySelector('.is-quote-busy')&&document.querySelector(s)&&performance.now()-window.sb2Changed>1000,selector);};
  const openWindow=async page=>{await page.evaluate(()=>[...document.querySelectorAll('.browser-bottom-nav [data-browser-nav=cart],#cartHeaderLink')].find(n=>n.getClientRects().length).click());
-  await page.waitForFunction(()=>document.querySelectorAll('.mir-cart-modal-layer .mir-cart-warranty').length===2&&document.querySelectorAll('.mir-cart-modal-layer .mir-cart-suggestion').length>3);};
- const settled=async page=>{await page.goto(O+'/sebet');await page.waitForFunction(()=>/7,48/.test(document.querySelector('.order-summary-total dd')?.textContent||'')&&document.querySelector('.checkout-consent input')?.disabled===false&&document.querySelector('input[name=paymentMode][value=card]:not(:disabled)'));await page.waitForTimeout(300);};
+  await page.waitForFunction(()=>document.querySelectorAll('.mir-cart-modal-layer .mir-cart-warranty').length===2&&document.querySelectorAll('.mir-cart-modal-layer .mir-cart-suggestion').length>3);await quiet(page,'.mir-cart-modal-layer .mir-cart-warranty');};
+ const settled=async page=>{await page.goto(O+'/sebet');await page.waitForFunction(()=>/7,48/.test(document.querySelector('.order-summary-total dd')?.textContent||'')&&document.querySelector('.checkout-consent input')?.disabled===false&&document.querySelector('input[name=paymentMode][value=card]:not(:disabled)'));await quiet(page,'.checkout-consent input:not(:disabled)');};
  const choose=(page,method)=>page.evaluate(m=>document.querySelector('input[name=paymentMode][value='+m+']').click(),method);
+ // The page is drawn again whenever the price is confirmed: every look and tap finds the button afresh.
+ const pay=page=>page.evaluate(()=>{const n=document.querySelector('.checkout-final-submit');return {closed:n.disabled,opacity:getComputedStyle(n).opacity};});
+ // While a price check runs the shop takes no taps (it shows "Yüklənir…"): wait for its end and tap in one step.
+ const tap=(page,times=1)=>page.waitForFunction(k=>{const n=document.querySelector('.checkout-final-submit');if(document.querySelector('.is-quote-busy')||!n||n.disabled)return false;while(k--)n.click();return true;},times);
  const covered=(page,selector)=>page.evaluate(s=>{const a=document.querySelector('#aiSupportToggle').getBoundingClientRect(),b=document.querySelector(s).getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;},selector);
  try{
   await t.test('window: small icons, compact, only the middle scrolls, red strip, the support button stands still and covers nothing',async()=>{
@@ -71,19 +79,20 @@ test('SB-2: cart window, cart page and support button',{timeout:180000},async t=
      assert.deepEqual(short,{title:'Balansda 2,47\u00a0₼ çatmır',own:'Balansınız: 5,01\u00a0₼',href:'/balans?returnTo=%2Fodenis%3Fmode%3Dwallet#balansi-artir',link:'Balansı artır',picture:false,line:true,apart:true,note:'Artırandan sonra səbətə qayıdıb ödənişi tamamlayın.',closed:true},label);
      // Terms not accepted: bright, a tap sends nothing, the box comes into view and says what to do.
      await choose(page,'card');await page.evaluate(()=>scrollTo(0,0));
-     const submit=page.locator('.checkout-final-submit');assert.equal(await submit.isEnabled(),true,label);assert.equal(await submit.evaluate(n=>getComputedStyle(n).opacity),'1',label);
-     await submit.evaluate(n=>n.click());await page.locator('.checkout-consent-hint').waitFor();
+     assert.deepEqual(await pay(page),{closed:false,opacity:'1'},label);
+     await tap(page);await page.locator('.checkout-consent-hint').waitFor();
      assert.equal(await page.locator('.checkout-consent-hint').innerText(),'Əvvəlcə buranı işarələyin');
      await page.waitForFunction(()=>{const r=document.querySelector('.checkout-consent').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;});
      assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.checkout-consent')).animationName),i===1?'checkout-consent-blink':'none',label);
-     await page.waitForTimeout(300);assert.deepEqual(posts,[],label+': no payment without the terms');
+     await page.evaluate(()=>window.dispatchEvent(new Event('mirpanel:cart')));await page.waitForTimeout(700);
+     assert.equal(await page.locator('.checkout-consent-hint').isVisible(),true,label+': a new price check keeps the note');assert.deepEqual(posts,[],label+': no payment without the terms');
      // The pay button never lies under the support button, wherever the page stands.
      for(const block of ['end','center','start']){await page.evaluate(b=>document.querySelector('.checkout-final-submit').scrollIntoView({block:b,behavior:'instant'}),block);assert.equal(await covered(page,'.checkout-final-submit'),false,label+' '+block);assert.deepEqual(await button(page),before,label+' '+block);}
      await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(150);
      assert.equal(await covered(page,'.checkout-trust p:last-child'),false,label+': the end of the page is free');
      assert.deepEqual(await page.evaluate(()=>{const f=document.querySelector('#aiSupportToggle').getBoundingClientRect(),n=[...document.querySelectorAll('.browser-bottom-nav')].find(x=>x.getClientRects().length)?.getBoundingClientRect();return [!!document.elementFromPoint(f.x+f.width/2,f.y+f.height/2).closest('#aiSupportToggle'),!n||f.bottom<=n.top];}),[true,true],label);
      await page.locator('.checkout-consent input').check();assert.equal(await page.locator('.checkout-consent-hint').isVisible(),false,label);assert.deepEqual(posts,[],label);
-     await page.locator('.checkout-final-submit').evaluate(n=>{n.click();n.click();});await page.waitForTimeout(900);
+     await tap(page,2);await page.waitForTimeout(900);
      assert.deepEqual(posts,['epoint'],label+': one tap, one payment');
      assert.deepEqual(await button(page),before,label+': after everything');
     }finally{await c.close();}}));

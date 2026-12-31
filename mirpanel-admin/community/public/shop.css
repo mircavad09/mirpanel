@@ -314,6 +314,7 @@ html body .checkout-consent a{color:#ffe16b;text-decoration:underline;text-under
 /* SB-2: a tap without the accepted terms lights this box up; no payment starts. */
 html body .shop-page .checkout-choices .checkout-consent-required{border-color:#f5c842;background:#2b210d;animation:checkout-consent-blink .6s ease-in-out 4}
 html body .shop-page .checkout-consent-required input[type=checkbox]{outline:2px solid #ffd76a;outline-offset:2px}
+html body .shop-page .checkout-choices .checkout-consent-required.is-still{animation:none}
 @keyframes checkout-consent-blink{50%{background:#5a4312;border-color:#ffe08a}}
 @media(prefers-reduced-motion:reduce){html body .shop-page .checkout-choices .checkout-consent-required{animation:none}}
 .checkout-consent-hint{display:block;margin-top:5px;color:#ffd76a;font-size:13px;font-weight:700}
