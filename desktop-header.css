@@ -144,7 +144,9 @@ html body .site-header .site-header-search:focus-within {
  .desktop-service-inner a:hover{color:#fff}
  html body .desktop-sales-layout .site-header-inner>.site-header-search{max-width:720px;justify-self:center;background:#1c1e21;border-color:#2b2e34}
  html body .desktop-sales-layout .site-header-nav{border-top:0;overflow:visible}
- html body .desktop-sales-layout .site-header-nav :is([data-header-key=about],[data-header-key=terms],[data-header-key=contact],[data-panel-services],.desktop-games-link,.desktop-apps-toggle,[data-browser-nav=group],[data-browser-nav=profile]){display:none!important}
+ html body .desktop-sales-layout .site-header-nav :is([data-header-key=about],[data-header-key=terms],[data-header-key=contact],.desktop-games-link,.desktop-apps-toggle,[data-browser-nav=group],[data-browser-nav=profile]){display:none!important}
+ html body .desktop-sales-layout .site-header-nav [data-panel-services]{display:inline-flex;align-items:center;flex:none;white-space:nowrap}
+ html body .desktop-sales-layout .site-header-nav [data-panel-services][aria-current=page]{border-radius:0;border-bottom:2px solid #ffd200}
  html body .desktop-sales-layout .site-header-nav .desktop-support-link{margin-left:auto}
  html body .desktop-sales-layout .site-header-nav a,html body .desktop-sales-layout .site-header-nav button{background:transparent;color:#aeb2bb;box-shadow:none}
  html body .desktop-sales-layout .site-header-nav :is(a,button):is(:hover,:focus-visible,[aria-current=page],[aria-expanded=true]){color:#fff;background:transparent}
@@ -162,7 +164,7 @@ html body .site-header .site-header-search:focus-within {
 @media(min-width:1024px) and (max-width:1279px){
  html body .desktop-sales-layout .site-header-inner,.desktop-service-inner{width:calc(100% - 32px);gap:0 12px}
  html body .desktop-sales-layout .site-header-brand{font-size:20px;gap:8px}
- html body .desktop-sales-layout .site-header-nav :is([data-header-key=home],[data-header-key=products],.desktop-category-toggle){font-size:12px;padding-inline:8px}
+ html body .desktop-sales-layout .site-header-nav :is([data-header-key=home],[data-header-key=products],.desktop-category-toggle,[data-panel-services]){font-size:12px;padding-inline:8px}
  html body .desktop-sales-layout .desktop-account-name{max-width:74px}
 }
 .desktop-purchases,.purchase-privacy-choice{display:none}
