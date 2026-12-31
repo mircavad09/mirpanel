@@ -36,7 +36,7 @@ async function run(name,check){
  const write=async body=>{const thread=await threadId();await pool.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body) values($1,$2,$1,'staff',$3)`,[randomUUID(),thread,body]);await pool.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread})]);};
  try{
   await check({site,pool,front,h,v2,order,report,open,openChat,toggle,card,shot,fits,write,threadId});
-  assert.deepEqual(site.errors.filter(e=>!/503/.test(e)),[]);assert(!h.logs.join('').includes(SECRET),'nothing private in the log');
+  assert.deepEqual(site.errors.filter(e=>!/503.*\/info-request$/.test(e)),[]);assert(!h.logs.join('').includes(SECRET),'nothing private in the log');
  }catch(error){if(shots)for(const [i,p] of site.browser.contexts().flatMap(c=>c.pages()).entries())await p.screenshot({path:shots+'/xeta-'+name+'-'+i+'.png'}).catch(()=>{});throw error;}
  finally{await site.close();}
 }

@@ -100,6 +100,18 @@ test('an answer from the card reaches the order once and never enters the chat',
  }finally{await x.f.close();}
 });
 
+// A new database gets the request table first and its product column a moment later. A chat opened in between
+// answered 503 (CI run 52961385526).
+test('the chat opens while the request table is still being prepared',{timeout:60000},async()=>{
+ const x=await open();try{
+  const before=(await x.session('a')).unread;
+  await x.pool.query(`alter table ${S}order_info_requests rename column product_line_id to product_line_id_later`);
+  const early=await x.session('a');assert.equal(early.unread,before);assert.equal(early.infoMark,'');assert.deepEqual(await x.cards('a'),[]);
+  await x.pool.query(`alter table ${S}order_info_requests rename column product_line_id_later to product_line_id`);
+  await x.report(await x.order('a'),{reason:'email'});assert.equal((await x.session('a')).unread,before+1);assert.equal((await x.cards('a')).length,1);
+ }finally{await x.f.close();}
+});
+
 test('several products, a renewal, a delivery and the customer\'s own form',{timeout:90000},async()=>{
  const x=await open();try{
   const many=await x.order('a'),stored=(await x.row(many)).checkout_snapshot,first=stored.items[0];

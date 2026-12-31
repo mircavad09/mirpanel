@@ -20,7 +20,8 @@ const teamRequest="not(r.requested_by='support' and r.requested_role='owner')";
 const shown=`${teamRequest} and (r.created_at>=(select at from ${S}order_info_chat_start) or exists(select 1 from ${S}order_info_chat_old old where old.request_id=r.id))`;
 const present=async db=>(await db.query(`select to_regclass('${S}order_info_requests') is not null and to_regclass('${S}order_info_reads') is not null
  and to_regclass('${S}order_info_chat_start') is not null and to_regclass('${S}order_info_chat_old') is not null
- and to_regclass('${S}support_chat_notice_reads') is not null ok`)).rows[0].ok;
+ and to_regclass('${S}support_chat_notice_reads') is not null
+ and exists(select 1 from pg_attribute where attrelid=to_regclass('${S}order_info_requests') and attname='product_line_id' and not attisdropped) ok`)).rows[0].ok;
 
 const ended=new Set(['rejected','cancelled','canceled','refunded','expired','failed']);
 // Nothing more is asked: a newer request, a delivery or a cancellation came after it.
