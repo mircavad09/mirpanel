@@ -1,4 +1,4 @@
-// YD-2 guards (AGENTS 173): a date formatter is made once, not once per row. Each one keeps about 50 KB outside the
+// YD-2 guards (AGENTS 174): a date formatter is made once, not once per row. Each one keeps about 50 KB outside the
 // JavaScript heap, so the reports and lists of the panel filled the 512 MB of the live server step by step.
 import test from 'node:test';
 import assert from 'node:assert/strict';
