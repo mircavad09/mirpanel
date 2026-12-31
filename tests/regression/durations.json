@@ -178,5 +178,6 @@
  "tests/regression/unified-login.test.mjs": 8.0,
  "tests/regression/xd-1.test.mjs": 2.6,
  "tests/regression/yd1-memory.test.mjs": 65.0,
- "tests/regression/yd1-passwords.test.mjs": 3.0
+ "tests/regression/yd1-passwords.test.mjs": 3.0,
+ "tests/regression/yi1-new-year.test.mjs": 24.0
 }

@@ -2,7 +2,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 
 const types=new Map([
   ['email.delivered','RESEND_DELIVERED'],['email.delivery_delayed','RESEND_DELIVERY_DELAYED'],
-  ['email.bounced','RESEND_BOUNCED'],['email.failed','RESEND_FAILED'],['email.suppressed','RESEND_SUPPRESSED'],
+  ['email.bounced','RESEND_BOUNCED'],['email.failed','RESEND_FAILED'],['email.suppressed','RESEND_SUPPRESSED'],['email.complained','RESEND_COMPLAINED'],
 ]);
 const bad=status=>Object.assign(new Error('ORDER_MAIL_WEBHOOK_INVALID'),{status});
 const b64=/^[A-Za-z0-9+/]+={0,2}$/;
@@ -31,6 +31,8 @@ export function verifyOrderMailWebhook(raw,headers,secret,now=Date.now()){
   if(['MirPanel — Ödəniş qəbziniz qəbul edildi','MirPanel — Ödənişiniz təsdiqləndi'].includes(data.subject)||/^(?:\[SINAQ\] )?Balans artımı · /.test(data.subject||''))
     return {providerId:data.email_id,reason,topup:true};
   if(['You’re invited to join MirPanel as a seller','You are invited to become a MirPanel seller'].includes(data.subject)||/^New order — /.test(data.subject||''))return {providerId:data.email_id,reason,seller:true};
+  // The New Year letter: an event that comes before its receipt is stored is asked for again.
+  if(data.subject==='Yeni iliniz mübarək!')return {providerId:data.email_id,reason,marketing:true};
   const code=/^Sifarişiniz təsdiqləndi — Sifariş №([A-Za-z0-9-]{1,40})$/u.exec(data.subject||'')?.[1];
   // Subjects are presentation, not an identity/security boundary. Delivery,
   // cancellation and reminder subjects differ from the payment template.

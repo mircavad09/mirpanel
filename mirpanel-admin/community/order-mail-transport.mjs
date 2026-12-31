@@ -15,7 +15,7 @@ export function createOrderMailTransport(env,defaultSend,{fetcher=fetch}={}){
       response=await fetcher('https://api.resend.com/emails',{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...(message.idempotencyKey?{'Idempotency-Key':message.idempotencyKey}:{})},
-        body:JSON.stringify({from:`MirPanel <${from}>`,to:[message.user.email],...(replyTo?{reply_to:replyTo}:{}),subject:message.subject,text:message.textBody,html:message.htmlBody,attachments:message.attachments}),
+        body:JSON.stringify({from:`MirPanel <${from}>`,to:[message.user.email],...(replyTo?{reply_to:replyTo}:{}),subject:message.subject,text:message.textBody,html:message.htmlBody,attachments:message.attachments,...(message.headers?{headers:message.headers}:{})}),
       });
     }catch{throw fail('uncertain','SEND_RESULT_UNKNOWN');}
     const result=await response.json().catch(()=>null);

@@ -47,7 +47,7 @@ export async function proxyCommunity({request}){
   if(!redirect&&r.status!==204&&request.method!=='HEAD'){
    const type=(r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),asset=u.pathname.startsWith('/community-assets/'),media=u.pathname.startsWith('/api/community/media/')||teamAvatar(u.pathname)&&r.ok||u.pathname==='/api/community/storefront-view'&&type==='image/webp';
    const expected=stream?(r.ok?'text/event-stream':'json'):media?'image/webp':asset?(u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'javascript':u.pathname.endsWith('.json')?'json':emojiAsset(u.pathname)&&!u.pathname.endsWith('.svg')?'application/octet-stream':u.pathname.endsWith('.png')?'image/png':u.pathname.endsWith('.svg')?'image/svg+xml':/^\/community-assets\/avatar-(?:robot|pisik|bayqus|ayi|pinqvin)\.webp$/.test(u.pathname)?'image/webp':null):u.pathname.startsWith('/api/')?'json':'text/html';
-   const matches=expected==='javascript'?/^(?:text|application)\/(?:java|ecma)script$/.test(type):expected==='json'?/^application\/(?:[\w.-]+\+)?json$/.test(type):type===expected;
+   const matches=u.pathname==='/api/community/marketing/unsubscribe'?['text/html','text/plain'].includes(type):expected==='javascript'?/^(?:text|application)\/(?:java|ecma)script$/.test(type):expected==='json'?/^application\/(?:[\w.-]+\+)?json$/.test(type):type===expected;
    if(!matches){lastReason='content-type';return null;}
    if(expected==='text/html'&&r.status>=500){lastReason='status';return null;}
    if(r.ok&&pagePaths.includes(u.pathname)&&!/<main\b[^>]*\bid=["'](?:communityApp|shopApp)["']/i.test(await r.clone().text())){lastReason='page-shell';return null;}
