@@ -6,6 +6,7 @@ import {readOrderRefundEvidence} from '../order-refund-view.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
 import {CARDS_SINCE,chatNoticeCards,isChatNotice,noticeReads,readChatNotices,refundCards,seen} from './chat-notices.mjs';
+import {infoChatCards,infoListText,infoTeamCards} from './order-info-chat.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const orderCodePattern=/^[A-Z0-9-]{1,40}$/i;
@@ -92,6 +93,7 @@ export async function resolveOrderChatReply(db,user,id){
  if(typeof id==='string'&&id.startsWith('notice:'))return isChatNotice(id)?(await chatNoticeCards(db,user,{id:id.slice(7)}))[0]||null:null;
  const [order,kind,item,...extra]=typeof id==='string'?id.split(':'):[];
  if(extra.length||!uuid.test(order||''))return null;
+ if(kind==='info'&&item==null)return (await infoChatCards(db,user,{id:order})).find(event=>event.id===id)||null;
  if(kind==='refund'&&item==null)return (await refundCards(db,user)).find(event=>event.id===id)||null;
  if(kind==='replacement'&&item==null)return (await problemStockChatCards(db,user,{noticeId:order})).find(event=>event.id===id)||null;
  const fallback=async()=> (await adminOrderChatTimeline(db,user,{orderId:order})).find(event=>event.id===id)||null;
@@ -151,13 +153,13 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
  for(const row of await resolveLegacyCards(client,saved)){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}
- if(!orderId)for(const card of [...await problemStockChatCards(client,user),...await chatNoticeCards(client,user),...await refundCards(client,user)])cards.set(card.id,card);
+ if(!orderId)for(const card of [...await problemStockChatCards(client,user),...await chatNoticeCards(client,user),...await refundCards(client,user),...await infoTeamCards(client,user)])cards.set(card.id,card);
  const reads=await noticeReads(client,user);
  for(const card of cards.values()){
   if(card.kind==='cancelled'||card.kind==='replacement'&&card.orderId)card.customerRead=seen(reads,card.id,card.at);
   else if(card.kind==='preparing')card.customerRead=cards.get(eventId(card.orderId,'paid'))?.customerRead===true;
  }
- const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4,refund:5,balance:6};
+ const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4,refund:5,balance:6,info:7};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
 const partialItem=card=>card.progress&&card.progress.ready<card.progress.total?card.itemIndex:null;
@@ -179,10 +181,10 @@ export async function latestOrderReceipts(client,users){
  return new Map(rows.map(row=>[row.id,row]));
 }
 const azn=cents=>(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
-export function noticeText(kind,{cents=0,product='',partial=false}={}){
+export function noticeText(kind,{cents=0,product='',partial=false,...card}={}){
  return {paid:()=>'Ödəniş qəbul edildi',completed:()=>'Sifariş tamamlandı',
   cancelled:()=>(partial?'Sifariş qismən ləğv edildi':'Sifariş ləğv edildi')+(cents>0?' · '+azn(cents)+' qaytarıldı':''),
-  replacement:()=>'Hesabınız dəyişdirildi'+(product?' · '+product:''),refund:()=>'Geri ödəniş · '+azn(cents),
+  replacement:()=>'Hesabınız dəyişdirildi'+(product?' · '+product:''),refund:()=>'Geri ödəniş · '+azn(cents),info:()=>infoListText(card),
   balance:()=>cents<0?'Balansdan '+azn(-cents)+' çıxıldı':'Balansa '+azn(cents)+' əlavə edildi'}[kind]?.()||null;
 }
 // Words for the events of one list page. The refunded amount comes only from the customer's own ledger.
@@ -221,7 +223,7 @@ async function resolveLegacyCards(db,rows){
   return current&&current.at===iso(row.card.at)?{...row,card:{...row.card,lines:current.lines,itemIndex:current.itemIndex,progress:current.progress}}:row;
  });
 }
-export async function orderChatHistory(pool,user,{page=0,focus=null,includeCancellations=false}={}){
+export async function orderChatHistory(pool,user,{page=0,focus=null,includeCancellations=false,loadCatalog=null}={}){
  await ensure(pool);
  if(page===0){
   const {rows:[schema]}=await pool.query("select to_regclass('mirpanel_community.epoint_purchases') purchases");
@@ -261,9 +263,10 @@ export async function orderChatHistory(pool,user,{page=0,focus=null,includeCance
  const replacements=await problemStockChatCards(pool,user,{page}),notices=await chatNoticeCards(pool,user,{page}),reads=await noticeReads(pool,user);
  for(const card of replacements)card.customerRead=seen(reads,card.id,card.at);
  if(!page)notices.push(...await refundCards(pool,user));
+ const info=page?[]:await infoChatCards(pool,user,{loadCatalog});
  const visible=rows.slice(0,25);
  const enriched=await resolveLegacyCards(pool,[...visible,...pending]);
- return {items:[...enriched.slice(0,visible.length).map(publicEvent).reverse(),...cancelled.items,...replacements,...notices],
+ return {items:[...enriched.slice(0,visible.length).map(publicEvent).reverse(),...cancelled.items,...replacements,...notices,...info],
   pending:enriched.slice(visible.length).map(publicEvent),nextPage:rows.length>25||cancelled.more||replacements.length===25||notices.length>=25?page+1:null};
 }
 export async function claimOrderChatEvent(pool,user,id){

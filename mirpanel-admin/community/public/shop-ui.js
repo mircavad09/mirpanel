@@ -1,5 +1,5 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
-import {orderChatDestination} from './order-chat-cards.js?v=ms-1';
+import {orderChatDestination} from './order-chat-cards.js?v=cb-1';
 import {cartIdentity,paidCartReminder} from '/bell-cart.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';

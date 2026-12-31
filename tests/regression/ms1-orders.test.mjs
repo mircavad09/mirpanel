@@ -135,7 +135,8 @@ test('orders section: counts, cards, months, roles and sizes',{timeout:115000},a
     const p=await panel(390,role,{mock:false}),get=async path=>{const r=await p.page.request.get(h.base+path);return [r.status(),await r.text()];};
     const [status,body]=await get('/api/team/panel/admin/payment-orders?tab=pending&pendingStage=delivery');assert.equal(status,200);assert.doesNotMatch(body,money,role);
     for(const q of ['tab=all','tab=all&reportOnly=true','tab=today'])assert.equal((await get('/api/team/panel/admin/payment-orders?'+q))[0],403,role+' '+q);
-    if(role==='seller'){await p.page.locator('#paymentOrdersView').waitFor();const text=await p.text(p.page.locator('#paymentOrdersView'));assert.doesNotMatch(text,/Gözləyən|Yenilənən|Təhvil|Müştəri|Filtr\b/);assert.equal(await p.page.locator('#paymentOrdersView .moCard').count(),0,'the seller keeps the old card');}
+    if(role==='seller'){await p.page.locator('#paymentOrdersView').waitFor();// The panel translates a late answer in the frame that first shows it, so the text is read right after a frame.
+     const text=await p.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(()=>done(document.getElementById('paymentOrdersView').innerText.replace(/\s+/g,' '))))));assert.match(text,/Pending/);assert.doesNotMatch(text,/Gözləyən|Yenilənən|Təhvil|Müştəri|Filtr\b/);assert.equal(await p.page.locator('#paymentOrdersView .moCard').count(),0,'the seller keeps the old card');}
     await p.c.close();
    }
   });

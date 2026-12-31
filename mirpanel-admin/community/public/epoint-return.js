@@ -1,6 +1,6 @@
 import {paymentNotice} from '/top-notifications.js?v=1';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
-import {orderChatDestination} from './order-chat-cards.js?v=ms-1';
+import {orderChatDestination} from './order-chat-cards.js?v=cb-1';
 import {paidCartReminder} from '/bell-cart.js?v=1';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';

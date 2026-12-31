@@ -5,7 +5,7 @@ import {supportAwayTitle,supportAwayText,supportProblemConfirmation,supportProbl
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=kl-1';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=cb-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
 if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=kl-1';
 else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=kl-1';v3.dataset.supportChatV3='';document.head.append(v3);}
@@ -218,7 +218,9 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+opts.length)%Math.max(1,opts.length);opts.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));opts[active]?.scrollIntoView({block:'nearest'});return true;}
   if(e.key==='Enter'&&opts[active]){e.preventDefault();opts[active].click();return true;}return false;}
  if(quick){quick.onclick=()=>{if(sheet&&!sheet.hidden){closeSheet();return;}void openSheet();};
-  document.addEventListener('pointerdown',e=>{if(sheet&&!sheet.hidden&&!sheet.contains(e.target)&&!quick.contains(e.target)&&e.target!==text)closeSheet();});}
+  // A replaced composer shares its state with the new one: it must stop listening, not close the list open there.
+  const outside=e=>{if(!form.isConnected){document.removeEventListener('pointerdown',outside);return;}if(sheet&&!sheet.hidden&&!sheet.contains(e.target)&&!quick.contains(e.target)&&e.target!==text)closeSheet();};
+  document.addEventListener('pointerdown',outside);}
  text.rows=1;text.addEventListener('input',()=>{if(problemNote){if(!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}changed();fill();text.style.height='auto';text.style.height=Math.min(112,text.scrollHeight)+'px';
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});

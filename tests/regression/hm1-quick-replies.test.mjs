@@ -1,7 +1,7 @@
 // HM-1: a quick reply is saved for the account whose panel is open. Real server, real panel, synthetic accounts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {openPanel,STAFF,SELLER} from './hm1-panel.mjs';
+import {openPanel,ONCE,STAFF,SELLER} from './hm1-panel.mjs';
 
 let p;
 test.before(async()=>{p=await openPanel();},{timeout:60000});
@@ -26,8 +26,8 @@ async function useWindow(page,name,reopen){
 
 test('owner, staff and a newly created account add, edit and delete',{timeout:100000},async()=>{
  const owner=await p.context();await p.login(owner);
- const session=await (await owner.request.get(p.h.base+'/api/session')).json();
- const made=await owner.request.post(p.h.base+'/api/admin/team/accounts',{headers:{origin:p.h.base,'x-csrf-token':session.csrfToken},data:{login:'qa.fresh',password:'Synthetic-fresh-1',role:'staff'}});
+ const session=await (await owner.request.get(p.h.base+'/api/session',{headers:ONCE})).json();
+ const made=await owner.request.post(p.h.base+'/api/admin/team/accounts',{headers:{origin:p.h.base,'x-csrf-token':session.csrfToken,...ONCE},data:{login:'qa.fresh',password:'Synthetic-fresh-1',role:'staff'}});
  assert.equal(made.status(),201);
  for(const [context,path,name,who] of [[owner,'/admin.html','sahib'],[null,'/team','isci',STAFF],[null,'/team','yeni',{username:'qa.fresh',password:'Synthetic-fresh-1'}]]){
   const c=context||await p.context();if(who)await p.login(c,who);
@@ -110,7 +110,7 @@ test('two sign-ins in one browser: each panel writes to its own account only',{t
  assert.deepEqual(await p.rows('owner'),owner);assert.deepEqual(await p.rows(staffKey),staff);
  // The staff address still refuses the owner's sign-in.
  const only=await p.context();await p.login(only);
- assert.equal((await only.request.get(p.h.base+'/api/team/personal-replies')).status(),401);
+ assert.equal((await only.request.get(p.h.base+'/api/team/personal-replies',{headers:ONCE})).status(),401);
  await only.close();await c.close();
 });
 

@@ -5,8 +5,9 @@ import {pushErrorCode,validatePushSubscription} from '../admin-push.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {customerStatus,deliveryRecords} from './order-delivery.mjs';
+import {ensureInfoChat,waitingInfo} from './order-info-chat.mjs';
 
-const S='mirpanel_community.',D=S+'customer_push_devices',J=S+'customer_push_jobs';
+const S='mirpanel_community.',D=S+'customer_push_devices',J=S+'customer_push_jobs',I=S+'customer_info_push_jobs';
 const hash=value=>createHash('sha256').update(value).digest('hex'),fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,deviceLimit=20;
 // Devices of this table were switched on in the profile by the customer. The
@@ -25,6 +26,18 @@ alter table ${D} enable row level security;
 alter table ${J} enable row level security;
 revoke all on ${D},${J} from public,anon,authenticated;`;
 export const ensureOrderPush=pool=>ensureSchema(pool,'customer-order-push',orderPushSchema);
+// "We need something from you" has a table of its own: a server of the previous version would read an unknown
+// kind in the table above as a cancelled order.
+export const infoPushSchema=`create table if not exists ${I}(
+ id uuid primary key,request_id uuid not null,endpoint_hash text not null,user_id text not null,order_code text not null,
+ password boolean not null,state text not null default 'queued',attempts integer not null default 0,
+ next_at timestamptz not null default now(),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),
+ unique(request_id,endpoint_hash));
+create index if not exists customer_info_push_jobs_queue on ${I}(next_at) where state='queued';
+alter table ${I} enable row level security;
+revoke all on ${I} from public,anon,authenticated;`;
+export const ensureInfoPush=pool=>ensureSchema(pool,'customer-info-push',infoPushSchema);
+export const infoPushText=(password,code)=>'Sifarişiniz üçün '+(password?'yeni şifrə':'məlumat')+' lazımdır · № '+code;
 export const orderPushText=(kind,code)=>(kind==='delivered'?'Sifarişiniz hazırdır':'Sifarişiniz ləğv edildi')+' · № '+code;
 
 // Milliseconds matter: Date.parse(date object) would round down to the second.
@@ -65,7 +78,11 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    if(!uuid.test(query.event||''))return {allowed:false};
    const row=(await pool.query(`select j.kind,j.order_code from ${J} j join ${D} d on d.endpoint_hash=j.endpoint_hash and d.user_id=j.user_id
     where j.id=$1 and j.user_id=$2 and d.session_id=$3`,[query.event,user,session])).rows[0];
-   return row?{allowed:true,order:row.order_code,text:orderPushText(row.kind,row.order_code)}:{allowed:false};
+   if(row)return {allowed:true,order:row.order_code,text:orderPushText(row.kind,row.order_code)};
+   await ensureInfoPush(pool);
+   const info=(await pool.query(`select j.request_id,j.password,j.order_code from ${I} j join ${D} d on d.endpoint_hash=j.endpoint_hash and d.user_id=j.user_id
+    where j.id=$1 and j.user_id=$2 and d.session_id=$3`,[query.event,user,session])).rows[0];
+   return info&&(await waitingInfo(pool,[info.request_id])).size?{allowed:true,order:info.order_code,card:info.request_id,text:infoPushText(info.password,info.order_code)}:{allowed:false};
   }
   limit(user);
   if(action==='disable'){
@@ -123,28 +140,50 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    from jsonb_to_recordset($1::jsonb) e(key text,order_id uuid,order_code text,kind text,at timestamptz,user_id text)
    join ${D} d on d.user_id=e.user_id and e.at>d.enabled_at on conflict(event_key,endpoint_hash) do nothing`,[JSON.stringify(events)]);
  }
+ // One notice per request and device. An older request is announced once, at the hour set when the cards begin (order-info-chat.mjs).
+ async function queueInfo(){
+  if(!(await pool.query(`select to_regclass('${S}order_info_requests') is not null ok`)).rows[0].ok)return;
+  const {rows}=await pool.query(`select r.id,r.reason,o.order_code::text code,l.user_id,d.endpoint_hash from ${D} d join ${S}community_order_owners l on l.user_id=d.user_id
+   join ${S}order_info_requests r on r.order_id=l.order_id and (r.user_id is null or r.user_id=l.user_id) join public.payment_orders o on o.id=r.order_id
+   left join ${S}order_info_chat_old old on old.request_id=r.id
+   where r.status='waiting_customer' and not exists(select 1 from ${I} j where j.request_id=r.id and j.endpoint_hash=d.endpoint_hash)
+    and (r.created_at>=(select at from ${S}order_info_chat_start) and r.created_at>greatest(d.enabled_at,now()-interval '1 day')
+     or old.remind and old.remind_at<=now() and old.remind_at>greatest(d.enabled_at,now()-interval '1 day')) limit 500`);
+  const waiting=await waitingInfo(pool,[...new Set(rows.map(row=>row.id))]),fresh=rows.filter(row=>waiting.has(row.id));
+  if(fresh.length)await pool.query(`insert into ${I}(id,request_id,endpoint_hash,user_id,order_code,password)
+   select gen_random_uuid(),x.id,x.endpoint_hash,x.user_id,x.code,x.reason='password' from jsonb_to_recordset($1::jsonb) x(id uuid,reason text,code text,user_id text,endpoint_hash text)
+   on conflict(request_id,endpoint_hash) do nothing`,[JSON.stringify(fresh)]);
+ }
  async function drain(){
-  await ensureOrderPush(pool);
+  await ensureOrderPush(pool);await ensureInfoPush(pool);await ensureInfoChat(pool);
   if(!(await pool.query(`select 1 from ${D} limit 1`)).rowCount)return;
-  await dropSignedOut();await syncSupport();await queue();
-  await pool.query(`update ${J} set state='uncertain' where state='sending' and updated_at<now()-interval '2 minutes'`);
+  await dropSignedOut();await syncSupport();await queue();await queueInfo();
+  await sendJobs(J);
+  const sent=await sendJobs(I,async job=>(await waitingInfo(pool,[job.request_id])).size>0);
+  if(sent)console.info('ORDER_INFO_PUSH',JSON.stringify({sent}));
+ }
+ // `current`: asked again right before sending, because the answer or the delivery may have come first.
+ async function sendJobs(table,current=async()=>true){
+  let sent=0;
+  await pool.query(`update ${table} set state='uncertain' where state='sending' and updated_at<now()-interval '2 minutes'`);
   for(let n=0;n<20;n++){
-   const job=(await pool.query(`with pick as(select id from ${J} where state='queued' and next_at<=now() order by next_at for update skip locked limit 1)
-    update ${J} j set state='sending',attempts=attempts+1,updated_at=now() from pick where j.id=pick.id returning j.*`)).rows[0];
-   if(!job)return;
-   const device=(await pool.query(`select d.subscription_cipher from ${D} d join ${S}session s on s.id=d.session_id and s."userId"=d.user_id and s."expiresAt">now()
+   const job=(await pool.query(`with pick as(select id from ${table} where state='queued' and next_at<=now() order by next_at for update skip locked limit 1)
+    update ${table} j set state='sending',attempts=attempts+1,updated_at=now() from pick where j.id=pick.id returning j.*`)).rows[0];
+   if(!job)return sent;
+   const device=await current(job)&&(await pool.query(`select d.subscription_cipher from ${D} d join ${S}session s on s.id=d.session_id and s."userId"=d.user_id and s."expiresAt">now()
     where d.endpoint_hash=$1 and d.user_id=$2`,[job.endpoint_hash,job.user_id])).rows[0];
    let next='skipped';
    if(device)try{
     const pair=await keys();
     await send(JSON.parse(security.decryptSecret(device.subscription_cipher)),JSON.stringify({kind:'order',id:job.id}),{TTL:86400,timeout:10000,vapidDetails:{subject:'https://mirpanel.com/elaqe',publicKey:pair.publicKey,privateKey:pair.privateKey}});
-    next='sent';
+    next='sent';sent++;
    }catch(error){
     if([404,410].includes(error.statusCode)){next='expired';await pool.query(`delete from ${D} where endpoint_hash=$1`,[job.endpoint_hash]);await dropSupport(pool,job.endpoint_hash,job.user_id);}
     else next=[429,503].includes(error.statusCode)&&job.attempts<4?'queued':'uncertain';
    }
-   await pool.query(`update ${J} set state=$2,updated_at=now(),next_at=now()+interval '5 minutes' where id=$1`,[job.id,next]);
+   await pool.query(`update ${table} set state=$2,updated_at=now(),next_at=now()+interval '5 minutes' where id=$1`,[job.id,next]);
   }
+  return sent;
  }
  const wake=()=>running??=drain().catch(error=>console.warn('ORDER_PUSH_RETRY_PENDING',pushErrorCode(error))).finally(()=>{running=null;});
  return {handle,drain,wake,start(){if(!timer){timer=setInterval(wake,intervalMs);timer.unref?.();void wake();}},stop(){clearInterval(timer);timer=null;return running;}};

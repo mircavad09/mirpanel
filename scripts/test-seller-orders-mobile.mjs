@@ -219,7 +219,9 @@ try{
  await page.locator('.sellerOrderSheet').screenshot({path:shots+'/problem.png',scale:'css'});
  await report.getByRole('button',{name:'Report',exact:true}).click();
  await problem.getByText('Waiting for customer',{exact:true}).waitFor();
- assert.match(notices[0],/^Şifrəniz yanlışdır\. Zəhmət olmasa düzgün şifrəni göndərin\./);
+ // CB-1: the customer gets the request card (tests/regression/cb1-card.test.mjs) in place of a text message.
+ assert.equal(notices.length,0);
+ assert.deepEqual((await pool.query('select reason,status from mirpanel_community.order_info_requests where order_id=$1',[problematic])).rows,[{reason:'password',status:'waiting_customer'}]);
  assert.deepEqual((await pool.query('select count(*)::int count from mirpanel_community.wallet_ledger')).rows,ledgerBefore.rows);
  assert.deepEqual((await pool.query('select count(*)::int count,coalesce(sum(cents),0)::text total from mirpanel_community.wallet_accounts')).rows,financeBefore.rows);
  assert.equal((await row(problematic)).refund_state,(await row(target)).refund_state);

@@ -5,6 +5,7 @@ import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './deli
 import {recordedProblemProduct} from '../team/order-problem-product.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
 import {customerNotice,problemMailMessage,reasonLabels} from '../team/team-v2.mjs';
+import {waitingInfo} from './order-info-chat.mjs';
 import {problemStockMail} from './problem-stock.mjs';
 import {noReplacementHold} from './replacement-stock-hold.mjs';
 import {createHmac} from 'node:crypto';
@@ -592,7 +593,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const netflixRenewalNotice=!!job.delivery_id&&renewalItem?.productId==='netflix'&&
     renewalItem.renewalKind==='existing'&&!!renewalItem.renewalRoomId;
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
-   if(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason||reasonOmitted(o.fulfillment_cancellation):job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
+   // The one-time reminder of an old request: answered, delivered or cancelled since then, so nothing is sent.
+   const staleRequest=correction&&job.event_key.endsWith(':reminder')&&!(await waitingInfo(pool,[job.event_key.split(':')[1]])).size;
+   if(staleRequest)reason='ORDER_INFO_REMINDER_STALE';
+   if(!staleRequest&&(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason||reasonOmitted(o.fulfillment_cancellation):job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o)))){
     try{
      if(job.delivery_id&&passwordSecurity&&!job.legacy_id&&!cancellation&&!correction){
       const line=deliveryLines(o)[o.line_index],snap=o.checkout_snapshot?.items?.[o.line_index]??o.checkout_snapshot;
@@ -621,7 +625,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
      let correctionMessage;
      if(correction){
-      const lookup=await pool.query(`select reason,note,product_line_id from mirpanel_community.order_info_requests r where id=$1 and order_id=$2 and user_id=$3`,[job.event_key.split(':')[1],job.order_id,o.owner_user_id])
+      const lookup=await pool.query(`select reason,note,product_line_id from mirpanel_community.order_info_requests r where id=$1 and order_id=$2 and (user_id is null or user_id=$3)`,[job.event_key.split(':')[1],job.order_id,o.owner_user_id])
        .catch(()=>{throw Object.assign(Error('Password correction lookup failed'),{deliveryDisposition:'retry',providerNotCalled:true});});
       if(!lookup.rowCount)throw Object.assign(Error('Password correction unavailable'),{deliveryDisposition:'failed'});
       const selected=recordedProblemProduct(o,lookup.rows[0].product_line_id);
@@ -643,7 +647,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      reason=['TOKEN_TEMPORARY','TOKEN_REJECTED','AUTH_CONFIGURATION','SEND_RATE_LIMITED','SEND_DAILY_QUOTA','SEND_MONTHLY_QUOTA','SEND_REJECTED','TOPUP_PREVIEW_UNAVAILABLE'].includes(e.deliveryCode)?e.deliveryCode:'SEND_RESULT_UNKNOWN';
      delay=Math.max(Number(e.retryAfterMs)||0,providerPaused?Math.min(300000,30000*2**Math.min(job.attempts-1,4)):job.attempts*30000);
     }
-   }else if(o?.emailVerified){reason='PAYMENT_NOT_CONFIRMED';}
+   }else if(o?.emailVerified&&!staleRequest){reason='PAYMENT_NOT_CONFIRMED';}
    await pool.query(`update ${M} set state=$2,reason=$3,provider_id=$4,next_at=now()+$5*interval '1 millisecond',updated_at=now(),attempts=attempts-case when $6 then 1 else 0 end,accepted_at=case when $2='accepted' then coalesce(accepted_at,now()) else accepted_at end where event_key=$1 and state='sending'`,[job.event_key,state,reason,provider,delay,notSent]);
    if(correction)console.info('CUSTOMER_ORDER_MAIL',job.event_key,state);
    else if(['uncertain','failed'].includes(state)&&reason!=='SUBSCRIPTION_REMINDER_STALE')report(job.event_key,state,reason);

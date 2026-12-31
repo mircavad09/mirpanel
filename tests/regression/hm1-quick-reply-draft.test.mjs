@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import test from 'node:test';
-import {openPanel,STAFF} from './hm1-panel.mjs';
+import {openPanel,ONCE,STAFF} from './hm1-panel.mjs';
 import {randomUUID} from 'node:crypto';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
@@ -20,6 +20,23 @@ const endSignIn=async(c,page,keep)=>{await page.route('**/api/**',route=>keep(ro
 // next sign-in). Whether it falls on the measured step was chance; only this check is held back.
 const quiet=page=>page.addInitScript(()=>{const real=window.setTimeout;window.setTimeout=(f,ms,...a)=>real(f,ms===15000?3600000:ms,...a);});
 const REPLIES='**/api/{admin/,}team/personal-replies*';
+
+// The chat rebuilds its writing area when something new arrives. The area it replaced used to go on listening for
+// clicks "outside" and told the new one to close its list, so the next rebuild came back without the editor.
+test('the open editor survives two rebuilds of the chat with a press between them',{timeout:60000},async()=>{
+ const c=await p.context();await p.login(c);const page=await c.newPage();await quiet(page);
+ await p.chat(page,'/admin.html');await p.list(page);await page.locator('.sc-template-add').click();
+ const text='İki dəfə yenidən çəkilən söhbət';await editor(page).fill(text);
+ const rebuild=async()=>{
+  await page.evaluate(()=>{document.activeElement?.blur();document.querySelector('.ps-detail .ps-compose').dataset.old='1';});
+  await supportCustomer(p.h.pool,{userId:'a'},'send',{threadId:p.threadId,clientId:randomUUID(),body:'Sintetik mesaj'});
+  await page.locator('.ps-detail .ps-compose:not([data-old])').waitFor();await editor(page).waitFor();assert.equal(await editor(page).inputValue(),text);
+ };
+ const fail=route=>route.request().method()==='POST'?route.abort('internetdisconnected'):route.fallback();await page.route(REPLIES,fail);
+ await rebuild();await save(page).click();await problem(page,'İnternet bağlantısı yoxdur. Yenidən cəhd edin.');
+ await rebuild();await problem(page,'İnternet bağlantısı yoxdur. Yenidən cəhd edin.');
+ await page.locator('.sc-template-cancel').click();await editor(page).waitFor({state:'detached'});await c.close();
+});
 
 test('every failure keeps the text and names its cause; one message is created',{timeout:90000},async()=>{
  const c=await p.context();await p.login(c);const page=await c.newPage();
@@ -98,10 +115,10 @@ test('work extends the sign-in without touching the page; after a real end the t
  assert.equal(extended.length,calls+1,'both tabs share one extension');
  assert.equal(await editor(page).inputValue(),text);assert.equal(await page.evaluate(()=>document.querySelector('.sc-template-editor textarea')===window.__same),true,'nothing was redrawn');
  // Past the first twelve hours the person is still signed in.
- await p.clock(13*HOUR,page,second);assert.equal((await c.request.get(p.h.base+'/api/team/me')).status(),200);assert.deepEqual(refused,[]);
+ await p.clock(13*HOUR,page,second);assert.equal((await c.request.get(p.h.base+'/api/team/me',{headers:ONCE})).status(),200);assert.deepEqual(refused,[]);
  // Nobody touches the panel until the sign-in really ends.
  await p.clock(24*HOUR,page,second);
- await page.waitForTimeout(100);assert.equal(await c.request.get(p.h.base+'/api/team/me').then(r=>r.status()),401);
+ await page.waitForTimeout(100);assert.equal(await c.request.get(p.h.base+'/api/team/me',{headers:ONCE}).then(r=>r.status()),401);
  const signIn=async who=>{
   await page.goto(p.h.base+'/login.html');await page.locator('#username').fill(who.username);await page.locator('#password').fill(who.password);
   await page.locator('#loginBtn').click();await page.waitForURL(/\/(?:team|admin\.html)/,{waitUntil:'domcontentloaded'});

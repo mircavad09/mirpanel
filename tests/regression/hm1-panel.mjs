@@ -9,6 +9,9 @@ import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 
 export const STAFF={username:'qa.staff',password:'Synthetic-staff-1'},SELLER={username:'qa.seller.a',password:'Synthetic-seller-1'};
+// Requests made outside a page leave no idle connection behind: the server closes one after five seconds, and a
+// later request that picks it up in that same moment is reset.
+export const ONCE={connection:'close'};
 export async function openPanel(options={}){
  process.env.MIRPANEL_RUNTIME_ROLE='web';
  const probe=createServer();await new Promise((ok,no)=>probe.once('error',no).listen(0,'127.0.0.1',ok));
@@ -31,7 +34,7 @@ export async function openPanel(options={}){
   return c;
  }
  const panel={h,threadId:thread,browser,errors,context,
-  async login(c,who){const r=await c.request.post(h.base+'/api/login',{headers:{origin:h.base},data:who||h.ownerLogin});if(r.status()!==200)throw Error('LOGIN '+r.status());},
+  async login(c,who){const r=await c.request.post(h.base+'/api/login',{headers:{origin:h.base,...ONCE},data:who||h.ownerLogin});if(r.status()!==200)throw Error('LOGIN '+r.status());},
   async clock(ms,...pages){writeFileSync(clockFile,String(ms));await new Promise(r=>setTimeout(r,80));for(const page of pages)await page.evaluate(v=>localStorage.setItem('test.clock',v),String(ms));},
   async chat(page,path){
    await page.goto(h.base+path+'#canli-destek',{waitUntil:'domcontentloaded'});await panel.open(page);

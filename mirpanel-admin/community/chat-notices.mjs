@@ -2,10 +2,11 @@
 // this feature, and when the customer saw a card that has no row of its own. Adds rows only; no money here.
 import {ensureSchema} from './schema-setup.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
+import {infoNoticeSql,infoReadable,infoReadSql,markInfoSeen} from './order-info-chat.mjs';
 
 const S='mirpanel_community.';
 const uuid='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-const noticeId=new RegExp(`^(?:notice:${uuid}|${uuid}:(?:cancelled|replacement|refund))$`,'i');
+const noticeId=new RegExp(`^(?:notice:${uuid}|${uuid}:(?:cancelled|replacement|refund|info))$`,'i');
 export const isChatNotice=id=>typeof id==='string'&&noticeId.test(id);
 // `kind` has no check on purpose: an older server never meets a value it must refuse.
 export const CHAT_NOTICES_SQL=`create table if not exists ${S}support_chat_notices(
@@ -86,6 +87,7 @@ export async function readChatNotices(pool,user,ids){
  await ensureChatNotices(pool);
  const own=wanted.filter(id=>id.startsWith('notice:')).map(id=>id.slice(7)),computed=wanted.filter(id=>!id.startsWith('notice:'));
  const present=(await pool.query(`select to_regclass('${S}problem_stock_deliveries') is not null replacements,to_regclass('${S}assigned_stock_notices') is not null assigned`)).rows[0];
+ const info=computed.filter(id=>id.endsWith(':info')),readable=info.length>0&&await infoReadable(pool);
  const {rows:[row]}=await pool.query(`with own as (
    update ${S}support_chat_notices set read_at=clock_timestamp() where user_id=$1 and id=any($2::uuid[]) and read_at is null returning id
   ), wanted as (select x.id,split_part(x.id,':',1)::uuid ref,split_part(x.id,':',2) kind from unnest($3::text[]) x(id)
@@ -95,10 +97,12 @@ export async function readChatNotices(pool,user,ids){
     w.kind='cancelled' and exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and o.id=w.ref and (jsonb_typeof(o.fulfillment_cancellation)='object' or o.status in ('cancelled','canceled')))
     or w.kind='refund' and exists(select 1 from ${S}wallet_ledger g where g.user_id=$1 and g.request_id=w.ref and g.kind='purchase_refund')
     ${present.replacements?`or w.kind='replacement' and exists(select 1 from ${S}problem_stock_deliveries p where p.user_id=$1 and p.id=w.ref)`:''}
+    ${readable?`or w.kind='info' and ${infoReadSql}`:''}
    on conflict(user_id,notice_id) do update set read_at=excluded.read_at
     where support_chat_notice_reads.read_at<clock_timestamp()-interval '5 seconds' returning notice_id
   )${present.assigned?`, bell as (update ${S}assigned_stock_notices set read_at=clock_timestamp() where user_id=$1 and event_id=any($2::uuid[]) and read_at is null returning event_id)`:''}
   select (select count(*) from own)+(select count(*) from computed) changed`,[user,own,computed]);
+ if(readable)await markInfoSeen(pool,user,info.map(id=>id.slice(0,36)));
  if(Number(row.changed))await notifyCustomerThread(pool,user);
  return true;
 }
@@ -110,6 +114,7 @@ export async function latestNoticeSql(db){
   to_regclass('${S}problem_stock_deliveries') replacements,to_regclass('${S}epoint_purchases') purchases,to_regclass('${S}support_chat_notices') notices,
   exists(select 1 from pg_attribute where attrelid='public.payment_orders'::regclass and attname='rejected_at' and not attisdropped) rejected,
   exists(select 1 from pg_attribute where attrelid=to_regclass('${S}order_chat_events') and attname='read_at' and not attisdropped) event_reads`);
+ const info=await infoNoticeSql(db);
  const owned=`exists(select 1 from ${S}community_order_owners own where own.order_id=e.order_id and own.user_id=e.user_id)`;
  const unsaved=kind=>(t.events?` and not exists(select 1 from ${S}order_chat_events n where n.order_id=o.id and n.kind='${kind}')`:'')+
   (t.items&&kind==='completed'?` and not exists(select 1 from ${S}order_chat_item_events n where n.order_id=o.id)`:'');
@@ -132,9 +137,10 @@ export async function latestNoticeSql(db){
   ...(t.items?[`select e.user_id,'completed',e.event_at,e.card?'readAt',e.order_id,null::jsonb from ${S}order_chat_item_events e where ${owned}`]:[]),
   ...(t.replacements?[`select b.user_id,'replacement',min(b.created_at),null::boolean,(array_agg(b.id order by b.created_at,b.id))[1],null::jsonb from ${S}problem_stock_deliveries b group by b.user_id,b.order_id,coalesce(to_jsonb(b)->>'request_id',b.id::text)`]:[]),
   ...(t.notices?[`select n.user_id,n.kind,n.event_at,n.read_at is not null,n.id,n.card from ${S}support_chat_notices n`,
-   `select f.user_id,'refund',f.at,null::boolean,f.id,jsonb_build_object('cents',f.cents) from (${refundSql()}) f`]:[])
+   `select f.user_id,'refund',f.at,null::boolean,f.id,jsonb_build_object('cents',f.cents) from (${refundSql()}) f`]:[]),
+  ...(info?[info]:[])
  ];
  return `latest_notice as materialized (select l.user_id,l.kind,l.at,l.ref,l.card,${t.notices?`coalesce(l.seen,exists(select 1 from ${S}support_chat_notice_reads r where r.user_id=l.user_id and r.notice_id=l.ref||':'||l.kind and r.read_at>=l.at))`:'coalesce(l.seen,false)'} "read"
    from (select distinct on(e.user_id) e.* from (${branches.join('\n   union all ')}) e where e.at is not null
-    order by e.user_id,e.at desc,array_position(array['balance','refund','replacement','cancelled','completed','paid'],e.kind),e.ref) l)`;
+    order by e.user_id,e.at desc,array_position(array['balance','refund','replacement','cancelled','completed','info','paid'],e.kind),e.ref) l)`;
 }

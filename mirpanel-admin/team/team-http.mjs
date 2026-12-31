@@ -15,7 +15,7 @@ const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-d
 const TTL_S=12*3600,MAX_S=30*24*3600,EXTEND_STEP_S=240,OLD_COOKIE_WINDOW_S=2*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,identity=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,identity=null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const sessionHash=root=>crypto.createHash('sha256').update('team-session:'+root).digest('hex');
@@ -381,11 +381,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status))&&
        !(order.status==='completed'&&actor.role==='seller'&&input?.reason==='password'))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
       const out=await v2.report(actor,order,input);
-      // Customer notice: live support message with the steps and a link to the order. The bell reads the request row.
+      // The customer's chat card, the bell and the phone notice all read the request row (order-info-chat.mjs).
       let noticed=false;
       if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;
       if(out.queuedMail)void Promise.resolve().then(wakeProblemMail).catch(()=>{});
-      if(out.userId){noticed=true;if(out.reason!=='password'&&actor.role!=='seller'){try{await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}}}
+      if(out.userId)noticed=true;
       else log('TEAM_NOTICE_NO_CUSTOMER');
       return json(res,200,{ok:true,id:out.id,createdAt:out.createdAt,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }
