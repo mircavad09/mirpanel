@@ -210,3 +210,28 @@ test('seller screen: one press takes, the date window, the waiting and the retur
   }
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 });
+test('the waiting order as the customer and the admin see it',{timeout:90000},async()=>{
+ const {openProfile,addOrder,CUSTOMER}=await import('./pf1-site.mjs'),{ensureSpotifyWait}=await import('../../mirpanel-admin/team/spotify-wait.mjs'),{azDay}=await import('../../mirpanel-admin/team/spotify-wait-text.mjs');
+ const site=await openProfile(),{pool,h}=site,shots=process.env.MIRPANEL_SS1_SHOTS;
+ try{
+  const made=await addOrder(site.fixture,CUSTOMER.id,{delivered:false,at:new Date(Date.now()-7200000),items:[{productId:'spotify',title:'Spotify Premium (Öz hesabınız)',planName:'1 ay',unitCents:549}]});
+  await ensureSpotifyWait(pool);const store=createTeamStore(async()=>pool);
+  for(const login of ['sultan','hammad'])await store.create({role:'owner',login:'owner'},{login,password:'Test-Pass-123',role:'seller',products:['spotify']});
+  const ends=shiftCalendarDays(bakuDate(),2);
+  await pool.query(`insert into ${C}(order_id,taken_by,taken_at,deadline_at,wait_until,wait_noticed_at,history) select $1,id,now(),$2::date::timestamp at time zone 'Asia/Baku',$2::date,now(),'[]' from mirpanel_community.team_accounts where login='sultan'
+   on conflict(order_id) do update set taken_by=excluded.taken_by,taken_at=excluded.taken_at,deadline_at=excluded.deadline_at,wait_until=excluded.wait_until`,[made.id,ends]);
+  for(const width of [390,1280]){
+   const context=await site.context({viewport:{width,height:850}}),page=await context.newPage();await page.goto(site.front.origin+'/profil?tab=sifarislerim');
+   const head=page.locator('[data-order-id="'+made.id+'"] .browser-order-header');await head.getByText(waitOrderText(ends),{exact:true}).waitFor();
+   assert.match(await head.locator('.browser-order-status').innerText(),/Hazırlanır/);assert.doesNotMatch(await head.innerText(),/sultan/i);
+   const at=await head.evaluate(n=>{const box=s=>n.querySelector(s).getBoundingClientRect();return {time:box('time').bottom,wait:box('.browser-order-wait').top,wide:document.documentElement.scrollWidth-innerWidth};});
+   assert.ok(at.wait>=at.time-2,'the line stands under the time');assert.ok(at.wide<=0);
+   if(shots)await page.screenshot({path:shots+'/customer-wait-'+width+'.png'});await context.close();
+   const desk=await site.browser.newContext({viewport:{width,height:900}}),admin=await desk.newPage();
+   assert.equal((await admin.request.post(h.base+'/api/login',{headers:{origin:h.base},data:h.ownerLogin})).status(),200);
+   await admin.goto(h.base+'/admin.html',{waitUntil:'domcontentloaded'});await admin.locator('#adminSidebar [data-view="paymentOrders"]').first().evaluate(n=>n.click());
+   const card=admin.locator('.moOrder').filter({hasText:String(made.code)}).first();await card.getByText('Vaxtını gözləyir · '+azDay(ends),{exact:true}).waitFor({timeout:15000});
+   assert.equal(await card.getByRole('button',{name:'Təhvil et'}).isEnabled(),true);assert.equal(await card.getByRole('button',{name:'Ləğv et'}).isEnabled(),true);await desk.close();
+  }
+ }finally{await site.close();}
+});
