@@ -1,1 +1,21 @@
-<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/community-assets/panel-services.css"><body><main class="panel-page"><h1>Panel xidmətləri</h1><p>Yeni xidmətlər passiv idxal edilir. Sinxronizasiya satış qiymətini və redaktələrinizi saxlayır.</p><p id="connection" role="status"></p><div class="actions"><button id="test">Bağlantını yoxla</button><button id="sync">Kataloqu sinxronlaşdır</button><button id="refresh">Yenilə</button></div><p id="status" role="alert"></p><input id="search" placeholder="Xidmət axtar"><div id="list" class="panel-list"></div><div id="editor"></div></main><script type="module" src="/panel-services-admin.js?v=panel-20261204"></script></body></html>
+<!doctype html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Panel xidmətləri</title><link rel="stylesheet" href="/community-assets/panel-services.css?v=panel-flow-1"></head>
+<body><main class="panel-page panel-management">
+<h1>Panel xidmətləri</h1>
+<p id="connection"></p>
+<div class="actions"><button id="test">API balansını yoxla</button><button id="sync">Kataloqu sinxronlaşdır</button><button id="refresh">Yenilə</button></div>
+<p id="status" role="alert"></p>
+<section class="panel-card"><strong id="totals"></strong>
+<details><summary>Sifarişlər · son 100</summary><div id="jobs"></div></details></section>
+<section class="panel-card"><h2>Platformalar və kateqoriyalar</h2>
+<form id="group" class="actions">
+<label>Platforma<input name="platform" required maxlength="80" list="platformNames" placeholder="Platformanı seçin və ya yazın"></label>
+<label>Kateqoriya (istəyə görə)<input name="category" maxlength="300" list="categoryNames" placeholder="Yeni kateqoriya"></label>
+<button class="primary">Əlavə et</button></form>
+<datalist id="platformNames"></datalist><datalist id="categoryNames"></datalist>
+<div id="platforms" class="actions"></div><div id="categories" class="actions"></div></section>
+<h2>Xidmətlər</h2><p>Yeni xidmətlər passiv idxal edilir. Sinxronizasiya alış qiymətini yeniləyir, təsdiqlədiyiniz satış qiymətini saxlayır.</p>
+<input id="search" placeholder="ID, ad, platforma və ya kateqoriya ilə axtar">
+<div id="list" class="panel-list"></div><div id="pages" class="actions"></div><div id="editor"></div>
+</main><script type="module" src="/panel-services-admin.js?v=panel-flow-1"></script></body></html>

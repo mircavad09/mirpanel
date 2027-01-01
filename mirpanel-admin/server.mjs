@@ -762,7 +762,7 @@ async function handleApi(request, response) {
     if(!requireAuth(request,response))return;if(getSession(request)?.role!=='admin')return json(response,403,{error:'Admin icazəsi tələb olunur.'});if(!['GET','POST'].includes(request.method))return json(response,405,{});if(request.method==='POST'&&!requireMutationAuth(request,response))return;response.setHeader('Cache-Control','private,no-store');try{return json(response,200,await panelServices.admin(request.method==='POST'?await readBody(request,15000):null));}catch(e){return json(response,e.status||502,{error:e.status?e.message:'Təchizatçı cavab vermədi. Mövcud qeydlər qorunur.'});}
   }
   if(employeePath.startsWith('/api/payments/panel/')){
-    response.setHeader('Cache-Control','private,no-store');try{const path=employeePath.slice('/api/payments/panel/'.length);if(path==='catalog'&&request.method==='GET')return json(response,200,{services:await panelServices.catalog()});const {user}=await ownerCommunity.shopContext(request);if(!user)return json(response,401,{error:'Hesabınıza daxil olun.'});if(path==='orders'&&request.method==='GET')return json(response,200,{orders:await panelServices.orders(user)});if(path==='operation'&&request.method==='POST'){if(request.headers.origin!=='https://mirpanel.com'||request.headers['sec-fetch-site']==='cross-site')return json(response,403,{});return json(response,200,await panelServices.operation(user,await readBody(request,3000)));}return json(response,404,{});}catch(e){return json(response,e.status||503,{error:e.status?e.message:'Panel xidməti müvəqqəti əlçatan deyil.'});}
+    response.setHeader('Cache-Control','private,no-store');try{const path=employeePath.slice('/api/payments/panel/'.length);if(path==='catalog'&&request.method==='GET')return json(response,200,await panelServices.directory());const {user}=await ownerCommunity.shopContext(request);if(!user)return json(response,401,{error:'Hesabınıza daxil olun.'});if(path==='orders'&&request.method==='GET')return json(response,200,{orders:await panelServices.orders(user)});if(path==='operation'&&request.method==='POST'){if(request.headers.origin!=='https://mirpanel.com'||request.headers['sec-fetch-site']==='cross-site')return json(response,403,{});return json(response,200,await panelServices.operation(user,await readBody(request,3000)));}return json(response,404,{});}catch(e){return json(response,e.status||503,{error:e.status?e.message:'Panel xidməti müvəqqəti əlçatan deyil.'});}
   }
   if (employeePath === '/api/admin/api-integrations') {
     if (!requireAuth(request,response)) return;
@@ -1703,7 +1703,7 @@ function serveFile(response, name, extraHead = '') {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-    "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:${name==='admin.html'&&storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ''}; media-src 'self' blob: https:; connect-src 'self'${storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ""}; frame-src 'self'${name==='admin.html'&&storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ''}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+    "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:${name==='admin.html'&&storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ''}; media-src 'self' blob: https:; connect-src 'self'${storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ""}; frame-src 'self'${name==='admin.html'&&storiesStorageOrigin ? ` ${storiesStorageOrigin}` : ''}; frame-ancestors '${name==='panel-services-admin.html'?'self':'none'}'; base-uri 'none'; form-action 'self'`
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
@@ -2005,7 +2005,7 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
     if(['/employee.js','/employee.css','/employee-login.js','/receipt-analysis-view.js'].includes(pathname))return serveFile(response,pathname.slice(1));
     if(pathname.startsWith('/admin')&&await employeeSystem.blockAdmin(request,response))return;
     if(pathname==='/package-sort.js'){if(!requireAuth(request,response))return;return serveFile(response,'package-sort.js');}
-    if(['/unified-delivery-admin.js','/order-cost-editor.js'].includes(pathname)){
+    if(['/panel-services-admin.html','/panel-services-admin.js','/unified-delivery-admin.js','/order-cost-editor.js'].includes(pathname)){
       if(!requireAuth(request,response))return;if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız admin üçün.'});return serveFile(response,pathname.slice(1));
     }
     if(['/mail-monitor-admin.js','/admin-private-support.js','/influencer-live-admin.js','/influencer-preview-interactive.js','/influencer-preview-interactive.css','/influencer-preview.js','/influencer-preview.css','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-staff-support.js','/admin-user-orders.js','/admin-wallet-users.css','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css'].includes(pathname)){

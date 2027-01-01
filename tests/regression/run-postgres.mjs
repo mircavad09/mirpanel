@@ -4,6 +4,8 @@ import {pathToFileURL} from 'node:url';
 // The only list of the guard tests. Without options every line runs, one after another.
 // --shard=2/5 runs one of five even parts, --only=ms1 the lines whose file name contains it (several: --only=ms1,cart).
 export const checks=[
+ ['--test','tests/regression/panel-services.test.mjs'],
+ ['scripts/test-panel-services.mjs'],
  ['--test','tests/regression/yi1-new-year.test.mjs'],
  ['--test','tests/regression/epinby-lease.test.mjs'],
  ['--test','tests/regression/support-burst.test.mjs'],
