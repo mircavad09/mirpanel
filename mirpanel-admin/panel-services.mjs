@@ -1,4 +1,4 @@
-import {platforms,resolvePlatform,categoryLabel,labels,searchAlias} from './panel-labels.mjs';
+import {platforms,resolvePlatform,labels} from './panel-labels.mjs';
 import fs from 'node:fs';import crypto from 'node:crypto';import {smmxRequest} from './smmx-request.mjs';import {paid,adminDelivery} from './community/order-delivery.mjs';
 import {ensureSchema} from './community/schema-setup.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
@@ -39,6 +39,15 @@ export function panelAmount(rate,fx,unit,quantity){if(!decimal(rate)||!decimal(f
 export function panelSelection(s,values){if(!s?.active||s.enabled===false||!s.available||!s.reviewed||panelBlock(s)||!s.rate_unit||!s.fx||!s.sale_cents)throw fail(409,'Xidmət hazırda satışda deyil.');const quantity=Number(values.quantity);if(!/^\d+$/.test(String(values.quantity||''))||!Number.isSafeInteger(quantity)||quantity<Number(s.provider.min)||quantity>Number(s.provider.max))throw fail(400,'Miqdar '+s.provider.min+'–'+s.provider.max+' aralığında olmalıdır.');if(s.provider.type==='SEO'&&(typeof values.keywords!=='string'||!values.keywords.trim()||values.keywords.length>400))throw fail(400,'Açar sözləri daxil edin.');let link;try{link=new URL(values.link);}catch{throw fail(400,'Linki düzgün daxil edin.');}if(!['https:','http:'].includes(link.protocol)||link.username||link.password||!link.hostname.includes('.'))throw fail(400,'Link düzgün deyil.');const cents=Number((BigInt(s.sale_cents)*BigInt(quantity)+BigInt(s.rate_unit)-1n)/BigInt(s.rate_unit));return {capturedAt:new Date().toISOString(),serviceId:s.id,type:s.provider.type,quantity,cents,rate:String(s.rate),currency:s.currency,fx:String(s.fx),rateUnit:s.rate_unit,saleRateCents:Number(s.sale_cents),costCents:panelAmount(s.rate,s.fx,s.rate_unit,quantity),refill:s.provider.refill===true,cancel:s.provider.cancel===true};}
 const publicKey=id=>'s'+crypto.createHash('sha256').update('panel:'+id).digest('hex').slice(0,24);
 const publicService=s=>({...display(s),id:s.id,type:s.provider.type,...labels(s),description:s.description,min:Number(s.provider.min),max:Number(s.provider.max),rateUnit:s.rate_unit,saleRateCents:Number(s.sale_cents),refill:s.provider.refill===true,cancel:s.provider.cancel===true});
+const metadataFields={description:'Description',desc:'Description',location:'Location',quality:'Quality',starttime:'Start Time',start:'Start Time',speed:'Speed',refill:'Refill',refilltime:'Refill Time',droprate:'Drop Rate',drop:'Drop Rate',cancel:'Cancel',unit:'Unit',rateunit:'Unit',per:'Unit',dripfeed:'Drip Feed'};
+function metadata(service){
+ const data={};
+ for(const [key,value] of Object.entries(service)){
+  const name=metadataFields[key.toLowerCase().replace(/[^a-z]/g,'')];
+  if(typeof name==='string'&&['string','boolean','number'].includes(typeof value)&&String(value).trim())data[name]=value;
+ }
+ return data;
+}
 export function createPanelServices({pool,security,env=process.env,transport=smmxRequest}){
  let timer,running;
  const db=async()=>{const p=await pool();await ensurePanel(p);return p;};
@@ -57,41 +66,35 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
  async function priceDefaults(c){
   return (await c.query(`select usd,unit from ${S}panel_pricing where singleton`)).rows[0]||{};
  }
+ const matches=`($1='' or strpos(lower(provider->>'name'),lower($1))>0 or strpos(id,$1)>0
+    or strpos(lower(provider->>'category'),lower($1))>0)`;
  async function index(c,term=''){
-  const pairs=(await c.query(`select platform,category,coalesce(provider#>>'{presentation,customCategory}','false')='true' as custom,
-    count(*)::int as n from ${S}panel_services
-    where ($1='' or strpos(lower(id||' '||title||' '||category||' '||(provider->>'name')||' '||coalesce(provider#>>'{presentation,serviceName}','')),lower($1))>0
-      or strpos(lower(category||' '||(provider->>'name')),lower($2))>0)
-    group by 1,2,3 order by 1,2`,[term,searchAlias(term)])).rows;
-  const buckets=new Map();
-  for(const raw of pairs){
-   const platform=resolvePlatform(raw.platform,raw.category),category=raw.custom?raw.category:categoryLabel(platform,raw.category);
-   const key=JSON.stringify([platform,category]);
-   if(!buckets.has(key))buckets.set(key,{platform,category,count:0,pairs:[]});
-   const bucket=buckets.get(key);bucket.count+=raw.n;bucket.pairs.push(raw);
-  }
-  return [...buckets.values()];
+  const groups=await c.query(`select coalesce(provider->>'sourcePlatform',platform) as platform,
+    provider->>'category' as category,count(*)::int as count
+   from ${S}panel_services where ${matches}
+   group by 1,2
+   order by max(provider->>'categorySeen') desc nulls last,
+    min((provider->>'position')::int) nulls last`,[term]);
+  return groups.rows.map(g=>({...g,platform:resolvePlatform(g.platform,g.category)}));
  }
  function adminService(s,pricing){
-  const info=labels(s),fx=s.fx||(s.currency==='USD'?pricing.usd:s.currency==='AZN'?'1':null);
-  return {...s,...info,...display(s),serviceName:s.provider.presentation?.serviceName||info.title,
-   originalCategory:s.category,fx,rate_unit:s.rate_unit||pricing.unit,
+  const p=s.provider,fx=s.fx||(s.currency==='USD'?pricing.usd:s.currency==='AZN'?'1':null);
+  const customerTitle=p.presentation?.publicTitle||(!p.presentation?.autoTitle&&s.reviewed&&s.title!==p.name?s.title:'');
+  const customerCategory=p.presentation?.customCategory?s.category:s.reviewed?labels(s).category:'';
+  return {...s,...display(s),platform:resolvePlatform(p.sourcePlatform||s.platform,p.category),
+   customerPlatform:s.platform,category:p.category,customerCategory,title:customerTitle,serviceName:p.name,
+   needsEdit:!customerTitle||!customerCategory,fx,rate_unit:s.rate_unit||pricing.unit,
    costCents:fx?panelAmount(s.rate,fx,1,1):null,
    blockReason:panelBlock(s)||(!s.available?'Təchizatçı bu xidməti artıq təqdim etmir.':null)};
  }
  async function browse(c,input){
-  const group=(await index(c)).find(g=>g.platform===input.platform&&g.category===input.category);
-  if(!group)return {services:[],total:0};
   const pricing=await priceDefaults(c);
   const term=String(input.term||'').trim().slice(0,100);
   const offset=Math.max(0,Math.min(20000,Number(input.offset)||0));
   const rows=(await c.query(`select ${fields},${enabled} as enabled,count(*) over()::int as total
-   from ${S}panel_services s
-   where (s.platform,s.category,coalesce(s.provider#>>'{presentation,customCategory}','false')='true')
-     in (select p.platform,p.category,p.custom from jsonb_to_recordset($1::jsonb) as p(platform text,category text,custom boolean))
-   and ($2='' or strpos(lower(s.id||' '||s.title||' '||s.category||' '||(s.provider->>'name')||' '||coalesce(s.provider#>>'{presentation,serviceName}','')),lower($2))>0
-      or strpos(lower(s.category||' '||(s.provider->>'name')),lower($4))>0)
-   order by s.active desc,s.id limit 50 offset $3`,[JSON.stringify(group.pairs),term,offset,searchAlias(term)])).rows;
+    from ${S}panel_services s where ${matches} and provider->>'category'=$2
+    and coalesce(provider->>'sourcePlatform',${platformSql})=$3
+    order by (provider->>'position')::int nulls last limit 50 offset $4`,[term,input.category,input.platform,offset])).rows;
   return {services:rows.map(s=>adminService(s,pricing)),total:rows[0]?.total||0};
  }
  async function admin(input){
@@ -101,7 +104,7 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
    const s=await get(input.id);
    return s?adminService(s,await priceDefaults(c)):null;
   }
-  if(input?.action==='find')return {categories:(await index(c,String(input.term||'').trim().slice(0,100))).map(({pairs,...g})=>g)};
+  if(input?.action==='find')return {categories:await index(c,String(input.term||'').trim().slice(0,100))};
   if(input?.action==='pricing'){
    if(!decimal(input.usd)||Number(input.usd)<=0||Number(input.usd)>=100000000||![1,100,1000].includes(Number(input.unit)))throw fail(400,'Məzənnə və qiymət vahidini yoxlayın.');
    await c.query(`insert into ${S}panel_pricing(singleton,usd,unit) values(true,$1,$2)
@@ -113,10 +116,17 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
   if(input.action==='test')return {confirmed:true,balance:String(balance.balance),currency:balance.currency};
   const services=await send({action:'services'});if(!Array.isArray(services)||services.length>20000)throw fail(502,'Kataloq cavabı düzgün deyil.');let imported=0;
   const t=await c.connect();try{await t.query('begin');await t.query('select pg_advisory_xact_lock(714025204)');const ids=[],batch=[];
-   for(const x of services){if(!/^\d+$/.test(String(x.service))||!decimal(x.rate)||!/^\d+$/.test(String(x.min))||!/^\d+$/.test(String(x.max))||!x.name||!x.category)throw fail(502,'Xidmət məlumatı tam deyil; sinxronizasiya saxlanılmadı.');const id=String(x.service),provider={name:String(x.name).slice(0,1000),category:String(x.category).slice(0,500),type:String(x.type),min:String(x.min),max:String(x.max),refill:x.refill===true,cancel:x.cancel===true};ids.push(id);const platform=[...platforms.filter(p=>p!=='Digər'),'SEO'].find(p=>(provider.category+' '+provider.name).toLowerCase().includes(p.toLowerCase()))||(/\bX\b/.test(provider.category)?'Twitter':'Digər');
-    batch.push({id,provider,platform,rate:String(x.rate)});
+   const previous=await t.query(`select provider->>'category' as category,max(provider->>'categorySeen') as seen
+    from ${S}panel_services group by 1`);
+   const seen=new Map(previous.rows.map(g=>[g.category,g.seen])),now=new Date().toISOString();
+   for(const [position,x] of services.entries()){if(!/^\d+$/.test(String(x.service))||!decimal(x.rate)||!/^\d+$/.test(String(x.min))||!/^\d+$/.test(String(x.max))||!x.name||!x.category)throw fail(502,'Xidmət məlumatı tam deyil; sinxronizasiya saxlanılmadı.');const id=String(x.service),provider={name:String(x.name),category:String(x.category),position,metadata:metadata(x),type:String(x.type),min:String(x.min),max:String(x.max),refill:x.refill===true,cancel:x.cancel===true};ids.push(id);const platform=[...platforms.filter(p=>p!=='Digər'),'SEO'].find(p=>(provider.category+' '+provider.name).toLowerCase().includes(p.toLowerCase()))||(/\bX\b/.test(provider.category)?'Twitter':'Digər');
+    provider.sourcePlatform=resolvePlatform('Digər',provider.category);
+    if(provider.sourcePlatform==='Digər')provider.sourcePlatform=platform;
+    provider.categorySeen=seen.has(provider.category)?seen.get(provider.category):seen.size?now:null;
+    batch.push({id,provider,platform:provider.sourcePlatform,rate:String(x.rate)});
    }
    if(!batch.length||new Set(ids).size!==ids.length)throw fail(502,'Kataloq boşdur və ya təkrar ID var. Mövcud xidmətlər saxlanıldı.');
+   let verified=0;
    for(let offset=0;offset<batch.length;offset+=500){
     const r=await t.query(`insert into ${S}panel_services(id,provider,title,category,platform,rate,currency)
      select id,provider,provider->>'name',provider->>'category',platform,rate,$2
@@ -126,8 +136,13 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
        or panel_services.provider->>'type' is distinct from excluded.provider->>'type' then false else panel_services.reviewed end,
       currency=excluded.currency,updated_at=now() returning (xmax=0) inserted`,[JSON.stringify(batch.slice(offset,offset+500)),balance.currency]);
     imported+=r.rows.filter(row=>row.inserted).length;
+    const check=await t.query(`select count(*)::int as n from ${S}panel_services s
+     join jsonb_to_recordset($1::jsonb) as x(id text,provider jsonb) on s.id=x.id
+     where s.provider-'presentation'=x.provider`,[JSON.stringify(batch.slice(offset,offset+500))]);
+    verified+=check.rows[0].n;
    }
-   await t.query(`update ${S}panel_services set available=false where available and not(id=any($1::text[]))`,[ids]);await t.query('commit');return {imported,total:ids.length,newServicesActive:false,currency:balance.currency,balance:String(balance.balance)};
+   if(verified!==services.length)throw fail(502,'Kataloq təsdiqlənmədi. Yenidən cəhd edin.');
+   await t.query(`update ${S}panel_services set available=false where available and not(id=any($1::text[]))`,[ids]);await t.query('commit');return {imported,verified,total:ids.length,newServicesActive:false,currency:balance.currency,balance:String(balance.balance)};
   }catch(e){await t.query('rollback');throw e;}finally{t.release();}
  }
  if(input?.action==='statuses'){
@@ -170,14 +185,15 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
  const info=labels(s);
  const title=String(input.title||'').trim().slice(0,500);
  if(!title||(title===s.provider.name&&info.needsEdit))throw fail(400,'Müştəri üçün Azərbaycan dilində ad yazın.');
- const category=String(input.category||info.category).trim().slice(0,300);
- const customCategory=category!==info.category||s.provider.presentation?.customCategory===true;
+ const category=String(input.category??'').trim().slice(0,300);
+ if(!category)throw fail(400,'Müştəriyə görünəcək kateqoriyanı yazın.');
+ const customCategory=true;
  const unit=Number(input.rateUnit||s.rate_unit||defaults.unit),fx=String(input.fx||s.fx||(s.currency==='USD'?defaults.usd:s.currency==='AZN'?'1':'')||''),pct=String(input.markupPercent||'0'),fixed=Number(input.markupFixedCents||0);if(![1,100,1000].includes(unit)||!decimal(fx)||Number(fx)<=0||!decimal(pct)||Number(pct)>10000||!Number.isSafeInteger(fixed)||fixed<0)throw fail(400,'Qiymət vahidi və qazanc əlavəsi düzgün deyil.');const cost=panelAmount(s.rate,fx,1,1),sale=input.saleCents?Number(input.saleCents):Number((BigInt(cost)*(10000000000n+scaled(pct))+9999999999n)/10000000000n)+fixed;const next={...s,rate_unit:unit,fx,sale_cents:sale,reviewed:input.reviewed===true};const reason=panelBlock(next);if(input.active===true&&(!next.reviewed||!String(input.reviewNote||'').trim()||!sale||!s.available||reason))throw fail(400,reason||'Xidməti yoxlayıb qiyməti təsdiqləyin.');if(!Number.isSafeInteger(sale)||sale<1)throw fail(400,'Satış qiymətini qəpiklə daxil edin.');
- const presentation={serviceName:String(input.serviceName||title).trim().slice(0,500),publicTitle:title,customCategory,recommended:input.recommended===true,sortOrder:Number(input.sortOrder||0),startTime:String(input.startTime||'').trim().slice(0,100),refillTime:String(input.refillTime||'').trim().slice(0,100)};
+ const presentation={serviceName:s.provider.presentation?.serviceName,publicTitle:title,customCategory,recommended:input.recommended===true,sortOrder:Number(input.sortOrder||0),startTime:String(input.startTime||'').trim().slice(0,100),refillTime:String(input.refillTime||'').trim().slice(0,100)};
  if(!Number.isSafeInteger(presentation.sortOrder)||presentation.sortOrder<0)throw fail(400,'Sıra müsbət tam ədəd olmalıdır.');
  await c.query(`update ${S}panel_services set provider=jsonb_set(provider,'{presentation}',$14::jsonb),title=$2,platform=$3,category=$4,description=$5,rate_unit=$6,fx=$7,sale_cents=$8,markup_percent=$9,markup_fixed_cents=$10,reviewed=$11,review_note=$12,active=$13,updated_at=now() where id=$1`,[s.id,title,normalizePlatform(input.platform||info.platform).slice(0,80),customCategory?category:s.category,String(input.description||'').slice(0,5000),unit,fx,sale,pct,fixed,next.reviewed,String(input.reviewNote||'').slice(0,500),input.active===true,presentation]);}
  if(input?.action==='save')return {saved:true};
- const categories=(await index(c)).map(({pairs,...g})=>g);
+ const categories=await index(c);
  const pricing=await priceDefaults(c);
  const active=(await c.query(`select count(*)::int as n from ${S}panel_services s
   where active and available and reviewed and rate_unit is not null and fx is not null and sale_cents>0 and ${enabled}
