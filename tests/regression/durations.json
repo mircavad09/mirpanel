@@ -79,6 +79,7 @@
  "tests/regression/ms1-site.test.mjs": 22.1,
  "tests/regression/ms1-support.test.mjs": 9.5,
  "tests/regression/sb2-cart.test.mjs": 20,
+ "tests/regression/cx1-mail.test.mjs": 60,
  "tests/regression/netflix-legacy-conversion.test.mjs": 0.6,
  "tests/regression/netflix-monthly-refund-quote.test.mjs": 1.6,
  "tests/regression/netflix-room-block-details.test.mjs": 0.1,

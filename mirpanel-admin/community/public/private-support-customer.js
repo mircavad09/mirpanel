@@ -392,5 +392,8 @@ export function mountPrivateSupport(host){
    if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
   }
  }catch{}
- void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();takeDraft();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp||wantedCard)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();if(wantedCard&&data.authenticated===false)guestGate(true);});
+ // Signing in returns to /?support=<id> without loading the page again: open that conversation, once.
+ let openedLink='';
+ window.addEventListener('mirpanel:route-ready',()=>{const id=new URLSearchParams(location.search).get('support');if(stopped||!/^[a-f0-9-]{36}$/i.test(id||'')||id===openedLink||!(account||data.authenticated))return;openedLink=id;window.dispatchEvent(new CustomEvent('mirpanel:support-thread',{detail:{threadId:id}}));if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.authenticated)openedLink=requested;takeDraft();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp||wantedCard)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();if(wantedCard&&data.authenticated===false)guestGate(true);});
 }

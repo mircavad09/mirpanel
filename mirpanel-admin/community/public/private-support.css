@@ -363,6 +363,26 @@
  .ps-chat-overview>:is(span,button){flex:none}
  .ps-overview-label{display:none}
 }
+/* CX-1: "E-poçtla xəbər ver" stands at the right end of the same line. */
+.ps-chat-overview.is-mail-only:empty{display:none}
+.ps-mail{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
+.ps-mail .ps-mail-tell{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:34px;margin:0;padding:6px 13px;border:1px solid #6e581f;border-radius:10px;background:#1c1a13;color:#f0ca61;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none}
+.ps-mail .ps-mail-tell:hover{background:#28230f}
+.ps-mail .ps-mail-tell:disabled{opacity:.6;cursor:default}
+.ps-mail .ps-mail-tell svg{width:16px;height:16px;color:inherit}
+.ps-mail-note{display:inline-flex;align-items:center;gap:7px;min-width:0;min-height:34px;color:#a4a9b3;font-size:12.5px}
+.ps-mail-note>span{overflow:hidden;text-overflow:ellipsis}
+.ps-mail-note svg{width:16px;height:16px;color:inherit}
+@media(width < 768px){
+ .ps-mail{position:sticky;right:0;background:#131418}
+ .ps-mail .ps-mail-tell{width:44px;min-height:38px;padding:0}
+ .ps-mail .ps-mail-tell span{display:none}
+ .ps-mail[data-state=sent] .ps-mail-note{width:44px;justify-content:center;color:#7fd09a}
+ .ps-mail[data-state=sent] .ps-mail-note span{display:none}
+ /* A reason is words, so it gets its own line under the same row. */
+ .ps-chat-overview.has-mail-note{flex-wrap:wrap;overflow-x:visible}
+ .has-mail-note .ps-mail{position:static;flex:1 1 100%;justify-content:space-between;white-space:normal}
+}
 .private-support-desk.ps-staff-chat .ps-filters button[aria-pressed=true]{background:#f5c400;color:#111}
 .ps-staff-chat .ps-filters button[aria-pressed=true] .ps-tab-count{background:rgba(0,0,0,.18);color:#111;animation:none}
 .ps-staff-chat .ps-search{position:relative}
