@@ -165,7 +165,7 @@ test('sellers: compact page top and order cards',{timeout:240000},async t=>{
   const {page,errors,answers,close}=await start('seller',width,viewer),other=viewer==='Sultan'?'Hammad':'Sultan',phone=width===390;
   const card=n=>page.locator(`.sellerOrderCard[data-payment-order-id="sk1-${n}"]`),view=page.locator('.sellerOrders');
   assert.equal(flat(await view.locator('h2').first().innerText()),'Orders');
-  const tabs=view.locator('[data-seller-tab]');assert.deepEqual((await texts(tabs)).map(x=>x.replace(/\s*\d+\s*/,'')),['Pending','Delivered','All','Cancelled']);
+  const tabs=view.locator('[data-seller-tab]');assert.deepEqual((await texts(tabs)).map(x=>x.replace(/\s*\d+\s*/,'')),['Orders','Waiting for date','Delivered','All','Cancelled']);
   assert.equal(new Set((await boxes(tabs)).map(r=>r.y)).size,1,'one row');
   const sum=await boxes(view.locator('.sellerCurrentReport .sellerOrderMetric'));assert.equal(sum.length,4);assert.equal(new Set(sum.map(r=>r.y)).size,1);assert.ok((await boxes(view.locator('.sellerCurrentReport')))[0].h<=62,'a thin row');
   const refresh=view.getByRole('button',{name:'Refresh'}),before=answers.filter(x=>x[0]==='/api/team/seller-orders').length;await refresh.click();
@@ -177,7 +177,7 @@ test('sellers: compact page top and order cards',{timeout:240000},async t=>{
   assert.doesNotMatch(answers.filter(x=>x[0]==='/api/team/seller-orders').map(x=>x[1]).join(''),/numune@example|Numune2027/);assert.equal(answers.some(x=>/sk1-[13]\/delivered/.test(x[0])),false,'an order that is not taken never asks for the login');
   // Yours.
   const mine=card(2);assert.match(await mine.innerText(),/Yours/);assert.match(await mine.innerText(),/\d\d:\d\d/);assert.match(await mine.innerText(),/Customer replied/);assert.match(await mine.innerText(),/No action in 30 min/);
-  assert.deepEqual(await texts(mine.locator('.moActions .btn')),['Deliver','Report problem','Pass to '+other]);
+  assert.deepEqual(await texts(mine.locator('.moActions .btn')),['Deliver','Not expired yet','Report problem','Pass to '+other]);
   assert.equal(await mine.locator('.moBox button').count(),1);await mine.locator('.moBox button').click();assert.deepEqual(await copied(page),['aysel.numune@example.com\nNumune2027']);
   assert.doesNotMatch(await mine.innerText(),/\$|Sale|Profit/,'a Spotify card never shows a price');
   assert.match(await card(3).innerText(),new RegExp(other+' is working'));assert.equal((await boxes(card(3).locator('.moBox'))).length,0);assert.equal(await card(3).locator('.moActions .btn').count(),0);
@@ -193,7 +193,10 @@ test('sellers: compact page top and order cards',{timeout:240000},async t=>{
   assert.deepEqual((await texts(both.locator('.moPay>div'))).map(flat),['Sale$4.30','Cost$2.90','Profit$1.40'],'the sum of the order');
   for(const button of await both.locator('.moBox button').all())await button.click();assert.deepEqual(await copied(page),['iki.a@example.com\nIki-A','iki.b@example.com\nIki-B']);
   assert.equal((await boxes(card(9).locator('.moBox'))).length,0,'no login, no box');
-  for(const n of [1,2,5,6,7,8,9]){const list=await boxes(card(n).locator('.moActions .btn'));oneColumn(list,'card '+n);if(phone)assert.ok(list.every(r=>r.h>=40));}
+  for(const n of [1,2,5,6,7,8,9]){const list=await boxes(card(n).locator('.moActions .btn'));
+   // SS-1: on a phone the two rarer buttons of a taken Spotify order share the last row.
+   if(phone&&n===2){const [deliver,early,report,pass]=list;oneColumn([deliver,early],'card 2');assert.ok(early.b<=report.y&&report.y===pass.y&&report.r<=pass.x&&Math.abs(report.w-pass.w)<=1&&pass.r<=deliver.r+1,'card 2 last row');}
+   else oneColumn(list,'card '+n);if(phone)assert.ok(list.every(r=>r.h>=40));}
   assert.deepEqual(await layout(page,'.sellerOrderCard'),[]);
   const words=await view.innerText();assert.doesNotMatch(words,EMOJI);assert.doesNotMatch(words,/[əƏşŞğĞıİ]/,'English only');
   await mine.locator('.paymentOrderCardToggle').click();await refresh.click();await page.waitForTimeout(400);

@@ -1,3 +1,5 @@
+import {activeWaits} from './team/spotify-wait.mjs';
+import {waitOrderText} from './team/spotify-wait-text.mjs';
 import {paymentStatus} from './payment-status.mjs';
 import {orderSubscriptionExpired,scheduledOrderExpiries} from './community/subscription-expiry.mjs';
 import {latestProblemDelivery} from './community/problem-stock.mjs';
@@ -163,6 +165,7 @@ export function createAccountOrders({security,store,resolve}){
    if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
    let refundEvidence;if(s.refundEvidence)try{refundEvidence=await s.refundEvidence(terminal.map(o=>o.id));}catch{refundEvidence=new Map();}
    const products=new Map((catalog?.products||[]).map(p=>[p.id,p]));
+   const waits=s.deliveryDatabase?await activeWaits(s.deliveryDatabase,page):new Map();
    const renewalLinks=await paidRenewalLinks(s.deliveryDatabase,s.userId,page.map(o=>o.order_code));
    const flows=!deliveries&&page.length&&store.workforceOrders?await store.workforceOrders(page.map(o=>o.id)):new Map();
    const result={accountId:s.userId,orders:page.map(o=>{
@@ -175,7 +178,7 @@ export function createAccountOrders({security,store,resolve}){
     const scheduledExpiry=exactExpiries.get(o.id);
     const expiresOn=o.legacy?o.service_expires_on:status==='completed'&&lines.length<=1&&records.some(d=>d.line_index===0)?
      (o.plan_stop_snapshot?.kind==='netflix_monthly_conversion'?o.plan_stop_snapshot.expiresOn:scheduledExpiry?bakuDate(scheduledExpiry):safeCalendarDate(o.service_expires_on))||null:null;
-    return {id:o.id,subscriptionEnded:expired,...(archivedCompletion?{archivedCompletion:true}:{}),...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
+    return {id:o.id,subscriptionEnded:expired,...(waits.has(o.id)&&status==='preparing'?{waitText:waitOrderText(waits.get(o.id))}:{}),...(archivedCompletion?{archivedCompletion:true}:{}),...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
      const item=snap.items[i],current=products.get(x.productId);
      const lineDeliveries=records.filter(d=>d.line_index===i);
      const deliveredQuantity=lineDeliveries.reduce((n,d)=>n+d.quantity,0);

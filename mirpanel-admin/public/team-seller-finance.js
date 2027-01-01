@@ -11,7 +11,7 @@ const label=(s,n)=>{const l=el('label',s);l.append(n);return l;};
 const mounted=new WeakSet();
 let sellerOrderViewId=0;
 function stylesheet(){
- if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=sk-1';document.head.append(css);}
+ if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=ss-1';document.head.append(css);}
 }
 export function sellerCopy(value,{label='Copy',copied='Copied',failed=()=>{}}={}){
  stylesheet();
@@ -128,8 +128,10 @@ export function mountSellerOrderTabs(host,request=financeApi){
  status.setAttribute('role','status');
  const tt=(k,az)=>teamLocale()?.settings(k)??az;
  const tx=(k,az)=>teamLocale()?.sellerOrders?.(k)??az;
- const tabs=[['pending','Gözləyir'],['today','Təhvil verilib'],['all','Hamısı'],['cancelled','Ləğv']];
- const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('span',tx(key,az)),el('b','—'));node.dataset.sellerTab=key;nav.append(node);return node;});
+ // Sellers of own-account Spotify have the date tab beside "Orders"; the others keep the tabs they know.
+ let dated=false;const tabName=(key,az)=>tx(key==='pending'&&dated?'ordersTab':key,az);
+ const tabs=[['pending','Gözləyir'],['waiting','Tarix gözləyir'],['today','Təhvil verilib'],['all','Hamısı'],['cancelled','Ləğv']];
+ const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('span',tabName(key,az)),el('b','—'));node.dataset.sellerTab=key;node.hidden=key==='waiting';nav.append(node);return node;});
  const search=el('input');search.type='search';search.name='search';search.maxLength=80;
  let current='pending',turn=0,seenPending=null,product='',timer,page=1;
  let pagination,visibleQuery='';
@@ -306,6 +308,32 @@ export function mountSellerOrderTabs(host,request=financeApi){
    paint();
   }).catch(()=>{});
  }
+ // "Not expired yet": the day the customer's own plan ends. The server checks the same limits again.
+ function openWaitDate(o,chosen=null){
+  const dayMs=86400000,today=dayKey.format(new Date()),shift=n=>new Date(Date.parse(today)+n*dayMs).toISOString().slice(0,10);
+  const dlg=el('dialog',null,'spotifyClaimModal spotifyWaitModal'),title=el('h3','When does the current plan end?'),choices=el('div',null,'spotifyWaitChoices'),picker=el('label',null,'spotifyWaitPicker'),input=el('input'),note=el('p',null,'spotifyWaitNote'),error=el('p',null,'spotifyWaitError'),footer=el('div',null,'spotifyClaimActions');
+  dlg.dataset.orderId=o.id;title.id='seller-wait-title-'+viewId;dlg.setAttribute('aria-labelledby',title.id);error.setAttribute('role','alert');error.hidden=true;note.setAttribute('aria-live','polite');
+  input.type='date';input.min=shift(1);input.max=shift(60);input.setAttribute('aria-label','Pick a date');picker.append(input);picker.hidden=true;
+  let day=null,busy=false;
+  const options=[['Tomorrow',shift(1)],['In 2 days',shift(2)],['In 3 days',shift(3)],['Other',null]];
+  const paint=(other=false)=>{
+   [...choices.children].forEach((node,i)=>node.setAttribute('aria-pressed',String(i===3?other:!other&&options[i][1]===day)));
+   picker.hidden=!other;choices.children[3].lastElementChild.textContent=other&&day?cardDate(day,true):'Pick a date';
+   note.textContent=day?'The customer gets a site message and an email. The order comes back to Orders on '+cardDate(day,true)+'.':'Pick a date up to 60 days ahead.';
+   confirm.disabled=busy||!day||day===chosen;cancel.disabled=busy;
+  };
+  const cancel=b('Cancel',()=>dlg.close()),confirm=b('Confirm',async()=>{
+   if(busy||!day)return;
+   busy=true;error.hidden=true;paint(!picker.hidden);
+   try{await request('/api/team/spotify-orders/'+encodeURIComponent(o.id)+'/wait',{endsOn:day});dlg.close();await read();}
+   catch(e){busy=false;error.textContent=e.message||'Order action unavailable';error.hidden=false;paint(!picker.hidden);}
+  });
+  for(const [name,value] of options){const node=b('',()=>{if(busy)return;day=value||(input.value&&input.checkValidity()?input.value:null);paint(!value);if(!value)input.focus();});node.append(el('strong',name),el('small',value?cardDate(value,true):'Pick a date'));choices.append(node);}
+  input.onchange=input.oninput=()=>{day=input.value&&input.checkValidity()?input.value:null;paint(true);};
+  confirm.classList.add('primary');footer.append(cancel,confirm);dlg.append(title,el('p','№ '+o.code+' · Spotify Premium','spotifyWaitOrder'),choices,picker,note,error,footer);
+  const other=chosen&&!options.some(([,value])=>value===chosen);day=chosen||shift(1);if(other)input.value=chosen;paint(!!other);
+  dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
+ }
  function cardDate(value,en=english()){
   if(!value||!Number.isFinite(Date.parse(value)))return '—';
   const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -393,9 +421,11 @@ export function mountSellerOrderTabs(host,request=financeApi){
   };
   if(o.spotifyClaim){
    const claim=o.spotifyClaim,line=o.lines[0],index=line.index??0;
-   const icons={take:'M12 3v10M8 7l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',lock:'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',clock:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18'};
-   const tag=el('span',claim.waiting?'Waiting for customer':claim.mine?'Yours':claim.handler?claim.handler+' is working':'New','statusPill spotifyClaimTag '+(claim.waiting?'is-waiting':claim.mine||!claim.handler?'status-preparing':''));
-   const time=el('span',claim.waiting?'timer paused':when(o.createdAt,true),'moWhen spotifyClaimTime');
+   const icons={take:'M12 3v10M8 7l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',lock:'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',check:'m5 12 4 4L19 6',alert:'M12 4 2.8 20h18.4zM12 10v4M12 17h.01',swap:'M4 8h13l-3-3M20 16H7l3 3',calendar:'M7 3v4M17 3v4M4 6h16v14H4zM4 11h16',mail:'M3 6h18v13H3zM3 7l9 7 9-7',info:'M12 11v5M12 8h.01M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18',clock:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18'};
+   const wait=claim.wait,ready=!claim.handler&&claim.readyOn,left=wait?Math.round((Date.parse(wait.endsOn)-Date.parse(dayKey.format(new Date())))/86400000):0;
+   const tag=el('span',wait?'Ends '+(left<=1?'tomorrow':'in '+left+' days'):ready?'Ready to renew':claim.waiting?'Waiting for customer':claim.mine?'Yours':claim.handler?claim.handler+' is working':'New','statusPill spotifyClaimTag '+(wait?'is-dated':claim.waiting?'is-waiting':claim.mine||!claim.handler?'status-preparing':''));
+   const time=el('span',wait?'Back on '+cardDate(wait.endsOn,true):ready?(ready===dayKey.format(new Date())?'Today · ':'')+cardDate(ready,true):claim.waiting?'timer paused':when(o.createdAt,true),'moWhen spotifyClaimTime');
+   if(wait)time.prepend(svg(icons.calendar));
    const card=frame(o,{pills:[tag],time,key:o.id+':spotify',onOpen:()=>{if(claim.mine)void readAccounts().catch(()=>{});}}),{main,actions}=card;box=card.box;box.classList.add('spotifyClaimCard');
    if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);card.head.after(bar);time.classList.toggle('isClock',claim.mine);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(svg(icons.clock),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else{
     tick();
@@ -409,18 +439,17 @@ export function mountSellerOrderTabs(host,request=financeApi){
    }},1000);}
    main.append(goods(o.lines,()=>'Spotify Premium (Own account)'));
    const hint=(text,cls='spotifyClaimHint')=>main.append(el('div',text,cls));
-   if(claim.mine){const accounts=el('div',null,'moAccounts'),account=el('section',null,'moBox moOwn sellerCredentialHost');credentialHosts[index]=account;fillAccount(account,line.account);accounts.append(account);main.append(accounts);}
+   if(claim.mine&&!wait){const accounts=el('div',null,'moAccounts'),account=el('section',null,'moBox moOwn sellerCredentialHost');credentialHosts[index]=account;fillAccount(account,line.account);accounts.append(account);main.append(accounts);}
    if(claim.exclusiveUntil>Date.now())hint('Only you can see this for '+Math.ceil((claim.exclusiveUntil-Date.now())/60000)+' min');
    if(claim.customerRepliedAt)hint('Customer replied · '+completionTime.format(new Date(claim.customerRepliedAt)),'spotifyClaimReply');
+   const noted=(kind,text,cls)=>{const node=el('div',null,'spotifyClaimHint spotifyClaimNote '+cls);node.append(svg(icons[kind]),el('span',text));main.append(node);};
    const button=(label,kind,fn)=>{const control=b('',fn);if(icons[kind])control.append(svg(icons[kind]));control.append(document.createTextNode(label));return control;};
    const act=async(action,control)=>{if(control)control.disabled=true;try{await request('/api/team/spotify-orders/'+encodeURIComponent(o.id)+'/'+action,{});await read();}catch(error){status.textContent=error.message||'Order action unavailable';if(control)control.disabled=false;}};
-   if(!claim.handler){const take=button('Take order','take',()=>{
-    if(!claim.previousHandler)return act('take',take);
-    const dialog=el('dialog',null,'spotifyClaimModal'),controls=el('div',null,'spotifyClaimActions');
-    controls.append(b('Cancel',()=>dialog.close()),b('Take order',()=>{dialog.close();return act('take',take);}));
-    dialog.append(el('p',claim.previousHandler+' already worked on this order. Premium may already be paid. Check with admin before you pay.'),controls);
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
-   });take.classList.add('primary');actions.append(take);hint('Take the order to see the login');}
+   if(claim.mine&&!wait&&!claim.waiting&&claim.previousHandler)noted('info',claim.previousHandler+' opened this order before. Check that Premium is not already active.','spotifyClaimBefore');
+   if(wait){
+    if(wait.noticedAt)noted('mail','Customer was notified · '+completionTime.format(new Date(wait.noticedAt)),'spotifyClaimNoticed');
+    const change=button('Change date','calendar',()=>openWaitDate(o,wait.endsOn));change.dataset.spotifyHalf='';actions.append(change);
+   }else if(!claim.handler){const take=button('Take order','take',()=>{collapsed.delete('pending:'+o.id+':spotify');return act('take',take);});take.classList.add('primary');actions.append(take);hint('Take the order to see the login');}
    else if(!claim.mine){const lock=el('div',null,'spotifyClaimLocked');lock.append(svg(icons.lock),document.createTextNode('Locked'));actions.append(lock);}
    else if(claim.waiting)hint('Order stays with you. Customer is notified on site + Gmail.');
    else{
@@ -434,11 +463,12 @@ export function mountSellerOrderTabs(host,request=financeApi){
      const submit=b('Report problem',async()=>{submit.disabled=true;try{if(selected)await request('/api/team/spotify-orders/'+o.id+'/free',{});else await request('/api/team/orders/'+o.id+'/problem',{reason:'password',note:'Spotify şifrəniz yanlışdır, zəhmət olmasa yeni şifrəni göndərin.',productLineId:o.id+':'+index+':0'});dlg.close();await read();}catch(error){notice.hidden=false;notice.textContent=error.message||'Order action unavailable';submit.disabled=false;}});
      footer.append(b('Cancel',()=>dlg.close()),submit);dlg.append(title,choices,notice,footer);document.body.append(dlg);choose(false);dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
     });
-    actions.append(deliver,report);
-    if(!claim.permanent&&claim.other){const pass=button('Pass to '+claim.other,'swap',()=>act('pass',pass));actions.append(pass);}
+    const early=button('Not expired yet','calendar',()=>openWaitDate(o));early.classList.add('moGold');early.dataset.spotifyWait='';
+    actions.append(deliver,early,report);
+    if(!claim.permanent&&claim.other){const pass=button('Pass to '+claim.other,'swap',()=>act('pass',pass));pass.dataset.spotifyHalf=report.dataset.spotifyHalf='';actions.append(pass);}
     hint('No action in 30 min → '+(claim.permanent?'order stays with you':'order becomes free again'));
    }
-   if(claim.mine){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}});observer.observe(box);}
+   if(claim.mine&&!wait){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}});observer.observe(box);}
    return box;
   }
   const live=['pending','info'].includes(o.state),several=o.lines.length>1,completedToday=current==='today'&&o.completedAt;
@@ -539,7 +569,8 @@ export function mountSellerOrderTabs(host,request=financeApi){
     seenPending=ids;
    }
    const count=n=>new Intl.NumberFormat(english()?'en-US':'az-AZ').format(n??0);
-   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=tx(key,az);button.lastElementChild.textContent=count(d.counts[key]);});
+   dated=d.options.products.some(p=>p.id==='spotify');
+   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=tabName(key,az);button.hidden=key==='waiting'&&!dated;button.lastElementChild.textContent=count(d.counts[key]);});
    chips.replaceChildren(...[['',tx('allProducts','Bütün məhsullar')],...d.options.products.map(p=>[p.id,p.title])].map(([key,title])=>{
     const button=b(title,()=>{product=key;page=1;void read();});button.setAttribute('aria-pressed',String(product===key));return key?userData(button):button;
    }));

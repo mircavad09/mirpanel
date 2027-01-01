@@ -2288,8 +2288,29 @@ th {
 .spotifyClaimBar{height:2px;background:#24272c}.spotifyClaimBar i{display:block;height:2px;background:#f5c842}
 .spotifyClaimHint{color:#9aa0aa;font-size:12.5px;overflow-wrap:anywhere}
 .spotifyClaimReply{width:fit-content;padding:3px 9px;border-radius:20px;background:#12351f;color:#6fe39a;font-size:12.5px}
+.moOrder .statusPill.is-dated{background:#24272d;color:#c9cdd4}
+.spotifyClaimNote{display:flex;align-items:flex-start;gap:7px;color:#d8c48a}.spotifyClaimNote svg{flex:none;margin-top:1px}
+.spotifyWaitModal{padding:18px;background:#121418}.spotifyWaitModal h3{margin:0;font-size:17px}.spotifyWaitOrder{margin:4px 0 14px;color:#9aa0aa;font-size:13px}
+.spotifyWaitModal>.spotifyWaitChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.spotifyWaitChoices button[aria-pressed]{flex-direction:column;gap:2px;min-height:54px;margin:0;padding:6px 4px;text-align:center}
+.spotifyWaitChoices button[aria-pressed]::before{content:none}
+.spotifyWaitChoices button strong{font-size:14px}.spotifyWaitChoices button small{color:#9aa0aa;font-size:12px;font-weight:400}
+.spotifyWaitChoices button[aria-pressed=true]{border-color:#f5c842!important;background:#1d1a10!important;color:#f5c842!important}
+.spotifyWaitPicker{display:block;margin-top:10px}.spotifyWaitPicker[hidden]{display:none}.spotifyWaitPicker input{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid #3a3f4a;border-radius:10px;background:#0e1014;color:#e8e8ea;color-scheme:dark;font-size:16px}
+.spotifyWaitNote{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#1a1d22;color:#d5d8de;font-size:13px;line-height:1.5}
+.spotifyWaitError{margin:10px 0 0;color:#ff9aa3;font-size:13px}
+.spotifyWaitModal .spotifyClaimActions{display:grid;grid-template-columns:1fr 2fr;margin-top:12px}.spotifyWaitModal .spotifyClaimActions button{width:auto;min-height:44px;margin:0}
+.spotifyWaitModal .spotifyClaimActions .primary{border-color:#f5c842!important;background:#f5c842!important;color:#17140b!important}.spotifyWaitModal .spotifyClaimActions button:disabled{opacity:.5}
+@media(max-width:600px){.spotifyWaitModal>.spotifyWaitChoices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .spotifyClaimLocked{display:flex;align-items:center;gap:8px;color:#9aa0aa;font-size:13px}
 @container (max-width:700px){
  .spotifyClaimCard .moMain>.spotifyClaimHint,.spotifyClaimCard .moMain>.spotifyClaimReply{grid-column:1/-1!important}
  .spotifyClaimCard .moMain>.spotifyClaimHint:last-child{grid-column:1!important;align-self:center}
+}
+/* Phone: the seller's buttons stand under the product, the two rarer ones side by side. */
+@container (max-width:480px){
+ .spotifyClaimCard .moBody>.moActions{flex:1 1 100%;grid-column:1/-1!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;margin-top:4px}
+ .spotifyClaimCard .moActions>.btn{grid-column:1/-1}
+ .spotifyClaimCard .moActions>.btn[data-spotify-half]{grid-column:auto}
+ .spotifyClaimCard .moMain>.spotifyClaimHint:last-child{grid-column:1/-1!important}
 }

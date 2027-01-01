@@ -167,17 +167,17 @@
  }
  const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const stamp=at=>orderDate(at)+', '+clock.format(new Date(at));
- const claimLabels={received:'Sifariş gəldi','priority-ended':'5 dəqiqəlik üstünlük bitdi',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi','deliver-unit':'bir ədəd təhvil verdi'};
+ const claimLabels={received:'Sifariş gəldi','priority-ended':'5 dəqiqəlik üstünlük bitdi',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',wait:'müştərinin vaxtı hələ bitməyib:',returned:'vaxtı çatdı, sifariş satıcılara qayıtdı',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi','deliver-unit':'bir ədəd təhvil verdi'};
  function paintSteps(host,{claim,reportedBy,record,state}){
   const problems=record?.history||(state?.createdAt?[state]:[]);
-  const left=claim?.handler?claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi'):'';
+  const left=claim?.wait?(claim.handler?claim.handler+' · ':'')+claim.wait:claim?.handler?claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi'):'';
   const version=JSON.stringify([claim,left,reportedBy,problems,state?.readAt,state?.customerUpdated,state?.updatedAt]);
   if(host.dataset.version===version&&host.querySelector('[data-step]'))return;
   host.dataset.version=version;host.querySelectorAll('[data-step]').forEach(node=>node.remove());
   const add=(at,text,cls,extra)=>{const row=el('div',{'data-step':'',class:cls,'data-team-no-translate':''},el('time',{},at?stamp(at):''),el('span',{},text));if(extra)row.append(extra);host.append(row);};
   // The recorded seller steps already hold the arrival and the delivery.
   host.classList.toggle('hasClaim',!!claim?.history?.length);
-  for(const e of claim?.history||[])add(e.at,[e.actor,claimLabels[e.action]||e.action,e.other].filter(Boolean).join(' '),'spotifyClaimHistory');
+  for(const e of claim?.history||[])add(e.at,[e.actor,claimLabels[e.action]||e.action,e.endsOn||e.other].filter(Boolean).join(' '),'spotifyClaimHistory');
   if(left&&!/verildi$/.test(left))add(null,left,'spotifyClaimHistory');
   if(reportedBy)add(null,t('actor.reported')+': '+reportedBy,'teamProblemHistory');
   for(const x of problems){
@@ -227,6 +227,7 @@
    if(request&&s?.createdAt)paintRequest(request,s);
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
    if(pill&&!renewalRow){if(s&&!s.customerUpdated){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=problemText('Cavab gözlənilir','Waiting for reply');if(pill.textContent!==want)pill.textContent=want;pill.classList.add('status-info-waiting');}
+    else if(who?.spotifyClaim?.wait&&!terminal){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;pill.dataset.teamNoTranslate='';if(pill.textContent!==who.spotifyClaim.wait)pill.textContent=who.spotifyClaim.wait;pill.classList.remove('status-info-waiting');}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting');}}
    // Waiting orders cannot be delivered until the requested information arrives.
    for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}

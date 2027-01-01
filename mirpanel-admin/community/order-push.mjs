@@ -6,6 +6,9 @@ import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {customerStatus,deliveryRecords} from './order-delivery.mjs';
 import {ensureInfoChat,waitingInfo} from './order-info-chat.mjs';
+import {NOTICE_JOBS,ensureNoticePush} from './notice-push-store.mjs';
+import {waitStillTrue} from '../team/spotify-wait.mjs';
+import {waitPushText} from '../team/spotify-wait-text.mjs';
 
 const S='mirpanel_community.',D=S+'customer_push_devices',J=S+'customer_push_jobs',I=S+'customer_info_push_jobs';
 const hash=value=>createHash('sha256').update(value).digest('hex'),fail=(status,message)=>Object.assign(Error(message),{status});
@@ -82,7 +85,13 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    await ensureInfoPush(pool);
    const info=(await pool.query(`select j.request_id,j.password,j.order_code from ${I} j join ${D} d on d.endpoint_hash=j.endpoint_hash and d.user_id=j.user_id
     where j.id=$1 and j.user_id=$2 and d.session_id=$3`,[query.event,user,session])).rows[0];
-   return info&&(await waitingInfo(pool,[info.request_id])).size?{allowed:true,order:info.order_code,card:info.request_id,text:infoPushText(info.password,info.order_code)}:{allowed:false};
+   if(!info){
+    await ensureNoticePush(pool);
+    const notice=(await pool.query(`select j.kind,j.ref,j.order_code from ${NOTICE_JOBS} j join ${D} d on d.endpoint_hash=j.endpoint_hash and d.user_id=j.user_id
+     where j.id=$1 and j.user_id=$2 and d.session_id=$3`,[query.event,user,session])).rows[0];
+    return notice&&await noticeTrue(notice)?{allowed:true,...noticeWords(notice)}:{allowed:false};
+   }
+   return (await waitingInfo(pool,[info.request_id])).size?{allowed:true,order:info.order_code,card:info.request_id,text:infoPushText(info.password,info.order_code)}:{allowed:false};
   }
   limit(user);
   if(action==='disable'){
@@ -154,13 +163,16 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    select gen_random_uuid(),x.id,x.endpoint_hash,x.user_id,x.code,x.reason='password' from jsonb_to_recordset($1::jsonb) x(id uuid,reason text,code text,user_id text,endpoint_hash text)
    on conflict(request_id,endpoint_hash) do nothing`,[JSON.stringify(fresh)]);
  }
+ const noticeTrue=async job=>job.kind==='wait'&&waitStillTrue(pool,job.ref.orderId,job.ref.endsOn);
+ const noticeWords=job=>({order:job.order_code,text:waitPushText(job.ref.endsOn,job.order_code)});
  async function drain(){
-  await ensureOrderPush(pool);await ensureInfoPush(pool);await ensureInfoChat(pool);
+  await ensureOrderPush(pool);await ensureInfoPush(pool);await ensureInfoChat(pool);await ensureNoticePush(pool);
   if(!(await pool.query(`select 1 from ${D} limit 1`)).rowCount)return;
   await dropSignedOut();await syncSupport();await queue();await queueInfo();
   await sendJobs(J);
   const sent=await sendJobs(I,async job=>(await waitingInfo(pool,[job.request_id])).size>0);
   if(sent)console.info('ORDER_INFO_PUSH',JSON.stringify({sent}));
+  await sendJobs(NOTICE_JOBS,noticeTrue);
  }
  // `current`: asked again right before sending, because the answer or the delivery may have come first.
  async function sendJobs(table,current=async()=>true){

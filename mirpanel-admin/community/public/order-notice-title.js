@@ -4,6 +4,7 @@ export function orderNoticeTitle({kind,partial,lines,itemIndex,cents,reason}){
  if(kind==='info')return (ORDER_INFO[reason]||ORDER_INFO.other).title;
  if(kind==='balance')return cents<0?'Balansdan '+azn(cents)+' çıxıldı':'Balansa '+azn(cents)+' əlavə edildi';
  if(kind==='refund')return 'Geri ödəniş';
+ if(kind==='wait')return 'Hesabınızın vaxtı hələ bitməyib';
  const item=kind==='completed'&&itemIndex!=null?lines?.find(line=>line.itemIndex===itemIndex):null;
  if(item?.title)return item.title+' hazırdır';
  return {paid:'Ödəniş qəbul edildi',preparing:'Sifariş hazırlanır',completed:'Sifariş tamamlandı',replacement:'Əvəzləmə · Yeni hesab',

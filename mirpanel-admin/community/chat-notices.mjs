@@ -53,8 +53,15 @@ export async function publishSwapCard(c,{id,user,product,orderCode}){
  await c.query(`insert into ${S}support_chat_notices(id,user_id,kind,card) values($1,$2,'replacement',$3) on conflict(id) do nothing`,[id,user,{product,orderCode}]);
  await notifyCustomerThread(c,user);
 }
-const shape=r=>r.kind==='balance'?{id:'notice:'+r.id,kind:'balance',at:r.event_at,cents:Number(r.card.cents),after:Number(r.card.after)}:
+const shape=r=>r.kind==='wait'?{id:'notice:'+r.id,kind:'wait',at:r.event_at,orderId:r.card.orderId,orderCode:r.card.orderCode||null,endsOn:r.card.endsOn,text:r.card.text,lines:[{title:r.card.product,plan:'',quantity:1}]}:
+ r.kind==='balance'?{id:'notice:'+r.id,kind:'balance',at:r.event_at,cents:Number(r.card.cents),after:Number(r.card.after)}:
  {id:'notice:'+r.id,kind:'replacement',at:r.event_at,orderCode:r.card.orderCode||null,lines:[{title:r.card.product,plan:'',quantity:1}]};
+// Unread system notices that count on the chat badge, and a mark that tells an open window to read again.
+export async function waitNoticeState(db,user){
+ if(!user||!await installed(db))return {unread:0,mark:''};
+ const {rows}=await db.query(`select id,read_at is null fresh from ${S}support_chat_notices where user_id=$1 and kind='wait' order by event_at desc,id limit 10`,[user]);
+ return {unread:rows.filter(r=>r.fresh).length,mark:rows.map(r=>r.id.slice(0,8)+(r.fresh?'n':'r')).join('.')};
+}
 export async function chatNoticeCards(db,user,{page=0,id=null}={}){
  if(!user||!await installed(db))return [];
  const {rows}=await db.query(`select id,kind,event_at,card,read_at from ${S}support_chat_notices where user_id=$1 and ($2::uuid is null or id=$2)
@@ -142,5 +149,5 @@ export async function latestNoticeSql(db){
  ];
  return `latest_notice as materialized (select l.user_id,l.kind,l.at,l.ref,l.card,${t.notices?`coalesce(l.seen,exists(select 1 from ${S}support_chat_notice_reads r where r.user_id=l.user_id and r.notice_id=l.ref||':'||l.kind and r.read_at>=l.at))`:'coalesce(l.seen,false)'} "read"
    from (select distinct on(e.user_id) e.* from (${branches.join('\n   union all ')}) e where e.at is not null
-    order by e.user_id,e.at desc,array_position(array['balance','refund','replacement','cancelled','completed','info','paid'],e.kind),e.ref) l)`;
+    order by e.user_id,e.at desc,array_position(array['balance','refund','replacement','cancelled','completed','wait','info','paid'],e.kind),e.ref) l)`;
 }

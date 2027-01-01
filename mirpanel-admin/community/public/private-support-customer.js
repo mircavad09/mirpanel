@@ -4,7 +4,7 @@ import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlig
 import {staffSupportAfterHours,staffSupportDay,supportProblemConfirmation} from './support-staff-display.js?v=ss-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=ss-1';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=cb-1';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ss-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=ms-1';
@@ -94,7 +94,7 @@ export function mountPrivateSupport(host){
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },openHelp:()=>faq.openHelp(),open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=cb-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=ss-1';document.head.append(cardStyles);
  let orderCards=[],motionAccount=null,motionThread=null,orderMotion=createNoticeMotion(),balanceMotion=createNoticeMotion(),firstOrderFeed=true;
  let noticeWave=createNoticeWave();
  // Cards with a form keep their node while nothing about them changed, so a half-written answer survives new messages.
@@ -300,6 +300,8 @@ export function mountPrivateSupport(host){
    if(ok.includes(false))throw Error('ORDER_RECEIPT');
    if(epoch!==turn)return;
    for(const id of cards)readOrderCards.add(id);
+   // System notices count on the badge; once seen, the number is asked again.
+   if(cards.some(id=>id.startsWith('notice:')))void refresh();
    if(cards.some(id=>id.split('|')[0].endsWith(':info')))void refresh();
   })]:[]));
   if(results.some(result=>result.status==='rejected'))throw Error('READ_RECEIPT_RETRY');

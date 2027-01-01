@@ -25,6 +25,7 @@ import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {orderLines} from '../order-lines.mjs';
 import {bindNetflixRoom} from './netflix-room-stock.mjs';
 import {sellerAccountFields,updatedSellerAccount} from '../team/seller-order-account.mjs';
+import {isWaitMail,resolveWaitMail,spotifyWaitMail} from '../team/spotify-wait.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
@@ -596,7 +597,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    // The one-time reminder of an old request: answered, delivered or cancelled since then, so nothing is sent.
    const staleRequest=correction&&job.event_key.endsWith(':reminder')&&!(await waitingInfo(pool,[job.event_key.split(':')[1]])).size;
    if(staleRequest)reason='ORDER_INFO_REMINDER_STALE';
-   if(!staleRequest&&(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason||reasonOmitted(o.fulfillment_cancellation):job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o)))){
+   // Another date, a delivery or a cancellation came first: the letter about the old date stays unsent.
+   const waitNotice=isWaitMail(job),wait=waitNotice?await resolveWaitMail(pool,job,now().getTime()):null,staleWait=waitNotice&&!wait;
+   if(staleWait)reason='SPOTIFY_WAIT_STALE';
+   if(!staleRequest&&!staleWait&&(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason||reasonOmitted(o.fulfillment_cancellation):job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o)))){
     try{
      if(job.delivery_id&&passwordSecurity&&!job.legacy_id&&!cancellation&&!correction){
       const line=deliveryLines(o)[o.line_index],snap=o.checkout_snapshot?.items?.[o.line_index]??o.checkout_snapshot;
@@ -634,7 +638,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
       correctionMessage=reason==='password'?passwordCorrectionMail(mailOrder,origin,{note,security:passwordSecurity}):{user:{email:o.email},...problemMailMessage({orderCode:o.order_code,product:mailOrder.product_title,reason:reasonLabels(reason,note).az,notice:customerNotice(reason,{product:mailOrder.product_title}),link:origin+'/sifarislerim?order='+encodeURIComponent(o.order_code)})};
      }
      const problemReplacement=job.event_key.startsWith('replacement:problem:');
-     const message=problemReplacement?await problemStockMail(pool,passwordSecurity,o,job,origin):correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
+     const message=wait?spotifyWaitMail(job,wait,o.email,origin):problemReplacement?await problemStockMail(pool,passwordSecurity,o,job,origin):correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
      const transport=problemReplacement?replacementSend:send;
      const result=await transport('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
@@ -647,10 +651,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      reason=['TOKEN_TEMPORARY','TOKEN_REJECTED','AUTH_CONFIGURATION','SEND_RATE_LIMITED','SEND_DAILY_QUOTA','SEND_MONTHLY_QUOTA','SEND_REJECTED','TOPUP_PREVIEW_UNAVAILABLE'].includes(e.deliveryCode)?e.deliveryCode:'SEND_RESULT_UNKNOWN';
      delay=Math.max(Number(e.retryAfterMs)||0,providerPaused?Math.min(300000,30000*2**Math.min(job.attempts-1,4)):job.attempts*30000);
     }
-   }else if(o?.emailVerified&&!staleRequest){reason='PAYMENT_NOT_CONFIRMED';}
+   }else if(o?.emailVerified&&!staleRequest&&!staleWait){reason='PAYMENT_NOT_CONFIRMED';}
    await pool.query(`update ${M} set state=$2,reason=$3,provider_id=$4,next_at=now()+$5*interval '1 millisecond',updated_at=now(),attempts=attempts-case when $6 then 1 else 0 end,accepted_at=case when $2='accepted' then coalesce(accepted_at,now()) else accepted_at end where event_key=$1 and state='sending'`,[job.event_key,state,reason,provider,delay,notSent]);
    if(correction)console.info('CUSTOMER_ORDER_MAIL',job.event_key,state);
-   else if(['uncertain','failed'].includes(state)&&reason!=='SUBSCRIPTION_REMINDER_STALE')report(job.event_key,state,reason);
+   else if(['uncertain','failed'].includes(state)&&!['SUBSCRIPTION_REMINDER_STALE','SPOTIFY_WAIT_STALE'].includes(reason))report(job.event_key,state,reason);
   }
  }
  const wake=()=>running??=(Promise.resolve().then(()=>{lastRunAt=new Date().toISOString();return drain();}).then(()=>{lastSuccessAt=new Date().toISOString();}).catch(()=>{lastErrorAt=new Date().toISOString();console.warn('CUSTOMER_ORDER_MAIL_DATABASE_ERROR');}).finally(()=>{running=null;}));
