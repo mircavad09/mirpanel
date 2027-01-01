@@ -31,7 +31,9 @@ const guestViewKey=identity=>!identity.userId&&identity.guestHash?createHash('sh
 const seq=x=>/^\d{1,18}$/.test(String(x||'0'))?String(x||'0'):'0';
 import {supportFaq,faqEscalation} from './support-faq.mjs';
 const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.';
-export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
+export const SUPPORT_WELCOME='Salam, xoş gəlmisiniz! Sualınızı yazın, operator cavab verəcək.';
+// A message with the button that turns notifications on: the greeting carries it, an operator can send one.
+const NOTIFY_INVITE={kind:'notify'};
 import {AFTER_HOURS,publishAfterHoursNotice} from './support-after-hours.mjs';
 export {SUPPORT_AFTER_HOURS} from './support-after-hours.mjs';
 import {ensureReplyMail} from './support-reply-mail.mjs';
@@ -742,18 +744,19 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     if(!ordinaryProblem&&!resolved?.rowCount)throw fail(409,'Həll ediləcək yönləndirmə yoxdur.');
     if(ordinaryProblem)await resolveProblemReports(c,t,teamId||actor);
    }
-   else if(b.problemAction==='prompt'){
+   else if(['prompt','notify'].includes(b.problemAction)){
+    const payload=b.problemAction==='notify'?NOTIFY_INVITE:{kind:'prompt'};
     if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
     const text=bodyText(b.body);
     const prior=(await c.query(`select id,body,actor_id,problem_payload from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
-    if(prior&&(prior.body!==text||prior.actor_id!==actor||prior.problem_payload?.kind!=='prompt'))throw fail(409,'Mesaj açarı artıq istifadə olunub.');
+    if(prior&&(prior.body!==text||prior.actor_id!==actor||prior.problem_payload?.kind!==payload.kind))throw fail(409,'Mesaj açarı artıq istifadə olunub.');
     if(!prior){
      const saved=await message(c,t,'staff',text,b.clientId,actor,null,null,null,teamId||(role.owner?'owner':null));
-     await c.query(`update ${S}support_messages set problem_payload=$2 where id=$1`,[saved.id,{kind:'prompt'}]);
+     await c.query(`update ${S}support_messages set problem_payload=$2 where id=$1`,[saved.id,payload]);
      await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);
     }
    }else throw fail(400,'Əməliyyat düzgün deyil.');
-   result=await transcript(c,t,{},viewer);if(b.problemAction==='prompt')result.acceptedClientId=b.clientId;
+   result=await transcript(c,t,{},viewer);if(['prompt','notify'].includes(b.problemAction))result.acceptedClientId=b.clientId;
   }
   else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
@@ -848,8 +851,10 @@ async function welcomeSupport(c,t){
  const claimed=await c.query(`insert into ${S}support_first_open(user_id) values($1) on conflict do nothing`,[t.user_id]);
  if(!claimed.rowCount)return;
  const prior=(await c.query(`select exists(select 1 from ${S}support_messages m
-  join ${S}support_threads t on t.id=m.thread_id where t.user_id=$1 and  (m.sender in ('customer','staff') or m.sender='bot' and m.body like 'Salam%MirPanel%xoş gəlmisiniz%')) as prior`,[t.user_id])).rows[0].prior;
- if(!prior)await message(c,t,'bot',SUPPORT_WELCOME);
+  join ${S}support_threads t on t.id=m.thread_id where t.user_id=$1 and  (m.sender in ('customer','staff') or m.sender='bot' and (m.body like 'Salam%MirPanel%xoş gəlmisiniz%' or m.body=$2))) as prior`,[t.user_id,SUPPORT_WELCOME])).rows[0].prior;
+ if(prior)return;
+ const saved=await message(c,t,'bot',SUPPORT_WELCOME);
+ await c.query(`update ${S}support_messages set problem_payload=$2 where id=$1`,[saved.id,{...NOTIFY_INVITE,greeting:true}]);
 }
 
 // Insert only when the customer has no thread at all. Caller holds the identity advisory lock.

@@ -123,7 +123,7 @@ export function problemMessage(message,{openForm,openOrder,preview,customer=fals
  if(!report||message.deleted_at)return null;
  if(report.kind==='prompt'){
   if(!openForm)return null;
-  const open=button('',()=>openForm(message.id),'mp-problem-open');open.append(icon(icons.box,17),el('span','Məhsullarıma bax'),icon(icons.next,15));return open;
+  const open=button('',()=>openForm(message.id),'mp-problem-open'+(message.formSent?'':' is-calling'));open.append(icon(icons.box,17),el('span','Məhsulu seç'),icon(icons.next,15));return open;
  }
  if(report.kind!=='report')return null;
  if(customer){

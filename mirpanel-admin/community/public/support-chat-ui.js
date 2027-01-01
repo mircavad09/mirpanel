@@ -1,17 +1,17 @@
 import {mountSupportLinkPicker,appendSupportLinks} from './support-link-picker.js?v=support-y-3';
 import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
-import {problemMessage} from './support-problem-ui.js?v=ms-1';
-import {supportAwayTitle,supportAwayText,supportProblemConfirmation,supportProblemPrompt} from './support-staff-display.js?v=ms-1';
+import {problemMessage} from './support-problem-ui.js?v=ss-1';
+import {supportAwayTitle,supportAwayText,supportProblemConfirmation,supportProblemPrompt} from './support-staff-display.js?v=ss-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=cb-1';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=ss-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=kl-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=kl-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=ss-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=ss-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',wrench:'M14.7 6.3a4.2 4.2 0 0 0-5.5 5.3L3.5 17.3a2.3 2.3 0 0 0 3.2 3.2l5.7-5.7a4.2 4.2 0 0 0 5.3-5.5L15 12l-3-3z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
+const ICONS={bell:'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0',emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',wrench:'M14.7 6.3a4.2 4.2 0 0 0-5.5 5.3L3.5 17.3a2.3 2.3 0 0 0 3.2 3.2l5.7-5.7a4.2 4.2 0 0 0 5.3-5.5L15 12l-3-3z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICONS[name]+'"/></svg>';
 // A grey line icon before the words of a quick reply; never a coloured emoji.
 const withIcon=(node,name)=>{if(name){node.insertAdjacentHTML('afterbegin',icon(name));node.classList.add('sc-with-icon');}return node;};
@@ -61,7 +61,7 @@ let draftResumed=false;
 // The composer on screen: a change saved by one that was rebuilt meanwhile is shown here.
 let refreshQuickReplies=null;
 export const resumeQuickReplyDraft=()=>{draftResumed=false;};
-export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null,linkCatalog=null}){
+export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null,inviteTemplate=null,linkCatalog=null}){
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
@@ -74,8 +74,13 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  const links=linkCatalog?mountSupportLinkPicker({form,tools,bar,state,load:linkCatalog,changed,paint,error}):null;
  const problemNote=problemTemplate?el('div',null,'sc-quote sc-problem-note'):null;
  if(problemNote){
-  const label=el('span','“Məhsullarıma bax” düyməsi əlavə olunacaq','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
+  const label=el('span','','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
   cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label','Problem formunu ləğv et');
+  problemNote.sync=()=>{
+   problemNote.hidden=!state.problemPrompt;const invite=state.problemPrompt==='notify';
+   label.textContent='“'+(invite?'Bildirişləri aktiv et':'Məhsulu seç')+'” düyməsi əlavə olunacaq';
+   cancel.setAttribute('aria-label',invite?'Bildiriş dəvətini ləğv et':'Problem formunu ləğv et');
+  };
   cancel.onclick=()=>{delete state.problemPrompt;changed();paint();text.focus({preventScroll:true});};
   problemNote.append(label,cancel);quote.after(problemNote);
  }
@@ -96,7 +101,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  const cancelEdit=()=>{if(!state.edit)return;text.value=state.edit.previous;delete state.edit;changed();paint();text.focus({preventScroll:true});};
  function paint(){
   links?.render();
-  if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}
+  if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.sync();}
   quote.replaceChildren();quote.hidden=!state.reply&&!state.edit;
   if(!quote.hidden){
    const box=el('div',null,'sc-quote-text'),m=state.reply,card=m?.order||m?.card;
@@ -130,12 +135,14 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  const fill=()=>form.classList.toggle('sc-has-text',!!text.value.trim()||!!state.file||!!state.links?.length);
  // Quick replies: popover above the box (bottom sheet on phones), search, "/" shortcut.
  let list=[],slash=false,active=0;
+ // Not plain text: each of these adds its own button to the message.
+ const special=[problemTemplate,inviteTemplate].filter(Boolean);
  const strip=quickStrip&&quick?el('div',null,'sc-quick-strip'):null;
  if(strip){strip.hidden=true;form.prepend(strip);}
  function drawStrip(){
   if(!strip||!form.isConnected||strip.hidden)return;
   const title=withIcon(el('strong',tr('chat.templates','Hazır mesajlar')),'bolt');
-  const chips=[...(problemTemplate?[problemTemplate]:[]),...list.filter(r=>r.personal)].map(r=>{
+  const chips=[...special,...list.filter(r=>r.personal)].map(r=>{
    const b=withIcon(el('button',r.text,'sc-quick-chip'),r.icon);b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r));return b;
   });
   if(personal()?.editable){
@@ -167,7 +174,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  let drawnKey='';
  function draw(filter){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),q=String(filter||'').toLocaleLowerCase();
   // Same filter, same rows, same mode: keep the buttons (a refresh must not swap them under a finger).
-  const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=[...(problemTemplate?[problemTemplate]:[]),...list].filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
+  const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=[...special,...list].filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
   found.forEach((x,i)=>{const b=withIcon(el('button',x.text,'sc-template'),x.icon);b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x));
    if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✏️','sc-template-tool'),del=el('button','🗑','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
     tap(edit,()=>editor(x));tap(del,async()=>{if(del.disabled)return;del.disabled=true;try{await personal().remove(x.id);list=list.filter(y=>y.id!==x.id);drawnKey='';draw('');await refreshQuickReplies();}catch(e){error(e.message);del.disabled=false;}});row.append(b,edit,del);items.append(row);}
@@ -213,7 +220,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
    // Show it at once (no wait for the reload), then confirm from the server.
    if(saved?.id)list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list.filter(x=>x.id!==saved.id),{id:saved.id,text:saved.text,personal:true}];if(state.templateDraft)return;draft.close();await refreshQuickReplies();}catch(err){draft.saving=false;draft.problem=err.message;draft.paint();}};}
  function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
- function pick(item){const problem=item===problemTemplate;if(problem){if(state.edit)cancelEdit();if(state.file){error('Problem formunu göndərməzdən əvvəl faylı silin.');return;}state.problemPrompt=true;}else delete state.problemPrompt;const value=problem?item.body:item.text;text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
+ function pick(item){const problem=special.includes(item);if(problem){if(state.edit)cancelEdit();if(state.file){error((item===inviteTemplate?'Bildiriş dəvətini':'Problem formunu')+' göndərməzdən əvvəl faylı silin.');return;}state.problemPrompt=item===inviteTemplate?'notify':true;}else delete state.problemPrompt;const value=problem?item.body:item.text;text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+opts.length)%Math.max(1,opts.length);opts.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));opts[active]?.scrollIntoView({block:'nearest'});return true;}
   if(e.key==='Enter'&&opts[active]){e.preventDefault();opts[active].click();return true;}return false;}
@@ -221,12 +228,12 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   // A replaced composer shares its state with the new one: it must stop listening, not close the list open there.
   const outside=e=>{if(!form.isConnected){document.removeEventListener('pointerdown',outside);return;}if(sheet&&!sheet.hidden&&!sheet.contains(e.target)&&!quick.contains(e.target)&&e.target!==text)closeSheet();};
   document.addEventListener('pointerdown',outside);}
- text.rows=1;text.addEventListener('input',()=>{if(problemNote){if(!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}changed();fill();text.style.height='auto';text.style.height=Math.min(112,text.scrollHeight)+'px';
+ text.rows=1;text.addEventListener('input',()=>{if(problemNote){if(!text.value.trim())delete state.problemPrompt;problemNote.sync();}changed();fill();text.style.height='auto';text.style.height=Math.min(112,text.scrollHeight)+'px';
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
  if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});refreshQuickReplies=reloadList;takeKeptDraft();if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
- paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;delete state.links;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.links?.length?{links:snapshot.links.map(x=>({type:x.type,id:x.id}))}:{}),...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
+ paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;delete state.links;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:snapshot.problemPrompt==='notify'?'notify':'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.links?.length?{links:snapshot.links.map(x=>({type:x.type,id:x.id}))}:{}),...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};
 const copyStates=new Map();
@@ -288,7 +295,7 @@ export function openLightbox(url,name){
 }
 // Team member photos: sent once per author (data:image/webp), reused for that author's later messages.
 const teamPhotos=new Map();
-export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null,problemForm,problemOrder,staffLink,linkCatalog}){
+export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null,problemForm,notifyInvite,problemOrder,staffLink,linkCatalog}){
  if(m.authorKey&&/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(m.authorAvatar||''))teamPhotos.set(m.authorKey,m.authorAvatar);
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=rowNode||el('article');
@@ -330,6 +337,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  }
  const customerReport=own&&m.sender==='customer'&&m.problemPayload?.kind==='report'&&!m.deleted_at;
  const problem=problemMessage(m,{customer:customerReport,openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
+ if(m.problemPayload?.kind==='notify'&&!m.deleted_at&&notifyInvite)bubble.append(notifyInvite(m.problemPayload.greeting===true));
  if(customerReport&&problem){body.remove();row.classList.add('sc-problem-row');}
  if(m.problemPayload?.kind==='prompt'&&problemForm&&/^Zəhmət olmasa, problem olan məhsulu seçin\.$/.test(body.textContent))body.textContent=supportProblemPrompt;
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}

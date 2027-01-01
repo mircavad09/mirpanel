@@ -1,10 +1,13 @@
 // This browser's own notification state. Profilim and the chat switch both use it, so they never disagree.
 const encoded=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
 export const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
-export function pushObstacle(){
+// Apple phones offer notifications only to a site opened from the home screen.
+export function needsHomeScreen(){
  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
- const installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
- if(apple&&!installed)return 'iPhone-da əvvəlcə saytı ana ekrana əlavə edin';
+ return apple&&!(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
+}
+export function pushObstacle(){
+ if(needsHomeScreen())return 'iPhone-da əvvəlcə saytı ana ekrana əlavə edin';
  if(!pushSupported())return 'Bu brauzer bildirişləri dəstəkləmir';
  return Notification.permission==='denied'?'Brauzer bildirişləri bağlayıb. İcazəni brauzerin ayarlarından açın':'';
 }

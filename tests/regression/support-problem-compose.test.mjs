@@ -11,7 +11,7 @@ test('staff problem template is a draft until send, cancel or clearing removes i
  if(output)await mkdir(output,{recursive:true});
  const id='00000000-0000-4000-8000-000000000001';
  const prompt='Salam, hansı məhsulla bağlı kömək edək?';
- const note='“Məhsullarıma bax” düyməsi əlavə olunacaq';
+ const note='“Məhsulu seç” düyməsi əlavə olunacaq';
  const sends=[],messages=[];
  const thread={id,status:'in_progress',mode:'agent',assigned:true,staffReadSeq:'0',customerReadSeq:'0'};
  const snapshot=()=>({thread,messages,customerName:'Sınaq müştəri',canReply:true,canViewOrders:true,needsClaim:false,me:{team_author_id:'owner',name:'Sınaq admin'}});

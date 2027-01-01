@@ -18,8 +18,8 @@ const version='ms-1';
 const chatAssets=new Set(['cms-site.js','product-request.js','site-header.js','support-widget.js']);
 // SB-2 changed the cart and the place of the support button.
 const cartAssets=new Set(['cart-store.css','cart-store.js']);
-// CX-1 changed the customer chat, which the support button loads.
-const profileVersion=file=>cartAssets.has(file)?'sb-2':file==='support-widget.js'?'cx-1':chatAssets.has(file)?'kl-1':version;
+// SS-1 changed the customer chat and the support button that loads it.
+const profileVersion=file=>cartAssets.has(file)?'sb-2':file==='support-widget.js'?'ss-1':chatAssets.has(file)?'kl-1':version;
 // MS-1 changed the navigation file: the edge writes this version into every page it serves, whatever
 // the stored page says, and the file itself is never cached.
 const navigationVersion='ms-1';

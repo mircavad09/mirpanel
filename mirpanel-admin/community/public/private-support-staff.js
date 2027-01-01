@@ -3,12 +3,12 @@ import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-ca
 import {openSupportOrders,supportDate} from './support-orders.js?v=br-1a';
 import {supportProfilePanel} from './support-profile-panel.js?v=br-1a';
 import {supportLiveFeed,threadMark} from './support-live-client.js?v=ds-1';
-import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=kl-1';
-import {staffSupportDay,reactionPreview} from './support-staff-display.js?v=ms-1';
+import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ss-1';
+import {staffSupportDay,reactionPreview,supportNotifyInvite} from './support-staff-display.js?v=ss-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=pl-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=kl-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=ss-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -763,7 +763,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   send.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault();});
   if(!extraStates.has(selected))extraStates.set(selected,{});const composerId=selected,claimKeys=new Map();
   const composerThreadData=thread;const claimIfNeeded=async()=>{if(composerThreadData.thread.assigned)return;if(!claimKeys.has(composerId))claimKeys.set(composerId,crypto.randomUUID());await api('claim',{threadId:composerId,requestId:claimKeys.get(composerId)});composerThreadData.thread.assigned=true;composerThreadData.needsClaim=false;};
-  composer=supportComposer(form,text,{state:extraStates.get(selected),linkCatalog:()=>api('linkcatalog'),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'Problem formu',icon:'wrench',body:'Salam, hansı məhsulla bağlı kömək edək?'}});const currentComposer=composer;
+  composer=supportComposer(form,text,{state:extraStates.get(selected),linkCatalog:()=>api('linkcatalog'),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'Problem formu',icon:'wrench',body:'Salam, hansı məhsulla bağlı kömək edək?'},inviteTemplate:{text:'Bildiriş dəvəti',icon:'bell',body:supportNotifyInvite}});const currentComposer=composer;
   text.addEventListener('focus',()=>{form.classList.add('ps-writing');if(mobile.matches&&nearBottom(log))stickLatest();});
   text.addEventListener('blur',()=>form.classList.remove('ps-writing'));
   function syncSend(){send.disabled=!!currentComposer.state.preparing||(currentComposer.state.edit?(busy||!text.value.trim()):(thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file&&!currentComposer.state.links?.length)));}

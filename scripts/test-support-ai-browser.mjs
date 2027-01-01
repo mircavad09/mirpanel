@@ -9,7 +9,7 @@ const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).hr
 const id='00000000-0000-4000-8000-000000000001';
 const thread={id,status:'new',mode:'bot',staffReadSeq:'0',customerReadSeq:'0'};
 let typingUntil, staffTypingUntil, typingOperator, lastStaffMessage, lastCustomerAt;
-const welcome='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
+const welcome='Salam, xoş gəlmisiniz! Sualınızı yazın, operator cavab verəcək.';
 const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),sender,
  body:i?welcome:'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
 let settings={enabled:true,entries:[]};

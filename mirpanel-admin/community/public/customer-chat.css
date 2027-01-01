@@ -136,14 +136,14 @@ body #supportWidget #aiSupportPanel .support-private-log{gap:0}body #supportWidg
 body #supportWidget #aiSupportPanel .support-private-message:not(.sc-system,.sc-system-notice){grid-template-columns:minmax(0,1fr) 30px!important;max-width:calc(100% - 38px);margin:12px 0 0 38px!important;padding:0;row-gap:0;border:0;background:none}
 body #supportWidget #aiSupportPanel .support-private-message.sc-own:not(.sc-system,.sc-system-notice){grid-template-columns:30px minmax(0,1fr)!important;max-width:88%;margin-left:0!important}
 body #supportWidget #aiSupportPanel .support-private-message.sc-grouped:not(.sc-system,.sc-system-notice){margin-top:3px!important}
-body #supportWidget #aiSupportPanel .support-private-message .sc-bubble,body #supportWidget #aiSupportPanel .support-private-message .sc-reaction-anchor>.sc-bubble{padding:9px 14px;border:0;border-radius:20px;background:#22252b;color:#eceef1}
-body #supportWidget #aiSupportPanel .support-private-message.sc-grouped .sc-bubble{border-top-left-radius:7px}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble{background:#ffd21f;color:#17140a}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own.sc-grouped .sc-bubble{border-top-left-radius:20px;border-top-right-radius:7px}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble a{color:#17140a;text-decoration:underline}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-compact-quote,body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote{border-inline-start-color:#17140a!important}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote :is(.sc-quote-jump,.sc-quote-preview,span){color:#3a330f!important}
-body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-file{color:#17140a}
+body #supportWidget #aiSupportPanel .support-private-message .sc-bubble,body #supportWidget #aiSupportPanel .support-private-message .sc-reaction-anchor>.sc-bubble{padding:9px 14px;border:0;border-radius:12px 12px 12px 3px;background:#22252b;color:#eceef1}
+body #supportWidget #aiSupportPanel .support-private-message.sc-grouped .sc-bubble{border-top-left-radius:5px}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble{border-radius:12px 12px 3px 12px;background:#134d37;color:#eef5f0}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own.sc-grouped .sc-bubble{border-top-left-radius:12px;border-top-right-radius:5px}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble a{color:#c9ecd9;text-decoration:underline}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-compact-quote,body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote{border-inline-start-color:#7fd3a4!important}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-message-quote :is(.sc-quote-jump,.sc-quote-preview,span){color:#cfe3d7!important}
+body #supportWidget #aiSupportPanel .support-private-message.sc-own .sc-file{color:#eef5f0}
 body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-has-image{padding:0}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-has-image:not(.sc-with-caption){background:none}body #supportWidget #aiSupportPanel .support-private-message .sc-has-image .sc-caption{padding:8px 13px 0}
 body #supportWidget #aiSupportPanel .support-private-message.sc-problem-row .sc-bubble{padding:0;background:none;color:#eceef1}
 body #supportWidget #aiSupportPanel .support-private-message .sc-bubble p{font-size:14.5px;line-height:1.4}
@@ -152,7 +152,7 @@ body #supportWidget #aiSupportPanel .support-private-message.sc-grouped>.sc-auth
 body #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-author{display:none}
 /* The time and the ticks stand inside the message, on their own line at its bottom right. */
 body #supportWidget #aiSupportPanel .support-private-message .sc-bubble>.sc-meta{justify-content:flex-end;margin:2px 0 0;font-size:11.5px;color:#8b9099}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble.sc-with-caption>.sc-meta{margin:2px 13px 7px}body #supportWidget #aiSupportPanel .support-private-message .sc-bubble>.sc-meta>time{order:-1}
-body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta{color:#5b4a10}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt{color:#6e5a14}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt.is-read{color:#0a58ca!important}
+body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta{color:#a5c6b5}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt{color:#a5c6b5}body #supportWidget #aiSupportPanel .support-private-message.is-customer .sc-bubble>.sc-meta .sc-receipt.is-read{color:#6cc3ee!important}
 body #supportWidget #aiSupportPanel .support-private-message.sc-run-quiet .sc-bubble>.sc-meta{display:none}
 body #supportWidget #aiSupportPanel .support-private-message>.sc-avatar{left:-38px;bottom:20px;width:30px;height:30px;background-color:#332a08;color:#ffd21f;font:700 11px/1 system-ui}
 body #supportWidget #aiSupportPanel .support-private-message.sc-has-reactions{margin-bottom:10px!important}
