@@ -1,0 +1,42 @@
+.navBtn[data-view="servicePayments"][data-pending-count]::after{content:attr(data-pending-count);flex-shrink:0;margin-inline-start:auto;padding:0 8px;border-radius:20px;background:#f5c400;color:#17130a;font-size:12px;font-weight:700;line-height:1.5}
+.xo-page{max-width:960px;display:grid;gap:12px;color:#e9eaee;font-size:14px;line-height:1.4}
+.xo-page svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.xo-top h2{margin:0;font-size:20px}
+.xo-page small{display:block;color:#969ba6;font-size:12px}
+.xo-list{border:1px solid #282b32;border-radius:14px;overflow:hidden;background:#14161a}
+.xo-row{display:grid;grid-template-columns:38px minmax(0,1fr) 130px 142px;gap:12px;align-items:center;padding:12px 14px}
+.xo-row+.xo-row{border-top:1px solid #24272e}
+.xo-row b{overflow-wrap:anywhere}
+.xo-icon{width:38px;height:38px;border-radius:10px;background:#1f2228;color:#b3b8c2;display:grid;place-items:center}
+.xo-state{display:flex;justify-content:center;font-size:12.5px;text-align:center}
+.xo-state>*{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.xo-state .xo-pay{width:100%;min-height:36px;padding:0 11px;border-radius:9px;background:#f2c230;color:#1a1507;font-weight:700;text-decoration:none;white-space:nowrap}
+.xo-pay:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.xo-state .xo-pay svg,.xo-state .xo-paid svg{width:15px;height:15px}
+.xo-paid{color:#8fcaa2}
+.xo-wait{color:#a2a7b1}
+.xo-row.is-due{background:#1d1a10;box-shadow:inset 3px 0 #f5c400}
+.xo-row.is-due .xo-date b{color:#f5c62f}
+.xo-fold{border:1px solid #24272e;border-radius:12px;background:#111419;color:#a2a7b1;font-size:13px}
+.xo-fold summary{padding:11px 14px;cursor:pointer;font-weight:600}
+.xo-setup,.xo-mails{display:grid;gap:10px;padding:2px 14px 14px}
+.xo-form{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.xo-form label{flex:1 1 220px;display:grid;gap:5px;min-width:0}
+.xo-form input{width:100%;box-sizing:border-box;min-height:40px;font-size:16px}
+.xo-address{display:flex;gap:8px;align-items:center}
+.xo-address code{flex:1;min-width:0;overflow-wrap:anywhere;color:#e9eaee;background:#1a1d22;border-radius:8px;padding:9px 11px;font-size:13px}
+.xo-note{margin:0;color:#f0b0b0}.xo-note:empty{display:none}
+.xo-gmail{margin:0;color:#e9eaee}.xo-gmail b{font-size:18px;letter-spacing:1px;color:#f5c62f;user-select:all}
+.xo-mail{display:grid;gap:2px;border-top:1px solid #24272e;padding-top:8px;overflow-wrap:anywhere}
+.xo-mail span{color:#d2d5dc}
+.xo-page .xo-inline{display:none}
+@media(max-width:768px){
+ .xo-top h2{font-size:18px}
+ .xo-row{grid-template-columns:38px minmax(0,1fr) auto;gap:9px 11px;padding:11px 12px}
+ .xo-date{text-align:right}
+ .xo-page .xo-inline{display:inline}.xo-inline svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+ .xo-row:not(.is-due) .xo-state{display:none}
+ .xo-row.is-due .xo-state{grid-column:1/-1}
+ .xo-state .xo-pay{min-height:44px}
+ .xo-form .btn,.xo-address .btn{min-height:44px}
+}

@@ -184,6 +184,28 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
     where topup_id=$1 and endpoint_hash=$2`,[job.topup_id,job.endpoint_hash,state]);
   }
  }
+ // A notice about the site itself goes to the owner's own devices, never to a team member's (XO-1).
+ async function ownerDevices(){
+  const pool=await workerPool();
+  if(!await prepareIfInstalled(await loadPool()))return [];
+  return (await pool.query(`select d.endpoint_hash,d.subscription_cipher from mirpanel_community.admin_push_devices d
+   join mirpanel_community.owner_identity o on o.id=true and o.user_id=d.owner_id
+   join mirpanel_community."user" owner on owner.id=o.user_id and owner."emailVerified"=true
+   where d.team_id is null and d.auth_binding=$1 and ${deviceExpiry('d')}`,[binding])).rows;
+ }
+ // 'retry' only when every device gave a sure temporary refusal; an unknown result is never repeated.
+ async function sendOwner(devices,data){
+  const pool=await workerPool(),pushing=await Promise.allSettled(devices.map(d=>deliver(pool,d.subscription_cipher,data,43200)));
+  let sent=false,retry=true;
+  for(const [i,result] of pushing.entries()){
+   if(result.status==='fulfilled'){sent=true;continue;}
+   const status=result.reason?.statusCode;
+   if([404,410].includes(status))await pool.query('delete from mirpanel_community.admin_push_devices where endpoint_hash=$1 and subscription_cipher=$2',[devices[i].endpoint_hash,devices[i].subscription_cipher]);
+   if(!(status===429||status>=500&&status<=599))retry=false;
+   console.warn('ADMIN_SERVICE_PUSH_FAILED',pushErrorCode(result.reason));
+  }
+  return sent?'sent':retry?'retry':'failed';
+ }
  const wakeTopup=()=>running??=(drain().catch(error=>console.warn('ADMIN_PUSH_WORKER_FAILED',pushErrorCode(error))).finally(()=>{running=null;}));
  function wakeSupport(id,committedAt){
   if(id){commitTimes.set(id,committedAt);if(commitTimes.size>1000)commitTimes.delete(commitTimes.keys().next().value);}
@@ -204,5 +226,5 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   return supportRun;
  }
  const wake=()=>Promise.all([wakeSupport(),wakeTopup()]);
- return {handle,removeSession,wake,wakeSupport,prepare:prepareIfInstalled,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return Promise.allSettled([running,supportRun]);}};
+ return {handle,removeSession,ownerDevices,sendOwner,wake,wakeSupport,prepare:prepareIfInstalled,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return Promise.allSettled([running,supportRun]);}};
 }

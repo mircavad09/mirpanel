@@ -65,6 +65,7 @@ import {createTeamIdentity} from './team/team-identity.mjs';
 import {createTeamNotifyWorker} from './team/team-notify-worker.mjs';
 import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
+import {createServicePayments} from './service-payments.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
 import {createStorefrontView} from './storefront-view.mjs';
@@ -903,6 +904,12 @@ async function handleApi(request, response) {
     if(!owner)return json(response,403,{error:'Yalnız sahib-admin üçün.'});
     return adminPush.handle({request,response,scope:adminSessions.scope(getCookies(request).mirpanel_session),owner,json,body:readBody});
   }
+  if(salesUrl.pathname==='/api/admin/service-payments'){
+    if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız sahib-admin üçün.'});
+    if(!['GET','POST'].includes(request.method))return json(response,405,{error:'Əməliyyat dəstəklənmir.'});
+    if(request.method==='POST'&&!requireMutationAuth(request,response))return;
+    return servicePayments.handle({request,response,json,body:readBody});
+  }
   if(salesUrl.pathname.startsWith('/api/admin/community/')){
     if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız admin üçün.'});
     if(request.method!=='GET'&&!requireMutationAuth(request,response))return;
@@ -1582,6 +1589,7 @@ const adminPush=createAdminPush({
  pool:()=>ownerCommunity.integrationPool(),workerPool:()=>ownerCommunity.workerPool(),security:createPaymentSecurity(config),
  binding:adminSessions.scope('').binding
 });
+const servicePayments=createServicePayments({pool:()=>ownerCommunity.integrationPool(),workerPool:()=>ownerCommunity.workerPool(),push:adminPush});
 const storiesStorageOrigin = (() => {
   try {
     return config.supabaseUrl ? new URL(config.supabaseUrl).origin : "";
@@ -1707,13 +1715,13 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=cx-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=xo-1" data-auto-start></script><script type="module" src="/admin-private-support.js?v=cx-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=sk-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
-    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=dp-1-2" data-auto-start></script></body>'));
+    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=xo-1" data-auto-start></script></body>'));
   }
   fs.createReadStream(file).pipe(response);
 }
@@ -2039,7 +2047,7 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
       response.writeHead(301, { Location: "https://mirpanel.com" + pathname, "Cache-Control": "public, max-age=3600" });
       return response.end();
     }
-    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/panel-login.css", "/panel-login-language.js", "/mirpanel-ai-logo.svg", "/owner-panel-language.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/delivered-account-panel.js", "/delivered-account-panel.css", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/problem-stock-modal.css", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
+    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/panel-login.css", "/panel-login-language.js", "/mirpanel-ai-logo.svg", "/owner-panel-language.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/service-payments.js", "/service-payments.css", "/homepage-banners-admin.js", "/payment-admin.js", "/delivered-account-panel.js", "/delivered-account-panel.css", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/problem-stock-modal.css", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
       return serveFile(response, pathname.slice(1));
     }
 
@@ -2105,6 +2113,7 @@ const startup=createDeployStartup({
    worker('epoint-reconcile',()=>startEpointReconciliation(()=>ownerCommunity.integrationPool())),
    worker('epoint-purchases',()=>startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config)),
    worker('admin-push',()=>adminPush.start(),()=>adminPush.stop()),
+   worker('service-payments',()=>servicePayments.start(),()=>servicePayments.stop()),
    worker('community-mail-and-queues',signal=>ownerCommunity.startWelcomeDelivery(signal),()=>ownerCommunity.stop()),
    ...(process.env.ORDER_MAIL_PROVIDER==='resend'?[worker('team-mail',()=>teamNotify.start(),()=>teamNotify.stop())]:[]),
    ...(process.env.NETFLIX_ROOM_SHEET_ID?[worker('netflix-sheet',signal=>startNetflixSheetWorker(

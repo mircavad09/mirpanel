@@ -8,6 +8,13 @@ const bad=status=>Object.assign(new Error('ORDER_MAIL_WEBHOOK_INVALID'),{status}
 const b64=/^[A-Za-z0-9+/]+={0,2}$/;
 const providerId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
+// A letter that came to the site (XO-1): only who, to whom, the subject and the time. Its text is never asked for.
+function received(data){
+  const at=Date.parse(data?.created_at),list=[data?.to,data?.cc,data?.bcc,data?.received_for].flat().filter(x=>typeof x==='string').slice(0,100);
+  if(!providerId.test(data?.email_id||'')||!Number.isFinite(at))throw bad(400);
+  return {received:{id:data.email_id,from:String(data.from||''),recipients:list,subject:String(data.subject||''),at:new Date(at)}};
+}
+
 export function verifyOrderMailWebhook(raw,headers,secret,now=Date.now()){
   if(!/^whsec_[A-Za-z0-9+/]+={0,2}$/.test(secret||''))throw bad(503);
   const key=Buffer.from(secret.slice(6),'base64');
@@ -24,6 +31,7 @@ export function verifyOrderMailWebhook(raw,headers,secret,now=Date.now()){
   }))throw bad(401);
   let body;
   try{body=JSON.parse(raw.toString('utf8'));}catch{throw bad(400);}
+  if(body?.type==='email.received')return received(body.data);
   const reason=types.get(body?.type);
   if(!reason)return null;
   const data=body?.data;

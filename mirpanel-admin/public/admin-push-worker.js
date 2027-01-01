@@ -21,18 +21,18 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>event.waitUntil((async()=>{
  let data;try{data=event.data.json();}catch{return;}
  if(!validId(data?.id)||typeof data.title!=='string'||typeof data.body!=='string')return;
- const support=data.kind==='support',test=data.kind==='test',topup=!data.kind||data.kind==='topup';
- if(support&&(!validId(data.threadId)||!panelPath(data.panel))||!support&&!test&&!topup)return;
+ const support=data.kind==='support',test=data.kind==='test',topup=!data.kind||data.kind==='topup',service=data.kind==='service';
+ if(support&&(!validId(data.threadId)||!panelPath(data.panel))||!support&&!test&&!topup&&!service)return;
  // A valid push is always visible. Eligibility, expiry and deduplication belong on the sender.
  await self.registration.showNotification(data.title,{
-  body:data.body,tag:support?'mirpanel-support-'+data.id:'mirpanel-'+(test?'test-':'topup-')+data.id,renotify:support,
-  data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:{},icon:await noticeIcon(data.icon)
+  body:data.body,tag:support?'mirpanel-support-'+data.id:'mirpanel-'+(test?'test-':service?'service-':'topup-')+data.id,renotify:support,
+  data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:service?{service:true}:{},icon:await noticeIcon(data.icon)
  });
  if(topup)for(const client of await windows())client.postMessage({type:'mirpanel-topup',id:data.id});
 })()));
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
- const {topup:id,supportThread,panel}=event.notification.data||{};
+ const {topup:id,supportThread,panel,service}=event.notification.data||{};
  if(validId(supportThread)&&panelPath(panel)){
   event.waitUntil((async()=>{
    const url=new URL(panelPath(panel),self.location.origin);
@@ -46,9 +46,9 @@ self.addEventListener('notificationclick',event=>{
   })());
   return;
  }
- if(!validId(id))return;
+ if(!validId(id)&&service!==true)return;
  event.waitUntil((async()=>{
-  const url=new URL('/admin.html?topup='+id+'&topupAction=approve',self.location.origin).href;
+  const url=new URL(service===true?'/admin.html#xidmet-odenisleri':'/admin.html?topup='+id+'&topupAction=approve',self.location.origin).href;
   const clients=await windows();
   const admin=clients.find(c=>new URL(c.url).pathname==='/admin.html');
   if(admin){await admin.navigate(url);await admin.focus().catch(()=>{});}
