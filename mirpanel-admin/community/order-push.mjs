@@ -7,6 +7,8 @@ import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {customerStatus,deliveryRecords} from './order-delivery.mjs';
 import {ensureInfoChat,waitingInfo} from './order-info-chat.mjs';
 import {NOTICE_JOBS,ensureNoticePush} from './notice-push-store.mjs';
+import {dueReminderPush} from './subscription-reminders.mjs';
+import {reminderPush} from './reminder-mail.mjs';
 import {waitStillTrue} from '../team/spotify-wait.mjs';
 import {waitPushText} from '../team/spotify-wait-text.mjs';
 
@@ -58,7 +60,7 @@ export function orderPushEvent(order,records){
  const at=handed||!records.length?time(order.completed_at):Math.max(...records.map(row=>time(row.delivered_at)??0));
  return at?{kind:'delivered',at}:null;
 }
-export function createOrderPush({pool,security,keys,send=webpush.sendNotification,intervalMs=15000}){
+export function createOrderPush({pool,security,keys,send=webpush.sendNotification,intervalMs=15000,now=()=>new Date()}){
  let running,timer;const rates=new Map();
  function limit(user){
   const now=Date.now();for(const [key,value] of rates)if(value.until<now)rates.delete(key);
@@ -89,7 +91,8 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
     await ensureNoticePush(pool);
     const notice=(await pool.query(`select j.kind,j.ref,j.order_code from ${NOTICE_JOBS} j join ${D} d on d.endpoint_hash=j.endpoint_hash and d.user_id=j.user_id
      where j.id=$1 and j.user_id=$2 and d.session_id=$3`,[query.event,user,session])).rows[0];
-    return notice&&await noticeTrue(notice)?{allowed:true,...noticeWords(notice)}:{allowed:false};
+    const words=notice&&await noticeWords({...notice,user_id:user});
+    return words?{allowed:true,...words}:{allowed:false};
    }
    return (await waitingInfo(pool,[info.request_id])).size?{allowed:true,order:info.order_code,card:info.request_id,text:infoPushText(info.password,info.order_code)}:{allowed:false};
   }
@@ -163,8 +166,12 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
    select gen_random_uuid(),x.id,x.endpoint_hash,x.user_id,x.code,x.reason='password' from jsonb_to_recordset($1::jsonb) x(id uuid,reason text,code text,user_id text,endpoint_hash text)
    on conflict(request_id,endpoint_hash) do nothing`,[JSON.stringify(fresh)]);
  }
- const noticeTrue=async job=>job.kind==='wait'&&waitStillTrue(pool,job.ref.orderId,job.ref.endsOn);
- const noticeWords=job=>({order:job.order_code,text:waitPushText(job.ref.endsOn,job.order_code)});
+ // What the phone shows, or null when the event is no longer true.
+ async function noticeWords(job){
+  if(job.kind==='wait')return await waitStillTrue(pool,job.ref.orderId,job.ref.endsOn)?{order:job.order_code,text:waitPushText(job.ref.endsOn,job.order_code)}:null;
+  const due=job.kind==='reminder'&&await dueReminderPush(pool,job.user_id,job.ref,now());
+  return due?{order:job.order_code,subscription:due.id,...reminderPush(due)}:null;
+ }
  async function drain(){
   await ensureOrderPush(pool);await ensureInfoPush(pool);await ensureInfoChat(pool);await ensureNoticePush(pool);
   if(!(await pool.query(`select 1 from ${D} limit 1`)).rowCount)return;
@@ -172,7 +179,7 @@ export function createOrderPush({pool,security,keys,send=webpush.sendNotificatio
   await sendJobs(J);
   const sent=await sendJobs(I,async job=>(await waitingInfo(pool,[job.request_id])).size>0);
   if(sent)console.info('ORDER_INFO_PUSH',JSON.stringify({sent}));
-  await sendJobs(NOTICE_JOBS,noticeTrue);
+  await sendJobs(NOTICE_JOBS,async job=>!!await noticeWords(job));
  }
  // `current`: asked again right before sending, because the answer or the delivery may have come first.
  async function sendJobs(table,current=async()=>true){

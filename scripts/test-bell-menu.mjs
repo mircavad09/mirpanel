@@ -8,9 +8,9 @@ const product={id:'demo',title:'PUBG Mobile UC',active:true,seoSlug:'pubg-demo'}
 const news=publicationNews({products:[]},{products:[product,{id:'draft',title:'Draft',active:false}],cms:{homepage:{announcement:{enabled:true,text:'Sınaq elanı'}}}},[],stamp);
 assert.equal(news.length,2);assert(!JSON.stringify(news).includes('Draft'));assert.equal(publicationNews({products:[product]},{products:[]},news,stamp).length,0);
 const entries=[{id:sub,expiresOn:'2026-12-08',startsOn:'2026-11-08',title:'Amazon Prime Video'}];
-assert.deepEqual(subscriptionBellSeeds(entries,'2026-12-09').map(x=>x.days),[0]);assert.deepEqual(subscriptionBellSeeds(entries,'2026-12-06').map(x=>x.days),[3,2]);
+assert.deepEqual(subscriptionBellSeeds(entries,'2026-12-09').map(x=>x.days),[0]);assert.deepEqual(subscriptionBellSeeds(entries,'2026-12-06').map(x=>x.days),[]);assert.deepEqual(subscriptionBellSeeds(entries,'2026-12-07').map(x=>x.days),[1]);
 const exact={...entries[0],expiresOn:'2026-12-09',expiresAt:'2026-12-09T08:00:00Z'};
-assert.deepEqual(subscriptionBellSeeds([exact],'2026-12-09',Date.parse(exact.expiresAt)-1).map(x=>x.days),[3,2,1]);
+assert.deepEqual(subscriptionBellSeeds([exact],'2026-12-09',Date.parse(exact.expiresAt)-1).map(x=>x.days),[1]);
 assert.deepEqual(subscriptionBellSeeds([exact],'2026-12-09',Date.parse(exact.expiresAt)).map(x=>x.days),[0]);
 const rows=[{productId:'demo',planIndex:0,quantity:1}];const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
 assert.match(cartReminder(rows,store,1).text,/1 məhsul/);assert.match(cartReminder(rows,store,172800001).product,/2 gündür/);

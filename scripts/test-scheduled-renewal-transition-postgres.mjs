@@ -285,7 +285,7 @@ try{
 
  await pool.query(`create table netflix_reminder_log(stage text,delivery_id uuid,order_id uuid,expires_on date,sent_at timestamptz,primary key(stage,delivery_id))`);
  const reminderSeeds=[];
- for(const [product,days] of [['spotify',5],['spotify',3],['spotify',2],['spotify',1],['netflix',5],['netflix',3]]){
+ for(const [product,days] of [['spotify',5],['spotify',3],['spotify',2],['spotify',1],['netflix',1],['netflix',3],['spotify',1]]){
   const oid=randomUUID(),did=randomUUID(),expiry='2036-12-'+(17+days);
   await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,currency,payment_confirmed,quantity,status,service_expires_on)
    values($1,$2,$3,'Synthetic plan','7 gün',2,'AZN',true,1,'completed',$4)`,[oid,'2600'+reminderSeeds.length,product,expiry]);
@@ -295,7 +295,10 @@ try{
  }
  await queueSubscriptionReminders(pool,'2036-12-17');
  const jobs=(await pool.query("select event_key,order_id from customer_order_mail where event_key like 'subscription-reminder:%'")).rows;
- assert.equal(jobs.length,4,'positive control: reminders are queued for 5/3/2/1 while unpaid');
+ assert.equal(jobs.length,2,'positive control: only the two that end tomorrow are queued while unpaid');
+ assert(jobs.every(job=>job.event_key.endsWith(':2036-12-18:1')));
+ // SS-1: what an older version queued for 5, 3 or 2 days is never sent.
+ for(const [i,days] of [[0,5],[1,3],[2,2]])assert.equal(await resolveSubscriptionReminder(pool,{event_key:'subscription-reminder:'+reminderSeeds[i].did+':'+reminderSeeds[i].expiry+':'+days,order_id:reminderSeeds[i].oid},'2036-12-17'),null);
  for(const job of jobs)assert(await resolveSubscriptionReminder(pool,job,'2036-12-17'));
  for(const [i,r] of reminderSeeds.entries())await pool.query(`insert into scheduled_renewals(id,user_id,request_id,source_id,source_order_id,source_order_code,source_line,source_unit,
   base_expires_on,due_at,product_id,plan_key,plan_index,plan_signature,snapshot,period_unit,period_count,method,mode,cents,consent_at,state)
@@ -303,7 +306,7 @@ try{
  [r.did,r.oid,'2600'+i,r.expiry,r.product,key,sig,['paid_waiting','awaiting_delivery','delivered'][i%3]]);
  for(const job of jobs)assert.equal(await resolveSubscriptionReminder(pool,job,'2036-12-17'),null);
  await queueSubscriptionReminders(pool,'2036-12-17');
- assert.equal((await pool.query("select count(*)::int n from customer_order_mail where event_key like 'subscription-reminder:%'")).rows[0].n,4);
+ assert.equal((await pool.query("select count(*)::int n from customer_order_mail where event_key like 'subscription-reminder:%'")).rows[0].n,2);
  let netflixAttempts=0;
  assert.equal((await sendNetflixReminders(pool,async()=>{netflixAttempts++;},'2036-12-17')).sent,0);
  assert.equal(netflixAttempts,0);

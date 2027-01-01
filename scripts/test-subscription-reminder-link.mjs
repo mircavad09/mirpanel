@@ -8,8 +8,8 @@ import {authFormPolicy} from '../mirpanel-admin/community/auth-form-policy.mjs';
 const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT||
  'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
 const name='Sınaq abunəliyi',path='/profil?tab=abuneliklerim&renewSource=11111111-1111-4111-8111-111111111111',email='numune@example.com';
-const entry={id:'11111111-1111-4111-8111-111111111111',title:name,productId:'synthetic',plan:'1 ay',
- days:5,expiresOn:'2026-11-15',progress:25,renewalCents:500,options:[{index:0,key:'month',label:'1 ay',cents:500,canRenew:true}]};
+const entry={id:'11111111-1111-4111-8111-111111111111',title:name,productId:'synthetic',plan:'1 ay',orderCode:'10001',startsOn:'2026-10-16',
+ days:1,expiresOn:'2026-11-15',progress:25,renewalCents:500,options:[{index:0,key:'month',label:'1 ay',cents:500,canRenew:true}]};
 const profile={user_id:'test-account',display_name:'Sınaq hesabı',email,member_number:1,balanceCents:500,avatar:0,emailVerified:true};
 const base='mirpanel-admin/community/public/';
 const server=http.createServer((request,response)=>{

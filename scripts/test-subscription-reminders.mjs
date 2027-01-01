@@ -58,17 +58,12 @@ try{
  now=new Date(today+'T20:00:00Z');
  assert.equal(bakuDate(now),day(1));
  await Promise.all([worker().wake(),worker().wake()]);
- for(const [offset,expected] of [[4,2],[5,3]]){
+ for(const [offset,expected] of [[3,0],[4,0],[5,1]]){
   now=new Date(day(offset)+'T09:00:00+04:00');
   await Promise.all([worker().wake(),worker().wake()]);
   assert.equal(sent.length,expected);
  }
- assert.deepEqual(sent.map(mail=>mail.subject),[
-  'Synthetic ordinary — abunəliyinizin bitməsinə 5 gün qalıb',
-  'Vaxtında yeniləyin — Synthetic ordinary abunəliyiniz 2 gün sonra bitir',
-  'Son xatırlatma — Synthetic ordinary abunəliyiniz sabah bitir'
- ]);
- assert.equal(new Set(sent.map(mail=>mail.idempotencyKey)).size,3);
+ assert.deepEqual(sent.map(mail=>mail.subject),['Synthetic ordinary abunəliyiniz sabah bitir · Sifariş № '+first.orderCode]);
  for(const mail of sent){
   assert.equal(mail.user.email,'a@example.test');
   assert.match(mail.textBody,/Salam, Reader A!/);
@@ -78,7 +73,7 @@ try{
  assert.ok((await reminders()).every(row=>row.state==='accepted'));
 
  // A real renewal is fulfilled after an old reminder is queued, before a worker sends it.
- now=new Date(day(9)+'T09:00:00+04:00');
+ now=new Date(day(13)+'T09:00:00+04:00');
  await queueSubscriptionReminders(pool,bakuDate(now));
  assert.ok((await reminders()).some(row=>row.event_key.includes(second.id)&&row.state==='queued'));
  const line=await item('unlimited');
@@ -90,20 +85,20 @@ try{
  const renewed=(await subscriptionReminderEntries(pool,['a'])).find(entry=>entry.id===second.id);
  assert.ok(renewed.expiresOn>second.expiresOn);
  await query("update customer_order_mail set next_at=now()+interval '1 year' where event_key not like 'subscription-reminder:%'");
- await worker().wake();assert.equal(sent.length,3);
+ await worker().wake();assert.equal(sent.length,1);
  assert.ok((await reminders()).some(row=>row.event_key.includes(second.id)&&row.reason==='SUBSCRIPTION_REMINDER_STALE'));
  await query('update "user" set email=$1 where id=$2',['updated@example.test','a']);
- now=new Date(shiftCalendarDays(renewed.expiresOn,-5)+'T09:00:00+04:00');
+ now=new Date(shiftCalendarDays(renewed.expiresOn,-1)+'T09:00:00+04:00');
  await Promise.all([worker().wake(),worker().wake()]);
- assert.equal(sent.length,4);
- assert.equal(sent[3].user.email,'updated@example.test');
- assert.ok(sent[3].idempotencyKey.includes(renewed.expiresOn));
- assert.ok(sent[3].subject.includes('Synthetic unlimited'));
- now=new Date(shiftCalendarDays(renewed.expiresOn,-2)+'T09:00:00+04:00');
- await queueSubscriptionReminders(pool,bakuDate(now));
+ assert.equal(sent.length,2);
+ assert.equal(sent[1].user.email,'updated@example.test');
+ assert.ok(sent[1].idempotencyKey.includes(renewed.expiresOn));
+ assert.ok(sent[1].subject.includes('Synthetic unlimited'));
+ // Queued again by hand, then the order is rejected: nothing leaves.
+ await query("update customer_order_mail set state='queued',next_at=now(),provider_id=null where event_key like $1",['subscription-reminder:%:'+renewed.expiresOn+':1']);
  await query("update payment_orders set status='rejected' where order_code::text=$1",[second.orderCode]);
  await worker().wake();
- assert.equal(sent.length,4);
- assert.ok((await reminders()).some(row=>row.event_key.includes(renewed.expiresOn+':2')&&row.reason==='SUBSCRIPTION_REMINDER_STALE'));
- console.log('PASS 5/2/1 Baku dates, shared queue, duplicate workers, stale renewal blocked, current email and new cycle');
+ assert.equal(sent.length,2);
+ assert.ok((await reminders()).some(row=>row.event_key.includes(renewed.expiresOn+':1')&&row.reason==='SUBSCRIPTION_REMINDER_STALE'));
+ console.log('PASS one letter a day before the end, shared queue, duplicate workers, stale renewal blocked, current email and new cycle');
 }finally{await close();}
