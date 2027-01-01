@@ -34,6 +34,7 @@ const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab ver�
 export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 import {AFTER_HOURS,publishAfterHoursNotice} from './support-after-hours.mjs';
 export {SUPPORT_AFTER_HOURS} from './support-after-hours.mjs';
+import {ensureReplyMail} from './support-reply-mail.mjs';
 import {balanceChatEvents,resolveBalanceChatReply,TOPUP_CHAT} from './balance-chat.mjs';
 const LIVE_SUPPORT_AI_ENABLED=false;
 const supportRedirected=(t='t')=>`(
@@ -505,7 +506,23 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
  const read=readSupportStaff(pool,actor,action,b,q,options).finally(()=>pending.delete(key));
  pending.set(key,read);return read;
 }
-async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog,onPanelPush}={}){
+const mayReply=(t,actor)=>t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor);
+// The button "E-poçtla xəbər ver": who may press it and for whom is decided here, again, from the stored conversation.
+async function tellByMail(pool,actor,b,{teamId,replyMail}){
+ if(!replyMail)throw fail(503,'E-poçt göndərişi hazır deyil.');
+ if(!uuid(b.threadId))throw fail(400,'Yazışma seçin.');
+ await ensurePrivateSupport(pool);
+ return {replyMail:await replyMail.press(async c=>{
+  const role=await permission(c,actor),t=(await c.query(`select id,user_id,status,assigned_to from ${S}support_threads where id=$1 for update`,[b.threadId])).rows[0];
+  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
+  if(t.assigned_to&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');
+  return {thread:t,canReply:true,online:!!t.user_id&&(await supportPresence(c,t.user_id)).online,by:{actor,team:teamId||null}};
+ })};
+}
+async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog,onPanelPush,replyMail}={}){
+ if(action==='notify-email')return tellByMail(pool,actor,b,{teamId,replyMail});
+ // Without its table the chat works as before, only the button is not offered.
+ const mail=action==='thread'&&replyMail&&await ensureReplyMail(pool).then(()=>replyMail,()=>null);
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result,redirectSent=null;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
  const pushState=async(kind,fields)=>{
@@ -673,7 +690,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const canViewOrders=!!t.user_id&&(role.owner||role.orders);
    const overview=canViewOrders&&!q.after&&!q.before&&q.overview==='1'?{balanceCents:(await c.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[t.user_id])).rows[0]?.cents??null}:null;
    if(overview){const {counts}=await customerOrderBook(c,t.user_id);overview.orderCount=counts.all;overview.activeCount=counts.active;}
-   result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
+   result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:mayReply(t,actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
    result.viewers=t.status==='closed'?[]:supportViewers.snapshot([t.id])[t.id]||[];
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
    if(overview)result.overview={...overview,registeredAt:profile?.registered_at};
@@ -789,7 +806,10 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    if(action==='redirect-owner')result.redirected=true;
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
- if(action==='thread'&&result?.thread?.userId)result.customerPresence=await supportPresence(c,result.thread.userId);
+ if(action==='thread'&&result?.thread?.userId){
+  result.customerPresence=await supportPresence(c,result.thread.userId);
+  result.replyMail=mail?await mail.inspect(c,{id:result.thread.id,user_id:result.thread.userId,status:result.thread.status},{canReply:result.canReply,online:result.customerPresence.online}):null;
+ }
  await c.query('commit');
  if(redirectSent&&onPanelPush)setImmediate(()=>Promise.resolve().then(()=>onPanelPush(redirectSent,Date.now())).catch(()=>console.warn('ADMIN_SUPPORT_PUSH_WAKE_FAILED')));
  if(action==='close')supportViewers.close(b.threadId);return result;

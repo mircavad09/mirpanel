@@ -33,11 +33,13 @@ export function verifyOrderMailWebhook(raw,headers,secret,now=Date.now()){
   if(['You’re invited to join MirPanel as a seller','You are invited to become a MirPanel seller'].includes(data.subject)||/^New order — /.test(data.subject||''))return {providerId:data.email_id,reason,seller:true};
   // The New Year letter: an event that comes before its receipt is stored is asked for again.
   if(data.subject==='Yeni iliniz mübarək!')return {providerId:data.email_id,reason,marketing:true};
+  const to=Array.isArray(data.to)?data.to[0]:data.to;
+  if(data.subject==='Operator sizə cavab verdi')return {providerId:data.email_id,reason,support:true,to};
   const code=/^Sifarişiniz təsdiqləndi — Sifariş №([A-Za-z0-9-]{1,40})$/u.exec(data.subject||'')?.[1];
   // Subjects are presentation, not an identity/security boundary. Delivery,
   // cancellation and reminder subjects differ from the payment template.
   // The signed provider ID is matched against an already accepted queue row.
-  return {providerId:data.email_id,reason,...(code?{code}:{})};
+  return {providerId:data.email_id,reason,...(code?{code}:{}),...(reason==='RESEND_COMPLAINED'?{to}:{})};
 }
 
 export async function readOrderMailWebhook(req,secret){

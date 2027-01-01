@@ -59,7 +59,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=kl-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=cx-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
@@ -437,7 +437,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    for(const t of d.threads||[]){const entry=writers.get(t.id);if(entry&&t.last_sender==='customer'&&t.last_message_at!==entry.seen)writers.delete(t.id);}
    const entries=d.viewers||{};
    for(const item of d.threads||[])viewerMap.set(item.id,entries[item.id]||[]);
-   queueView();paintViewers();
+   queueView();paintViewers();paintReplyMail();
    // The running read may have been answered before this event: read once more when it ends.
    const changed=selected&&(!marks||marks.has(threadMark(selected)));
    if(changed&&(opening||threadRead))rereadThread=selected;
@@ -513,7 +513,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const editor=detail.querySelector('.mp-topup-inline');
    const editing=editor&&d.balanceEvents?.some(event=>event.id===editor.closest('[data-order-chat]')?.dataset.orderChat&&event.status==='reviewing'&&event.canDecide);
    if(!editing&&(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open,.sc-link-picker:not([hidden])')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea'))){detailFingerprint=fingerprint;detailView();}
-   outbox.acknowledge([...messages.values()],'staff');saveThread();paintViewers();await acknowledge();
+   outbox.acknowledge([...messages.values()],'staff');saveThread();paintViewers();paintReplyMail();await acknowledge();
   }catch(error){
    if(!active())return;
    if([401,403,404].includes(error.status)){thread=null;recentThreads.delete(id);returnToQueue();messages.clear();status.textContent='Bu söhbət artıq sizə açıq deyil.';return;}
@@ -523,6 +523,40 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const again=alive&&rereadThread===id&&selected===id;rereadThread='';
    if(again)void open(id,false).catch(say);
   }}
+ }
+ // "E-poçtla xəbər ver": the server says what may be shown; the page only remembers a press that is under way.
+ const mailPress=new Map();let mailSlot=null;
+ const mailTime=at=>new Date(at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'});
+ function paintReplyMail(){
+  const slot=mailSlot;if(!slot?.isConnected||slot.dataset.threadId!==selected||!thread)return;
+  const id=selected,press=mailPress.get(id),online=thread.customerPresence?.online||data.threads?.find(t=>t.id===id)?.online,stored=thread.replyMail?.state;
+  let state=press?.busy||stored==='sending'?'sending':stored;
+  if(['ready','failed','sending'].includes(state)&&!press?.busy&&(online||thread.provisional))state=undefined;
+  if(state==='ready'&&press?.failed)state='failed';
+  const blocked=thread.replyMail?.reason==='complained'?'Müştəri məktubları spam sayıb':'Bu ünvana e-poçt çatmır',
+   text={sent:'E-poçt göndərildi · '+(stored==='sent'?mailTime(thread.replyMail.at):''),blocked,uncertain:'E-poçtun getdiyi dəqiq deyil',failed:'Göndərilmədi, yenidən basın'}[state]||'',
+   key=[state,text].join('|');
+  if(slot.dataset.view===key)return;
+  const focused=slot.contains(document.activeElement);slot.dataset.view=key;slot.dataset.state=state||'';slot.replaceChildren();slot.hidden=!state;
+  slot.parentNode.classList.toggle('has-mail-note',['failed','blocked','uncertain'].includes(state));
+  if(!state)return;
+  const button=['ready','failed','sending'].includes(state);
+  if(text){const note=el('span',null,'ps-mail-note');if(!button)note.append(smallIcon(state==='sent'?'m5 12.5 4.5 4.5L19 7.5':'M12 8v5m0 3h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18'));note.append(el('span',text));note.title=text;
+   if(state==='sent'){note.setAttribute('role','img');note.setAttribute('aria-label',text);}slot.append(note);}
+  if(button){const b=el('button',null,'ps-mail-tell');b.type='button';b.disabled=state==='sending';b.title='E-poçtla xəbər ver';b.setAttribute('aria-label',state==='sending'?'Göndərilir…':'E-poçtla xəbər ver');
+   b.append(smallIcon('M3.5 6h17v12.5h-17zM4 6.5l8 6.5 8-6.5'),el('span',state==='sending'?'Göndərilir…':'E-poçtla xəbər ver'));b.onclick=()=>void tellByMail(id);slot.append(b);if(focused&&!b.disabled)b.focus({preventScroll:true});}
+ }
+ async function tellByMail(id){
+  if(mailPress.get(id)?.busy)return;
+  mailPress.set(id,{busy:true});paintReplyMail();
+  let failed=false,answer=null;
+  try{answer=(await api('notify-email',{threadId:id})).replyMail;failed=answer?.state==='failed';}
+  // Refused: nothing was sent. No answer at all: the conversation itself is asked what happened.
+  catch(e){if(e.status&&e.status!==409)failed=true;else if(e.status===409&&selected===id)say(e);}
+  if(answer&&selected===id&&thread)thread.replyMail=answer;
+  if(!answer&&selected===id)await open(id,false).catch(()=>{});
+  if(failed)mailPress.set(id,{failed:true});else mailPress.delete(id);
+  paintReplyMail();
  }
  async function openProblemDraft(id,text){
   await open(id);
@@ -631,6 +665,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   }
   title.append(first,tools);append(title);
   const viewerWarning=el('div',null,'ps-viewer-warning');viewerWarning.hidden=true;append(viewerWarning);paintViewers();
+  const mail=el('div',null,'ps-mail');mail.dataset.threadId=id;mail.setAttribute('aria-live','polite');mail.hidden=true;mailSlot=mail;
   if(canOrders||thread.overview){
    const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,registeredAt}=thread.overview||{};
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
@@ -640,8 +675,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const orders=btn('',()=>showOrders(id,orders));orders.className='ps-orders-open';
    orders.setAttribute('aria-label',orderCount==null?'Sifarişləri aç':orderCount+' sifariş');orders.append(smallIcon('M5 8h14v13H5zM9 8V6a3 3 0 0 1 6 0v2'),el('b',orderCount??'—'),el('span','sifariş','ps-overview-label'));
    const customer=el('span');customer.append(smallIcon('M4 6h16v15H4zM8 3v5m8-5v5M4 11h16'),el('b',age===null?'—':age>=30?Math.floor(age/30)+' ay':age+' gün'),el('span','müştəri','ps-overview-label'));
-   summary.append(wallet,orders,customer);append(summary);
-  }
+   summary.append(wallet,orders,customer);summary.append(mail);append(summary);
+  }else if(thread.customerId){const summary=el('div',null,'ps-chat-overview is-mail-only');summary.append(mail);append(summary);}
+  paintReplyMail();
   if(admin)append(status);
   if(menuFocused)title.querySelector('.ps-more summary')?.focus({preventScroll:true});
   const log=el('div',null,'ps-log');log.setAttribute('role','log');log.setAttribute('aria-live','polite');const older=async()=>{if(olderBusy||thread.provisional)return;const signal=historyRead?.signal;olderBusy=true;try{if(thread.more){const first=Math.min(...[...messages.values()].filter(x=>!x.previousThread).map(x=>Number(x.seq))),d=await api('thread',null,'?id='+id+'&before='+first,{signal});if(id!==selected||signal?.aborted)return;for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;}

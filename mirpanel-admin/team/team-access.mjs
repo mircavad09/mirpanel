@@ -30,7 +30,7 @@ export const CLIENT_ROUTES={
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate)$'],
-  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|order|file|profile|balance|payments|linkcatalog)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|typing|view|upload|assist|problem-account-works)$'],
+  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|order|file|profile|balance|payments|linkcatalog)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|notify-email|typing|view|upload|assist|problem-account-works)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivered-accounts|receipt|status-share|share-image|delivery|delivery-recheck|completed-refund))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck|completed-refund)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
   ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem|review|search)$']
@@ -62,7 +62,7 @@ export function teamRule(role,method,path,query,products){
   // Same action lists as the existing support handler.
   if(sup&&get&&['avatar','events','summary','count','list','thread','config','orders','order','file','profile','balance','payments','linkcatalog'].includes(sup))return {allow:true,kind:'support'};
   // Bot answers (POST config) stay owner-only: not in this list.
-  if(sup&&post&&['send','read','claim','transfer','redirect-owner','close','typing','view','upload','assist'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim','redirect-owner'].includes(sup)?'support.'+sup:null};
+  if(sup&&post&&['send','read','claim','transfer','redirect-owner','close','notify-email','typing','view','upload','assist'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim','redirect-owner','notify-email'].includes(sup)?'support.'+sup:null};
   if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
   if(o?.[2]==='completed-refund'&&(get||post))return {allow:true,kind:'orders.completed-refund'};
@@ -158,7 +158,7 @@ export const AUDIT_LABELS={
  'template.create':'Hazır mesaj əlavə etdi','template.update':'Hazır mesajı dəyişdi','template.delete':'Hazır mesajı sildi',
  'question.create':'Sürətli sual əlavə etdi','question.update':'Sürətli sualı dəyişdi','question.delete':'Sürətli sualı sildi',
  'support.redirect-owner':'Söhbəti adminə yönləndirdi','support.order-view':'Dəstəkdə sifarişə baxdı',
- 'support.send':'Dəstəkdə cavab yazdı','support.close':'Söhbəti bağladı','support.transfer':'Söhbəti ötürdü','support.claim':'Söhbəti götürdü',
+ 'support.send':'Dəstəkdə cavab yazdı','support.notify-email':'Müştəriyə e-poçtla xəbər verdi','support.close':'Söhbəti bağladı','support.transfer':'Söhbəti ötürdü','support.claim':'Söhbəti götürdü',
  'team.create':'Komanda hesabı yaratdı','team.password':'Komanda şifrəsini dəyişdi','team.gmail':'Gmail dəyişdi','team.products':'Məhsul təyinatını dəyişdi','team.delete':'Komanda hesabını sildi',
  'team.block':'Komanda hesabını blokladı','team.unblock':'Komanda hesabının blokunu açdı','team.locked':'Hesab 15 dəqiqəlik kilidləndi',
  'login':'Daxil oldu','logout':'Çıxış etdi','login.failed':'Uğursuz giriş'
