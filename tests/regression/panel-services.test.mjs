@@ -82,24 +82,24 @@ for(const [engine,width] of [[chromium,1280],[chromium,390],[webkit,390]])test(e
   const page=await browser.newPage({viewport:{width,height:900}}),writes=[],errors=[];
   page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.name));
   let configured=true,active=false;
-  const item={...sample,reviewed:true,review_note:'Test',available:true,rate:'1',currency:'USD',costCents:170,rate_unit:1000,fx:'1.7',sale_cents:145,provider:{name:'Profile review',min:100,max:5000}};
+  const item={...sample,category:'Instagram Analysis NEW',customerCategory:'Təhlil',reviewed:true,review_note:'Test',available:true,rate:'1',currency:'USD',costCents:170,rate_unit:1000,fx:'1.7',sale_cents:145,provider:{name:'Instagram Profile Review [Fast]',category:'Instagram Analysis NEW',metadata:{Description:'Visible only to owner',Speed:'Fast'},min:100,max:5000}};
   await page.route('**/*',route=>{
    const req=route.request(),p=new URL(req.url()).pathname,json=data=>route.fulfill({json:data});
    if(p==='/api/session')return json({ok:true,csrfToken:'test'});
    if(p==='/api/admin/panel-services'){
     if(req.method()==='POST'){
      const input=req.postDataJSON();
-     if(input.action==='lookup')return json({...item,serviceName:item.title,active});
+     if(input.action==='lookup')return json({...item,serviceName:item.provider.name,active});
      if(input.action==='browse'){
-      assert.equal(input.platform,'Instagram');assert.equal(input.category,'Təhlil');
-      return json({services:input.term==='olmayan'?[]:[{...item,serviceName:item.title,active}],total:1});
+      assert.equal(input.platform,'Instagram');assert.equal(input.category,'Instagram Analysis NEW');
+      return json({services:input.term==='olmayan'?[]:[{...item,serviceName:item.provider.name,active}],total:1});
      }
      writes.push(input);
      if(input.action==='save'){item.title=input.title;item.sale_cents=input.saleCents;}
      if(input.action==='toggle')active=input.active;
      return json({saved:true,confirmed:true,balance:'25.50',currency:'AZN'});
     }
-    return json({groups:[],configured,pricing:{usd:'1.7',unit:1000},categories:[{platform:'Instagram',category:'Təhlil',count:1},{platform:'TikTok',category:'TikTok izləyiciləri',count:3000}],
+    return json({groups:[],configured,pricing:{usd:'1.7',unit:1000},categories:[{platform:'Instagram',category:'Instagram Analysis NEW',count:1},{platform:'TikTok',category:'TikTok Followers [Fast] ᴺᴱᵂ',count:3000}],
      jobs:[{order_code:'100',title:sample.title,state:'delivered'}],totals:{active:0,orders:2,delivered:1,sales:145,profit:45}});
    }
    return route.fulfill({path:'mirpanel-admin/'+(p.endsWith('.css')?'community/public/':'public/')+p.split('/').pop()});
@@ -113,18 +113,31 @@ for(const [engine,width] of [[chromium,1280],[chromium,390],[webkit,390]])test(e
   if(width===1280)assert.equal(await page.locator('#platforms').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),4);
   await page.click('#refresh');await page.waitForSelector('#refresh.success');
   assert.deepEqual(writes.splice(0).map(w=>w.action),['test','sync','statuses']);
+  await page.click('#chooseCategory');
+  assert.deepEqual(await page.locator('#categories .category-label').allTextContents(),['Instagram Analysis NEW','TikTok Followers [Fast] ᴺᴱᵂ']);
+  assert.equal(await page.locator('#categories .mark').count(),2);
   await page.locator('#platforms button').filter({hasText:'Instagram'}).click();
+  assert.equal(await page.locator('#categories .category-label').count(),1);
+  await page.click('#chooseCategory');
   assert.ok(await page.isDisabled('#chooseService'));
   await page.click('#chooseCategory');
   assert.doesNotMatch(await page.innerText('#categories'),/TikTok/);
-  await page.fill('#categorySearch','təhl');await page.click('#categories button');
-  await page.click('#chooseService');
+  await page.fill('#categorySearch','analysis');
+  assert.equal(await page.locator('#categories button .logo svg').count(),1);
+  assert.equal(await page.innerText('#categories .mark'),'NEW');
+  await page.click('#categories button');
+  assert.equal(await page.locator('#chooseCategory svg').count(),1);
   await page.waitForSelector('#list .variant');
+  await page.click('#chooseService');assert.equal(await page.isVisible('#serviceMenu'),false);
+  await page.click('#chooseService');await page.waitForSelector('#list .variant');
   assert.equal(await page.locator('#list .variant').count(),1);
+  assert.match(await page.innerText('#list'),/Instagram Profile Review \[Fast\]/);
+  assert.match(await page.innerText('#list'),/1000/);
   await page.fill('#search','olmayan');await page.waitForSelector('#list .variant',{state:'detached'});
   await page.fill('#search','71');await page.click('#list .select-service');
   assert.match(await page.innerText('#detail'),/0,25/);
   assert.ok(await page.isVisible('#detail .loss'));
+  assert.match(await page.innerText('#detail'),/Visible only to owner/);
   await page.reload();await page.waitForSelector('#detail .edit');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.click('#orders summary');assert.match(await page.innerText('#jobs'),/№ 100/);
@@ -133,6 +146,7 @@ for(const [engine,width] of [[chromium,1280],[chromium,390],[webkit,390]])test(e
   await page.click('#group button');await page.getByText('Saxlanıldı.').waitFor();
   assert.equal(writes.find(x=>x.action==='group').category,'Audit');
   await page.click('#detail .edit');
+  assert.equal(await page.locator('#editor [readonly]').count(),3);
   await page.fill('#editor [name=title]','Yoxlama');await page.fill('#editor [name=sale]','3,99');
   assert.match(await page.innerText('#editor output'),/2,29/);
   await page.click('#editor summary');await page.fill('#editor [name=sortOrder]','2');

@@ -65,7 +65,18 @@ small{font-size:12px;display:block;font-weight:400;color:var(--muted)}
 .menu{margin-top:5px;padding:8px;background:#101216;border:1px solid #393d43;border-radius:12px}
 #categories,#list{max-height:min(42vh,355px);overflow-y:auto;scrollbar-color:#42464d transparent}
 #categories button,.select-service{display:flex;align-items:center;gap:12px;width:100%;background:none;text-align:left;border:none;padding:12px;min-height:42px;overflow-wrap:anywhere}
-#categories button{justify-content:space-between}
+#categories{max-height:min(59vh,510px);margin-top:5px}
+#categories button{padding:5px 9px;gap:9px;min-height:34px;border-radius:7px;font-weight:500}
+#categories button[aria-pressed=true]{color:var(--gold);background:#322b11}
+.category-label{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mark{background:#393314;color:#ffda55;font-size:10px;padding:2px 5px;border-radius:5px;font-weight:bold}
+.picker .logo{width:22px;height:22px;flex:none;border-radius:6px}
+.service-id{padding:4px 7px;border-radius:6px;font-weight:700;color:#dabafa;background:#352448}
+.select-service span small{margin-top:4px;line-height:1.4}
+.supplier{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13px}
+.supplier dt{color:var(--muted)}
+.supplier dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#editor textarea[readonly]{color:#bdc2cb;min-height:42px;height:52px;resize:vertical}
 #categories button:hover,.variant:hover{background:#1e2026}
 #categories button small,.select-service b{white-space:nowrap}
 #categories p,#list p{padding:10px;color:var(--muted)}
@@ -120,7 +131,9 @@ fieldset details{margin-top:0;align-self:stretch}
  #group,#pricing{grid-template-columns:1fr}
  .variant{gap:10px}
  .select-service{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;padding:8px 3px}
- .select-service b{margin-left:0;grid-column:2}
+ .select-service b{margin-left:0;grid-column:2;white-space:normal}
+ #categories button{padding:8px 6px;min-height:40px;font-size:13px}
+ .service-id{padding:3px 5px;font-size:11px}
  .select-service small{grid-row:span 2}
  .picker{padding:10px}
 }

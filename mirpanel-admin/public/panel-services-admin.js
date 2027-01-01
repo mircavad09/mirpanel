@@ -12,6 +12,16 @@ function icon(key){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]);svg.append(path);return svg;
 }
 const logos={
+ shopee:'<rect fill="#ef4f2e" width="40" height="40" rx="9"/><path fill="none" stroke="#fff" stroke-width="2" d="M14 14v-2a6 6 0 0 1 12 0v2"/><path d="M7 13h26l-1 21H8Z"/><path stroke="#ef4f2e" fill="none" stroke-width="2" d="M25 18q-9-5-10 1c0 5 11 3 10 8q-2 5-11 1"/>',
+ kwai:'<rect width="40" height="40" rx="9" fill="#ff7300"/><g stroke="white" stroke-width="3" fill="none"><circle cx="14" cy="12" r="5"/><circle cx="26" cy="12" r="5"/><rect x="9" y="19" width="15" height="13" rx="3"/><path d="m25 24 6-4v11l-6-4z"/></g>',
+ spotify:'<circle cx="20" cy="20" r="20" fill="#1ed760"/><path stroke="#101115" fill="none" stroke-width="3" stroke-linecap="round" d="M7 14q13-4 26 2M9 20q11-3 21 2M11 26q9-2 17 2"/>',
+ bluesky:'<path fill="#168aff" d="M20 19C15 10 1-2 2 10c1 10 1 12 12 12C0 24 16 44 20 28c4 16 20-4 6-6 11 0 11-2 12-12 1-12-13 0-18 9"/>',
+ threads:'<rect width="40" height="40" rx="9" fill="#050505"/><path fill="none" stroke="white" stroke-width="3" d="M33 15C29-1 3 1 6 23c3 21 34 10 26-1-5-7-21-4-16 2 6 7 15-11 5-12q-4-1-7 3"/>',
+ coinmarketcap:'<circle cx="20" cy="20" r="19" fill="#316dff"/><path fill="none" stroke="white" stroke-width="3" d="M5 24q9-19 10-9v10l10-13v10q0 9 10-2"/>',
+ fiverr:'<circle cx="20" cy="20" r="20" fill="#1dbf73"/><path d="M9 14h4q0-9 10-8v5q-5-1-5 3h11v16h-5V19h-6v11h-5V19H9Z"/><circle cx="26.5" cy="9" r="2.8"/>',
+ trustpilot:'<path fill="#00b67a" d="M20 1l5 14h15L28 24l4 14-12-9-12 9 4-14L0 15h15z"/>',
+ likee:'<path fill="#ff3169" d="M20 36 4 20A10 10 0 0 1 20 7a10 10 0 0 1 16 13z"/><path fill="#ffb500" d="M4 20 19 6l4 4L8 24z"/><path fill="#9345ff" d="M14 30 37 9l1 7-20 18z"/>',
+ snapchat:'<rect width="40" height="40" rx="9" fill="#fffc00"/><path stroke="#161616" stroke-width="1.6" d="M11 17C9 1 31 1 29 17l5-1-4 6 5 6-9 2q-6 7-12 0l-9-2 5-6-4-6z"/>',
  all:'<path fill="#ffd026" d="M3 5h15v14H3zm19 0h15v14H22zM3 23h15v14H3zm19 0h15v14H22z"/>',
  whatsapp:'<circle fill="#25d366" cx="20" cy="20" r="20"/><path fill="none" stroke="#fff" stroke-width="2.5" d="m6 34 2-7a14 14 0 1 1 5 5Z"/><path d="M14 12q-3 2-1 7 4 8 12 9 5 0 4-4l-5-3-2 3q-5-2-6-6l2-2-2-5z"/>',
  twitch:'<rect width="40" height="40" rx="9" fill="#9146ff"/><path fill-rule="evenodd" d="M6 5h29v19l-8 8h-6l-6 5v-5H6zm6 3v17h6v5l5-5h5l4-4V8z"/><path d="M19 12h3v8h-3zm7 0h3v8h-3z"/>',
@@ -73,10 +83,10 @@ function groupSwitch(platform,category){
  }));
 }
 const display=name=>name==='Twitter'?'X (Twitter)':name||'Hamısı';
-const cache='panel-picker-v1';
+const cache='panel-original-v1';
 let directory=[],results=null,category='',categoryPlatform='',serviceId='',current=null,term='',sequence=0,debounce;
 const pricing=$('pricing');
-const fold=s=>s.toLocaleLowerCase('az').replaceAll('ı','i');
+const fold=s=>s.normalize('NFKC').toLocaleLowerCase('az').replaceAll('ı','i');
 function remember(){
  try{localStorage.setItem(cache,JSON.stringify({selected,category,categoryPlatform,serviceId}));}catch{}
 }
@@ -92,6 +102,23 @@ function clearChoice(clearCategory=true){
  $('chooseService').disabled=!category;$('chooseService').textContent='Xidmət seçin';
  menu('service',false);menu('category',false);remember();
 }
+function brand(name){
+ const logo=el('span',null,'logo');
+ const key=!name?'all':name==='Twitter'?'x':name.toLowerCase().replace(' ','');
+ logo.dataset.brand=key;
+ if(!Object.hasOwn(logos,key))logo.append(icon('active'));
+ else logo.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true">'+logos[key]+'</svg>';
+ return logo;
+}
+function categoryContent(node,g){
+ const label=el('span',null,'category-label');
+ for(const part of g.category.split(/(\b(?:NEW|UPDATE)\b|ᴺᴱᵂ|ᵁᴾᴰᴬᵀᴱ)/g)){
+  label.append(/^(NEW|UPDATE)$/.test(part.normalize('NFKC'))?el('span',part,'mark'):document.createTextNode(part));
+ }
+ const extra=g.category.trim().split(/\s/)[0].toLowerCase();
+ const name=g.platform==='Digər'&&Object.hasOwn(logos,extra)?extra:g.platform;
+ node.replaceChildren(brand(name),label);
+}
 function drawCategories(){
  const query=fold($('categorySearch').value.trim());
  const visible=(results||directory).filter(g=>(!selected||selected===g.platform)&&fold(g.category).includes(query));
@@ -99,25 +126,25 @@ function drawCategories(){
  list.replaceChildren(...visible.map(g=>{
   const n=button('',()=>{
    clearChoice();category=g.category;categoryPlatform=g.platform;remember();
-   $('chooseCategory').textContent=g.category;$('chooseService').disabled=false;$('chooseService').focus();
+   categoryContent($('chooseCategory'),g);$('chooseService').disabled=false;$('chooseService').focus();$('chooseService').click();
   });
-  n.append(el('span',g.category),el('small',g.count));return n;
+  categoryContent(n,g);n.append(el('small',g.count));
+  n.setAttribute('aria-pressed',String(g.category===category&&g.platform===categoryPlatform));return n;
  }));
  if(!visible.length)list.append(el('p','Kateqoriya tapılmadı.'));
 }
 function selectPlatform(name){
+ const reopen=!$('categoryMenu').hidden;
  selected=name;term='';results=null;$('search').value='';group.elements.platform.value=name;
  clearChoice();showGroups();
+ if(reopen)$('chooseCategory').click();
 }
 function showGroups(){
  const names=[...new Set([...platforms,...directory.map(g=>g.platform),...groups.map(g=>g.platform)])];
  $('platformNames').replaceChildren(...names.map(n=>el('option',n)));
  $('platforms').replaceChildren(...['',...names].map(name=>{
-  const card=el('div',null,'platform'),logo=el('span',null,'logo');
-  const key=!name?'all':name==='Twitter'?'x':name.toLowerCase().replace(' ','');
-  logo.dataset.brand=key;
-  if(!Object.hasOwn(logos,key))logo.append(icon('active'));
-  else logo.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true">'+logos[key]+'</svg>';
+  const card=el('div',null,'platform');
+  const logo=brand(name);
   const b=button('',()=>selectPlatform(name));b.setAttribute('aria-pressed',String(selected===name));
   const count=directory.filter(g=>!name||g.platform===name).reduce((n,g)=>n+g.count,0);
   b.append(logo,el('b',display(name)),el('small',count));card.append(b);
@@ -152,19 +179,31 @@ function controls(s){
  const on=toggle('Xidmət '+s.id,s.active,()=>{
   if(!s.active&&(s.blockReason||s.needsEdit||!s.reviewed||!s.sale_cents||!s.review_note))return edit(s,true);
   void run(async()=>{
+   const y=$('list').scrollTop;
    await api({action:'toggle',id:s.id,active:!s.active});await load();
-   if(!$('serviceMenu').hidden)await variants();
+   if(!$('serviceMenu').hidden)await variants(y);
   });
  });
  return [on,pencil];
 }
+function supplierFields(s){
+ const data={...s.provider.metadata};
+ if(s.provider.refill===true)data.Refill=true;
+ if(s.provider.cancel===true)data.Cancel=true;
+ return Object.entries(data).filter(([,v])=>v!==undefined&&v!==null&&v!=='');
+}
+const fact=value=>typeof value==='boolean'?(value?'Yes':'No'):String(value);
+function price(s){
+ const unit=s.provider.metadata?.Unit||s.rate_unit;
+ return costLabel(s)+(unit?' / '+unit+(/^\d+$/.test(unit)?' ədəd':''):' · vahid göstərilməyib');
+}
 function detail(s){
  current=s;serviceId=s.id;remember();
- $('chooseService').textContent=s.id+' · '+s.serviceName;
+ $('chooseService').textContent=s.id+' · '+s.provider.name;
  const box=$('detail'),title=el('div',null,'bar');
- title.append(el('b',s.title),...controls(s));box.replaceChildren(title);
+ title.append(el('b',s.provider.name),...controls(s));box.replaceChildren(title);
  const values=el('div',null,'numbers');
- for(const [label,text] of [['Alış',costLabel(s)],['Satış',s.sale_cents?money(s.sale_cents):'—'],['Qazanc',null],['Minimum',s.provider.min],['Maksimum',s.provider.max]]){
+ for(const [label,text] of [['Alış',price(s)],['Satış',s.sale_cents?money(s.sale_cents):'—'],['Qazanc',null],['Minimum',s.provider.min],['Maksimum',s.provider.max]]){
   const stat=el('div'),value=el('b',text);
   if(!text)profit(value,s.costCents!=null&&s.sale_cents?Number(s.sale_cents)-s.costCents:null);
   stat.append(el('small',label),value);values.append(stat);
@@ -172,17 +211,20 @@ function detail(s){
  box.append(values);
  const reason=s.blockReason||(s.needsEdit?'Müştəri üçün adı Azərbaycan dilində yazın.':!s.reviewed?'Qiyməti və satışa uyğunluğu redaktədə təsdiqləyin.':s.enabled===false?'Platforma və ya kateqoriya söndürülüb.':'');
  if(reason)box.append(el('p',reason,'warning'));
- if(s.description)box.append(el('p',s.description));
+ const facts=el('dl',null,'supplier');
+ for(const [key,value] of supplierFields(s))facts.append(el('dt',key),el('dd',fact(value)));
+ if(facts.childElementCount)box.append(facts);
 }
 function variant(s){
  const row=el('div',null,'variant');
  const b=button('',()=>{detail(s);menu('service',false);},'select-service');
- const name=el('span',s.serviceName);
- if(s.needsEdit)name.append(el('small','Adı redaktə edin','warning'));
- b.append(el('small',s.id),name,el('b',costLabel(s)));
+ const name=el('span',s.provider.name);
+ const attrs=supplierFields(s).filter(([k])=>!['Description','Unit'].includes(k));
+ if(attrs.length)name.append(el('small',attrs.map(([k,v])=>k+': '+fact(v)).join(' · ')));
+ b.append(el('small',s.id,'service-id'),name,el('b',price(s)));
  row.append(b,...controls(s));return row;
 }
-async function variants(){
+async function variants(scrollTop=0){
  const token=++sequence,list=$('list');$('pages').replaceChildren();
  list.replaceChildren(el('p','Yüklənir…'));
  try{
@@ -190,7 +232,7 @@ async function variants(){
   if(token!==sequence)return;
   rows=data.services;list.replaceChildren(...rows.map(variant));
   if(!rows.length)list.append(el('p','Xidmət tapılmadı.'));
-  list.scrollTop=0;
+  list.scrollTop=scrollTop;
   for(const [step,label] of [[-1,'Əvvəlki'],[1,'Növbəti']]){
    if(page+step>=0&&(page+step)*50<data.total)$('pages').append(button(label,()=>{page+=step;void variants();}));
   }
@@ -198,7 +240,7 @@ async function variants(){
 }
 $('chooseCategory').onclick=()=>{
  const open=$('categoryMenu').hidden;menu('service',false);menu('category',open);
- if(open){$('categorySearch').value='';drawCategories();$('categorySearch').focus();}
+ if(open){$('categorySearch').value='';drawCategories();$('categorySearch').focus();$('categories').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});}
 };
 $('categorySearch').oninput=drawCategories;
 $('chooseService').onclick=()=>{
@@ -240,18 +282,21 @@ group.onsubmit=e=>{
  });
 };
 function edit(s,activate=false){
+ const menuOpen=!$('serviceMenu').hidden,y=$('list').scrollTop;
  const form=el('form'),fields=el('fieldset'),head=el('header'),notice=el('p');
  notice.id='editStatus';notice.setAttribute('role','alert');
  head.append(el('h2','Xidməti redaktə et · '+s.id),el('small',s.currency));
  form.append(head,fields,notice);categories(s.platform);
  const advanced=el('details',null,'wide'),extra=el('div',null,'extra');
  advanced.append(el('summary','Əlavə ayarlar'),extra);
- extra.append(el('small','Orijinal: '+s.provider.name,'wide'));
+ for(const [key,value] of [['Orijinal API adı',s.provider.name],['Orijinal kateqoriya',s.provider.category],['Orijinal təsvir',s.provider.metadata?.Description]]){
+  const l=el('label',key,'wide'),i=el('textarea');i.readOnly=true;i.value=value??'Göstərilməyib';l.append(i);fields.append(l);
+ }
  const prices=el('output');prices.className='wide';
  const amount=c=>c==null?'':(Number(c)/100).toFixed(2).replace('.',',');
  for(const [key,label,value] of [
-  ['serviceName','Xidmət adı',s.serviceName],['title','Müştəriyə görünəcək ad',s.needsEdit?'':s.title],['sortOrder','Sıra',s.sortOrder],['platform','Platforma',s.platform],['category','Kateqoriya',s.category],
-  ['description','Azərbaycan dilində təsvir',s.description],['startTime','Başlama müddəti',s.startTime],['refillTime','Bərpa müddəti',s.refillTime],
+  ['title','Müştəriyə görünəcək ad',s.title],['sortOrder','Sıra',s.sortOrder],['platform','Platforma',s.customerPlatform||s.platform],['category','Müştəriyə görünəcək kateqoriya',s.customerCategory],
+  ['description','Müştəriyə görünəcək təsvir',s.description],['startTime','Başlama müddəti',s.startTime],['refillTime','Bərpa müddəti',s.refillTime],
   ['rateUnit','Qiymət neçə ədəd üçündür?',s.rate_unit],['fx','1 '+s.currency+' neçə manatdır?',s.fx||(s.currency==='AZN'?1:'')],
   ['markupPercent','Qazanc əlavəsi (%)',s.markup_percent||0],['markupFixed','Sabit əlavə (₼)',amount(s.markup_fixed_cents||0)],
   ['sale','Satış qiyməti (₼)',amount(s.sale_cents)],['reviewNote','Qiyməti yoxladığınız mənbə',s.review_note]
@@ -294,7 +339,7 @@ function edit(s,activate=false){
   const input={action:'save',id:s.id,...Object.fromEntries(new FormData(form)),fx:value('fx'),markupPercent:value('markupPercent'),
    saleCents:value('sale')?cents('sale'):null,markupFixedCents:cents('markupFixed'),
    recommended:form.elements.recommended.checked,reviewed:form.elements.reviewed.checked,active:form.elements.active.checked};
-  void run(async()=>{await api(input);editor.close();menu('service',false);serviceId=s.id;await load();feedback('Saxlanıldı.');});
+  void run(async()=>{await api(input);editor.close();serviceId=s.id;await load();if(menuOpen)await variants(y);feedback('Saxlanıldı.');});
  };
  editor.replaceChildren(form);editor.showModal();preview();
 }
@@ -320,7 +365,8 @@ async function load(){
   }else clearChoice();
  }
  if(category&&!directory.some(g=>g.platform===categoryPlatform&&g.category===category))clearChoice();
- $('chooseCategory').textContent=category||'Kateqoriya seçin';
+ if(category)categoryContent($('chooseCategory'),{platform:categoryPlatform,category});
+ else $('chooseCategory').textContent='Kateqoriya seçin';
  $('chooseService').disabled=!category;
  showGroups();
 }
@@ -353,6 +399,8 @@ refresh.onclick=()=>void run(async()=>{
    }while(after);
   }catch{failed=true;}
   await load();
+  if(!$('categoryMenu').hidden)drawCategories();
+  if(!$('serviceMenu').hidden)await variants($('list').scrollTop);
   if(!synced||failed)return feedback(!synced?'Xidmətlər yenilənmədi.':'Bəzi sifarişlər yenilənmədi.');
   refresh.replaceChildren(icon('check'));refresh.classList.add('success');
   timer=setTimeout(()=>{refresh.className='icon';refresh.replaceChildren(arrow);},2500);
