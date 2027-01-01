@@ -297,7 +297,7 @@ function storefrontViewHTML(html){
   html=html.replace(/(cart-ready\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=ms-1');
   html=html.replace(/(cart-store\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=sb-2');
   html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=sb-2');
-  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=ms-1');
+  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=ss-1');
   if(html.includes(script))return html;
   return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);
 }

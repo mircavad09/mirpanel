@@ -85,7 +85,11 @@ for(const width of [1280,390])test('button, number, five second line and message
  await supportCustomer(pool,{userId:CUSTOMER.id},'start');const id=await thread(CUSTOMER.id);
  await supportCustomer(pool,{userId:CUSTOMER.id},'send',{threadId:id,clientId:randomUUID(),body:'Hesabıma girə bilmirəm'});
  let panel=await chat(page);await panel.getByText('Hesabıma girə bilmirəm',{exact:true}).waitFor();
- const colours=text=>panel.getByText(text,{exact:true}).evaluate(n=>{let b=n;while(b&&getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)')b=b.parentElement;return [getComputedStyle(b).backgroundColor,getComputedStyle(n).color,getComputedStyle(n).fontFamily];});
+ // Found and measured in one step: a chat that is being redrawn swaps its nodes.
+ const colours=text=>page.waitForFunction(text=>{
+  const n=[...document.querySelectorAll('#aiSupportPanel .sc-bubble *')].find(x=>x.isConnected&&!x.children.length&&x.textContent.trim()===text);if(!n)return null;
+  let b=n;while(b&&getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)')b=b.parentElement;
+  return [getComputedStyle(b).backgroundColor,getComputedStyle(n).color,getComputedStyle(n).fontFamily];},text).then(x=>x.jsonValue());
  const [back,ink,font]=await colours('Hesabıma girə bilmirəm');assert.equal(back,'rgb(19, 77, 55)');assert.ok(ink.match(/\d+/g).slice(0,3).every(x=>Number(x)>=220),ink);assert.match(font,/system-ui|Segoe|Roboto|apple/i);
  await page.evaluate(()=>document.querySelector('#aiSupportToggle').click());await page.locator('#aiSupportPanel.is-open').waitFor({state:'detached'}).catch(()=>{});
  if(await toggle.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
@@ -110,7 +114,7 @@ for(const width of [1280,390])test('button, number, five second line and message
  // "Məhsulu seç": calls quietly until the form is sent, opens the form, stands still for reduced motion.
  await staff(CUSTOMER.id,'Salam, hansı məhsulla bağlı kömək edək?',{problemAction:'prompt'});
  const pick=panel.getByRole('button',{name:'Məhsulu seç'});await pick.waitFor();assert.equal(await panel.getByText('Məhsullarıma bax').count(),0);
- const moving=()=>pick.evaluate(n=>[n,...n.querySelectorAll('*')].map(x=>getComputedStyle(x).animationName).filter(x=>x!=='none').length);
+ const moving=()=>page.evaluate(()=>{const n=[...document.querySelectorAll('#aiSupportPanel .mp-problem-open')].find(x=>x.textContent.includes('Məhsulu seç'));return [n,...n.querySelectorAll('*')].map(x=>getComputedStyle(x).animationName).filter(x=>x!=='none').length;});
  assert.ok(await moving()>=2,'the edge and the arrow');await shot(page,'problem-'+width);
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await moving(),0);await page.emulateMedia({reducedMotion:'no-preference'});
  await pick.click();await page.getByRole('dialog').last().waitFor();await page.keyboard.press('Escape');
