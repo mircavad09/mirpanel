@@ -1,21 +1,32 @@
 <!doctype html>
-<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Panel xidmətləri</title><link rel="stylesheet" href="/community-assets/panel-services.css?v=panel-flow-1"></head>
-<body><main class="panel-page panel-management">
-<h1>Panel xidmətləri</h1>
-<p id="connection"></p>
-<div class="actions"><button id="test">API balansını yoxla</button><button id="sync">Kataloqu sinxronlaşdır</button><button id="refresh">Yenilə</button></div>
-<p id="status" role="alert"></p>
-<section class="panel-card"><strong id="totals"></strong>
-<details><summary>Sifarişlər · son 100</summary><div id="jobs"></div></details></section>
-<section class="panel-card"><h2>Platformalar və kateqoriyalar</h2>
-<form id="group" class="actions">
-<label>Platforma<input name="platform" required maxlength="80" list="platformNames" placeholder="Platformanı seçin və ya yazın"></label>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel xidmətləri</title><link rel="stylesheet" href="/community-assets/panel-services-admin.css?v=panel-desk-2"></head>
+<body><main>
+<header><h1>Panel xidmətləri</h1><button id="refresh" class="icon" aria-label="Yenilə" title="Yenilə" disabled>
+<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
+<p id="status" role="status"></p>
+<section id="totals" aria-label="Göstəricilər">
+<article>API balansı<strong id="balance">—</strong></article>
+<article>Bağlantı vəziyyəti<strong id="connection" role="status">Yoxlanılır…</strong></article>
+<article>Aktiv xidmət sayı<strong id="active">—</strong></article>
+<article>Ümumi sifariş sayı<strong id="count">—</strong></article>
+<article>Ümumi satış<strong id="sales">—</strong></article>
+<article>Xalis qazanc<strong id="profit">—</strong></article>
+</section>
+<section><div class="bar"><h2>Platformalar</h2><button id="manage" aria-expanded="false" aria-controls="directory">Platforma və kateqoriya əlavə et</button></div>
+<div id="platforms"></div>
+<div id="directory" hidden>
+<form id="group">
+<label>Platforma<input name="platform" required maxlength="80" list="platformNames" placeholder="Seçin və ya yazın"></label>
 <label>Kateqoriya (istəyə görə)<input name="category" maxlength="300" list="categoryNames" placeholder="Yeni kateqoriya"></label>
 <button class="primary">Əlavə et</button></form>
+<div id="categories"></div></div></section>
+<section class="table-area"><div class="bar"><h2>Xidmətlər</h2><button id="all" aria-pressed="true">Hamısı</button>
+<input type="search" id="search" placeholder="Ad və ya ID ilə axtar" aria-label="Xidmət axtar"></div>
+<table><thead><tr><th>ID</th><th>Xidmət adı</th><th>Alış qiyməti</th><th>Satış qiyməti</th><th>Mənim qazancım</th><th>Min. say</th><th>Maks. say</th><th>Aktiv</th><th>Redaktə</th></tr></thead><tbody id="list"></tbody></table>
+<p id="empty" hidden>Xidmət tapılmadı.</p><div id="pages"></div></section>
+<details id="orders"><summary>Sifarişlər</summary><div id="jobs"></div></details>
+</main>
+<dialog id="editor" aria-label="Xidməti redaktə et"></dialog>
 <datalist id="platformNames"></datalist><datalist id="categoryNames"></datalist>
-<div id="platforms" class="actions"></div><div id="categories" class="actions"></div></section>
-<h2>Xidmətlər</h2><p>Yeni xidmətlər passiv idxal edilir. Sinxronizasiya alış qiymətini yeniləyir, təsdiqlədiyiniz satış qiymətini saxlayır.</p>
-<input id="search" placeholder="ID, ad, platforma və ya kateqoriya ilə axtar">
-<div id="list" class="panel-list"></div><div id="pages" class="actions"></div><div id="editor"></div>
-</main><script type="module" src="/panel-services-admin.js?v=panel-flow-1"></script></body></html>
+<script type="module" src="/panel-services-admin.js?v=panel-desk-2"></script></body></html>

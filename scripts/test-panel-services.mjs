@@ -23,6 +23,21 @@ const req=id(),[g,duplicate]=await Promise.all([buy(req),buy(req)]);eq(g.orderId
 await Promise.all([worker.wake(),worker.wake()]);eq(creates,1);await pool.query("update panel_jobs set next_at=now() where order_id=$1",[g.orderId]);statusFailure=true;await worker.wake();eq((await worker.orders('a'))[0].state,'tracking');statusFailure=false;await pool.query('update panel_jobs set next_at=now()');await worker.wake();await worker.wake();eq((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[g.orderId])).rows[0].n,1);await worker.wake();eq(creates,1);eq((await worker.orders('b')).length,0);await assert.rejects(worker.operation('b',{orderId:g.orderId,lineIndex:0,action:'refill'}),{status:404});checks++;
 await Promise.all([worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'}),worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'})]);eq(refills,1);eq((await worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill_status'})).status,'Completed');const cancellable=await buy();await worker.wake();eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status.includes('təqdim edildi'),true);eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status,'requested');
 const report=await panel.admin();
+assert.equal(report.totals.orders,2);
+await panel.admin({action:'toggle',id:'1',active:false});
+assert.equal((await panel.catalog()).length,0);
+await assert.rejects(panel.admin({action:'toggle',id:'2',active:true}),{status:400});
+services[0].rate='1.20';
+assert.equal((await panel.admin({action:'sync'})).balance,'100');
+const changed=(await panel.admin()).services.find(s=>s.id==='1');
+assert.equal(changed.active,false);assert.equal(Number(changed.sale_cents),250);assert.equal(changed.costCents,204);
+await panel.admin({action:'toggle',id:'1',active:true});
+const tracking=createPanelServices({pool:async()=>pool,security,env,transport:async(_,p)=>{
+ assert.equal(p.action,'status');assert.equal(p.orders,'10002');return {'10002':{status:'Completed'}};
+}});
+assert.equal((await tracking.admin({action:'statuses'})).updated,1);
+assert.equal((await tracking.admin({action:'statuses'})).updated,0);
+assert.equal((await panel.admin()).jobs.find(j=>j.external_id==='10002').state,'completed');
 assert.equal(report.totals.delivered,1);assert.equal(report.totals.sales,250);assert.equal(report.totals.profit,80);
 timeout=true;const lost=await buy();await worker.wake();eq(creates,3);await worker.wake();eq(creates,3);eq((await pool.query('select state from panel_jobs where order_id=$1',[lost.orderId])).rows[0].state,'uncertain');console.log(JSON.stringify({checks,passiveImport:true,editsPreserved:true,unitCurrencyExplicit:true,paidOnly:true,parallelOnePurchase:true,timeoutNotReplayed:true,ownerOnly:true,statusAndRefill:true,realOrders:0,realProviderCalls:0}));
 }finally{await panel.stop();await worker.stop();await f.close();}
