@@ -38,7 +38,6 @@ const features=[
  [/\brandom\b/i,'Təsadüfi'],
  [/\borganic\b/i,'Orqanik'],
  [/\bvideo\b/i,'Video'],
- [/\bprofile\b/i,'Profil'],
  [/\bcontent\b/i,'Məzmun'],
  [/\breports?\b/i,'Hesabat'],
  [/\b(\d+)\s*days?\b/i,'$1 gün']
@@ -58,7 +57,7 @@ export function categoryLabel(platform,raw){
 export function translateName(raw,platform){
  let text=withoutBrand(clean(raw),platform);
  const parts=[];
- for(const [pattern,label] of [...features,...types.map(([p,,l])=>[p,l])]){
+ for(const [pattern,label] of [...features,...types.map(([p,,l])=>[p,l]),[/\bprofile\b/i,'Profil']]){
   text=text.replace(new RegExp(pattern.source,'gi'),(...args)=>{
    const translated=label.replace('$1',args[1]);if(!parts.includes(translated))parts.push(translated);
    return ' ';

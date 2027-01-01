@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {chromium,webkit} from 'playwright';
+import {translateName} from '../../mirpanel-admin/panel-labels.mjs';
+
+test('Panel xidmət adları: birləşmələr ayrı sözlərdən əvvəl çevrilir',()=>{
+ for(const [source,title] of Object.entries({
+  Followers:'İzləyicilər',Likes:'Bəyənmələr',Views:'Baxışlar','Video Views':'Video baxışları',
+  Comments:'Şərhlər',Shares:'Paylaşımlar',Saves:'Yadda saxlamalar',Subscribers:'Abunəçilər',
+  'Live Stream':'Canlı yayım','Story Views':'Hekayə baxışları','Profile Visits':'Profil ziyarətləri',
+  Recommended:'Tövsiyə olunan',Cheapest:'Ekonom','Fast Speed':'Sürətli','Instant Start':'Dərhal başlayır',
+  'High Quality':'Yüksək keyfiyyət','30 Days Refill':'30 gün bərpa','No Refill':'Bərpasız',Global:'Dünya üzrə'
+ })){
+  assert.deepEqual(translateName('TikTok [NEW] '+source+' · '+source+' (UPDATE)','TikTok'),{title:'TikTok '+title,needsEdit:false});
+ }
+ assert.equal(translateName('Profile Visits [unrecognized condition]','TikTok').needsEdit,true);
+});
 
 const sample={id:'71',title:'Məzmun təhlili',type:'Default',platform:'Instagram',category:'Təhlil',
  min:100,max:5000,rateUnit:100,saleRateCents:45,refill:true,cancel:true,recommended:true,
