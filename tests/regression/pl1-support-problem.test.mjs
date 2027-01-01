@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
+import {createServer} from 'node:net';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
@@ -18,7 +19,11 @@ async function until(read,expected,label){
 for(const width of [390,1280])test('problem conversation, notice card and refund at '+width+' px',{timeout:110000},async()=>{
  process.env.MIRPANEL_RUNTIME_ROLE='web';
  let thread;
- const h=await startTeamShell({port:55470+(width===390?0:1),prepare:async pool=>{
+ const probe=createServer();
+ await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,resolve));
+ const {port}=probe.address();
+ await new Promise(resolve=>probe.close(resolve));
+ const h=await startTeamShell({port,prepare:async pool=>{
   thread=(await supportCustomer(pool,{userId:'a'},'start')).thread.id;
  }});
  const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT?pathToFileURL(process.env.MIRPANEL_PLAYWRIGHT).href:'playwright');
