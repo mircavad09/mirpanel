@@ -26,10 +26,12 @@ export function endsTomorrowMail({email,name,title,plan,productId,image,orderCod
   htmlBody:mailPage(origin,`<h1 style="margin:0 0 10px;font-size:22px;line-height:1.3;color:#15171a">${esc(heading)}</h1>
  <p style="margin:0 0 18px">${esc(greeting)}<br>${esc(about)}</p>
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 14px"><tr>
- ${picture?`<td width="54" valign="middle" style="width:54px"><img src="${esc(picture)}" width="54" height="54" alt="" style="display:block;border:0;border-radius:12px"></td>`:''}
+ ${picture?`<td width="54" valign="middle" style="width:54px"><img src="${esc(picture)}" width="54" height="54" alt="" style="display:block;border:1px solid #e3e6ea;border-radius:12px"></td>`:''}
  <td valign="middle" style="${picture?'padding-left:12px;':''}overflow-wrap:anywhere"><strong style="font-size:17px;color:#15171a">${esc(title)}</strong>${plan?'<br><span style="color:#6b7280;font-size:14px">'+esc(plan)+'</span>':''}</td></tr></table>
- <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px">${facts.map(([k,v])=>`<tr><td style="padding:8px 0;border-top:1px solid #eceef1;color:#6b7280">${esc(k)}</td><td align="right" style="padding:8px 0;border-top:1px solid #eceef1;color:#15171a;font-weight:bold">${esc(v)}</td></tr>`).join('')}</table>
- ${rest?`<div style="margin:0 0 16px;padding:11px 14px;border-left:3px solid #2f9e68;border-radius:8px;background:#f0f8f4"><strong style="color:#1f6e48">${esc(rest[0])}</strong><br><span style="color:#3d4a43;font-size:14px">${esc(rest[1])}</span></div>`:''}
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 14px;border:1px solid #e3e6ea;border-radius:10px;background:#f8f9fa;border-collapse:separate">${facts.map(([k,v],i)=>{const line=i?'border-top:1px solid #e3e6ea;':'';return `<tr><td style="padding:9px 14px;${line}color:#6b7280;font-size:15px">${esc(k)}</td><td align="right" style="padding:9px 14px;${line}color:#15171a;font-size:15px;font-weight:bold">${esc(v)}</td></tr>`;}).join('')}</table>
+ ${rest?`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;border-left:3px solid #2f9e68;border-radius:0 8px 8px 0;background:#f0f8f4"><tr>
+ ${picture?`<td width="32" valign="middle" style="width:32px;padding:11px 0 11px 12px"><img src="${esc(picture)}" width="32" height="32" alt="" style="display:block;border:0;border-radius:8px"></td>`:''}
+ <td style="padding:11px 12px"><strong style="color:#15171a;font-size:15px">${esc(rest[0])}</strong><br><span style="color:#3d4a43;font-size:14px">${esc(rest[1])}</span></td></tr></table>`:''}
  <p style="margin:0 0 18px">${esc(ask)}</p>`,{label:'Yenilə',url})};
 }
 export const reminderPush=({title,orderCode,boughtOn})=>({title:title+' sabah bitir',text:'Sifariş № '+orderCode+(boughtOn?' · '+azDayIn(boughtOn)+' alınıb':'')});

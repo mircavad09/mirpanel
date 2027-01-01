@@ -27,7 +27,7 @@
   if(readId)a.dataset.readNotice=readId;if(n.newsId)a.dataset.newsId=n.newsId;
   icon.className='bell-row-icon';icon.dataset.kind=n.kind||'announcement';icon.append(svg(n.kind));
   const picture=pictureUrl(n.image);if(picture){const img=document.createElement('img');img.src=picture;img.alt='';img.width=img.height=34;img.decoding='async';img.onerror=()=>{icon.classList.remove('has-picture');icon.replaceChildren(svg(n.kind));};icon.classList.add('has-picture');icon.replaceChildren(img);}heading.textContent=n.text;body.append(heading);
-  const detail=[n.product,n.createdAt&&Number.isFinite(Date.parse(n.createdAt))?formatTime.format(new Date(n.createdAt)):''].filter(Boolean).join(' · ');
+  const detail=[n.product,!n.image&&n.createdAt&&Number.isFinite(Date.parse(n.createdAt))?formatTime.format(new Date(n.createdAt)):''].filter(Boolean).join(' · ');
   if(detail){const sub=document.createElement('small');sub.textContent=detail;body.append(sub);}
   arrow.className='bell-row-arrow';arrow.append(svg('arrow'));a.append(icon,body,arrow);return a;
  }

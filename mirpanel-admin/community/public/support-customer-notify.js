@@ -28,17 +28,18 @@ export function customerNotifications(host,{call,start,getData,needLogin,open,as
   ask.insertAdjacentHTML('afterbegin',line('M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0'));ask.insertAdjacentHTML('beforeend',line('m9 5 7 7-7 7'));
   // A browser that already allowed it is asked first, so the finished state never follows a button.
   if(pushOn===null&&pushSupported()&&Notification.permission==='granted')ask.style.visibility='hidden';
-  ask.onclick=()=>void inviteEnable();box.replaceChildren(ask);
-  if(inviteNote){const note=node('div',null,'sc-notify-note');note.setAttribute('role','status');note.append(node('span',inviteNote.text));if(inviteNote.steps){const list=node('ol');for(const step of inviteNote.steps)list.append(node('li',step));note.append(list);}box.append(note);}
+  ask.onclick=()=>void inviteEnable(box.dataset.greeting);box.replaceChildren(ask);
+  // The reason stands under the button that was pressed.
+  if(inviteNote&&inviteNote.greeting===box.dataset.greeting){const note=node('div',null,'sc-notify-note');note.setAttribute('role','status');note.append(node('span',inviteNote.text));if(inviteNote.steps){const list=node('ol');for(const step of inviteNote.steps)list.append(node('li',step));note.append(list);}box.append(note);}
  }
  const paintInvites=()=>invites().forEach(paintInvite);
- async function inviteEnable(){
+ async function inviteEnable(greeting){
   if(busy)return;
   if(getData().authenticated!==true&&!getData().thread){needLogin?.();return;}
   const reason=pushObstacle();
-  if(reason){inviteNote=needsHomeScreen()?{text:'iPhone-da bildiriş üçün saytı ana ekrana əlavə edin:',steps:homeScreenSteps}:{text:reason+'.'};paintInvites();return;}
+  if(reason){inviteNote=needsHomeScreen()?{text:'iPhone-da bildiriş üçün saytı ana ekrana əlavə edin:',steps:homeScreenSteps,greeting}:{text:reason+'.',greeting};paintInvites();return;}
   inviteNote=null;const failed=await enable();
-  if(failed){inviteNote={text:failed};paintInvites();}
+  if(failed){inviteNote={text:failed,greeting};paintInvites();}
  }
  const paintPush=on=>{pushOn=on;if(on)inviteNote=null;paintInvites();push.setAttribute('aria-checked',String(on));push.textContent=on?'Cavab gələndə bildiriş göndər':'Cavab gələndə mənə bildiriş göndər';};paintPush(false);pushOn=null;
  if(!pushSupported()){push.disabled=true;status.textContent=pushObstacle()+'; sayt daxilində yazışma işləyir.';}

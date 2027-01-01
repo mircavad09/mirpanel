@@ -76,6 +76,13 @@ test('staff problem template is a draft until send, cancel or clearing removes i
    await text.fill('Təmiz sınaq');await page.locator('.ps-compose button[type=submit]').click();
    await page.waitForFunction(()=>document.querySelector('.ps-log')?.textContent.includes('Təmiz sınaq'));
    assert.equal(sends.length,base+3);assert(!('problemAction' in sends.at(-1)));
+   // SS-1: the notification invitation is such a draft too; it stands beside the problem form.
+   const invite=async()=>{await page.locator('.sc-templates-button').click();const item=page.locator('.sc-template-list .sc-template').nth(1);assert.equal(await item.innerText(),'Bildiriş dəvəti');
+    if(output)await page.screenshot({path:output+'/invite-list-'+width+'.png'});await item.click();assert.equal(await text.inputValue(),'Cavab yazanda xəbəriniz olsun deyə bildirişləri aktiv edin.');};
+   await invite();assert.equal(sends.length,base+3);await page.getByRole('button',{name:'Bildiriş dəvətini ləğv et'}).click();await page.getByRole('button',{name:'Bildiriş dəvətini ləğv et'}).waitFor({state:'hidden'});
+   await invite();if(output)await page.screenshot({path:output+'/invite-compose-'+width+'.png'});assert.equal(sends.length,base+3);await page.locator('.ps-compose button[type=submit]').click();
+   await page.waitForFunction(()=>document.querySelector('.ps-log')?.textContent.includes('bildirişləri aktiv edin'));
+   assert.equal(sends.length,base+4);assert.equal(sends.at(-1).problemAction,'notify');
    await page.close();messages.length=0;
   }
  }finally{await browser.close();await new Promise(r=>server.close(r));}
