@@ -77,7 +77,11 @@ test('SR-1.5: no public or panel file shows the messenger; every internal name l
  // Not shown to anyone: tests, tools, documents, database history and backups.
  const outside=/^(?:tests|scripts|docs|supabase|data|\.github|\.claude|mirpanel-admin\/backups)\/|\.(?:md|sql|png|jpe?g|webp|ico|mp3|wav|woff2?|pdf|zip)$/i;
  const flows=/\b(?:direct|form_then|confirm_then|form_confirm)_whatsapp\b|"flow":\s*"whatsapp"/g;
+ // Panel catalogue brand and its SVG key, never a contact link or checkout flow.
+ const platformBrand=/'Twitter','WhatsApp','Twitch'/;
  const allowed={
+  'mirpanel-admin/panel-labels.mjs':[platformBrand],
+  'mirpanel-admin/public/panel-services-admin.js':[platformBrand,/^ whatsapp:(?='<circle fill="#25d366")/m],
   'app.js':[flows],'mehsul.page':[flows],'order-confirmation.js':[flows],
   'mirpanel-admin/public/admin.js':[flows,/flow === "whatsapp"|flow = (?:product\.flow \|\| )?"whatsapp"|\["whatsapp", "Birbaşa ödəniş"\]/g],
   'mirpanel-admin/public/admin.html':[flows,/value="whatsapp"/g],

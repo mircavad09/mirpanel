@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {chromium,webkit} from 'playwright';
+import {translateName} from '../../mirpanel-admin/panel-labels.mjs';
+
+test('Panel xidmət adları: birləşmələr ayrı sözlərdən əvvəl çevrilir',()=>{
+ for(const [source,title] of Object.entries({
+  Followers:'İzləyicilər',Likes:'Bəyənmələr',Views:'Baxışlar','Video Views':'Video baxışları',
+  Comments:'Şərhlər',Shares:'Paylaşımlar',Saves:'Yadda saxlamalar',Subscribers:'Abunəçilər',
+  'Live Stream':'Canlı yayım','Story Views':'Hekayə baxışları','Profile Visits':'Profil ziyarətləri',
+  Recommended:'Tövsiyə olunan',Cheapest:'Ekonom','Fast Speed':'Sürətli','Instant Start':'Dərhal başlayır',
+  'High Quality':'Yüksək keyfiyyət','30 Days Refill':'30 gün bərpa','No Refill':'Bərpasız',Global:'Dünya üzrə'
+ })){
+  assert.deepEqual(translateName('TikTok [NEW] '+source+' · '+source+' (UPDATE)','TikTok'),{title:'TikTok '+title,needsEdit:false});
+ }
+ assert.equal(translateName('Profile Visits [unrecognized condition]','TikTok').needsEdit,true);
+});
 
 const sample={id:'71',title:'Məzmun təhlili',type:'Default',platform:'Instagram',category:'Təhlil',
  min:100,max:5000,rateUnit:100,saleRateCents:45,refill:true,cancel:true,recommended:true,
@@ -62,68 +76,79 @@ for(const [engine,width] of [[chromium,1440],[chromium,390],[webkit,390]])test(e
  }finally{await browser.close();}
 });
 
-test('owner management: platform and category, review, recommendation, job and totals',async()=>{
- const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+for(const [engine,width] of [[chromium,1280],[chromium,390],[webkit,390]])test(engine.name()+' owner picker '+width,async()=>{
+ const browser=await engine.launch(engine===chromium&&process.platform==='win32'?{channel:'chrome'}:{});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:900}}),writes=[];
-  page.setDefaultTimeout(5000);
+  const page=await browser.newPage({viewport:{width,height:900}}),writes=[],errors=[];
+  page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.name));
+  let configured=true,active=false;
+  const item={...sample,reviewed:true,review_note:'Test',available:true,rate:'1',currency:'USD',costCents:170,rate_unit:1000,fx:'1.7',sale_cents:145,provider:{name:'Profile review',min:100,max:5000}};
   await page.route('**/*',route=>{
-   const req=route.request(),p=new URL(req.url()).pathname;
-   if(p==='/api/session')return route.fulfill({json:{ok:true,csrfToken:'test'}});
+   const req=route.request(),p=new URL(req.url()).pathname,json=data=>route.fulfill({json:data});
+   if(p==='/api/session')return json({ok:true,csrfToken:'test'});
    if(p==='/api/admin/panel-services'){
-    if(req.method()==='POST'){writes.push(req.postDataJSON());return route.fulfill({json:{saved:true,confirmed:true,balance:'25.50',currency:'AZN'}});}
-    return route.fulfill({json:{groups:[],configured:true,services:services.map(s=>({...s,reviewed:true,active:true,available:true,rate:1,rate_unit:100,fx:1,costCents:100,sale_cents:145,currency:'AZN'})),
-     jobs:[{order_code:'100',title:sample.title,state:'delivered'}],totals:{orders:2,delivered:1,sales:145,profit:45}}});
+    if(req.method()==='POST'){
+     const input=req.postDataJSON();
+     if(input.action==='lookup')return json({...item,serviceName:item.title,active});
+     if(input.action==='browse'){
+      assert.equal(input.platform,'Instagram');assert.equal(input.category,'Təhlil');
+      return json({services:input.term==='olmayan'?[]:[{...item,serviceName:item.title,active}],total:1});
+     }
+     writes.push(input);
+     if(input.action==='save'){item.title=input.title;item.sale_cents=input.saleCents;}
+     if(input.action==='toggle')active=input.active;
+     return json({saved:true,confirmed:true,balance:'25.50',currency:'AZN'});
+    }
+    return json({groups:[],configured,pricing:{usd:'1.7',unit:1000},categories:[{platform:'Instagram',category:'Təhlil',count:1},{platform:'TikTok',category:'TikTok izləyiciləri',count:3000}],
+     jobs:[{order_code:'100',title:sample.title,state:'delivered'}],totals:{active:0,orders:2,delivered:1,sales:145,profit:45}});
    }
    return route.fulfill({path:'mirpanel-admin/'+(p.endsWith('.css')?'community/public/':'public/')+p.split('/').pop()});
   });
   await page.goto('https://example.test/panel-services-admin.html');
-  await page.locator('#list button').first().waitFor();
-  assert.equal(await page.locator('#test,#sync').count(),0);
   await page.locator('#balance').getByText(/25,50/).waitFor();
+  assert.equal(await page.locator('#test,#sync').count(),0);
   assert.equal(await page.locator('#totals article').count(),6);
   assert.match(await page.locator('#profit').innerText(),/0,45/);
-  assert.equal(await page.locator('#platforms svg').count(),7);
-  await page.click('#refresh');
-  await page.waitForSelector('#refresh.success');
+  assert.equal(await page.locator('#platforms svg').count(),13);
+  if(width===1280)assert.equal(await page.locator('#platforms').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),4);
+  await page.click('#refresh');await page.waitForSelector('#refresh.success');
   assert.deepEqual(writes.splice(0).map(w=>w.action),['test','sync','statuses']);
   await page.locator('#platforms button').filter({hasText:'Instagram'}).click();
-  assert.equal(await page.locator('#list tr').count(),1);
-  assert.match(await page.locator('#list').innerText(),/0,45/);
-  await page.fill('#search','olmayan');
-  assert.equal(await page.locator('#list tr').count(),0);
-  await page.fill('#search','71');
+  assert.ok(await page.isDisabled('#chooseService'));
+  await page.click('#chooseCategory');
+  assert.doesNotMatch(await page.innerText('#categories'),/TikTok/);
+  await page.fill('#categorySearch','təhl');await page.click('#categories button');
+  await page.click('#chooseService');
+  await page.waitForSelector('#list .variant');
+  assert.equal(await page.locator('#list .variant').count(),1);
+  await page.fill('#search','olmayan');await page.waitForSelector('#list .variant',{state:'detached'});
+  await page.fill('#search','71');await page.click('#list .select-service');
+  assert.match(await page.innerText('#detail'),/0,25/);
+  assert.ok(await page.isVisible('#detail .loss'));
+  await page.reload();await page.waitForSelector('#detail .edit');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.locator('#orders summary').click();
-  assert.match(await page.locator('#jobs').innerText(),/№ 100/);
+  await page.click('#orders summary');assert.match(await page.innerText('#jobs'),/№ 100/);
   await page.click('#manage');
-  await page.fill('#group [name=platform]','Test');
-  await page.fill('#group [name=category]','Audit');
-  await page.click('#group button');
-  await page.getByText('Saxlanıldı.').waitFor();
-  assert.equal(writes[0].category,'Audit');
-  await page.click('#list .edit');
-  await page.fill('#editor [name=title]','Yoxlama');
-  await page.fill('#editor [name=sortOrder]','2');
-  await page.click('#editor button.primary');
-  await page.waitForSelector('#editor form',{state:'detached'});
-  assert.equal(writes[1].recommended,true);assert.equal(writes[1].sortOrder,'2');
-  assert.equal(writes[1].title,'Yoxlama');
-  assert.equal(writes[1].saleCents,145);
-  await page.locator('#list [role=switch]').click();
+  await page.fill('#group [name=platform]','Test');await page.fill('#group [name=category]','Audit');
+  await page.click('#group button');await page.getByText('Saxlanıldı.').waitFor();
+  assert.equal(writes.find(x=>x.action==='group').category,'Audit');
+  await page.click('#detail .edit');
+  await page.fill('#editor [name=title]','Yoxlama');await page.fill('#editor [name=sale]','3,99');
+  assert.match(await page.innerText('#editor output'),/2,29/);
+  await page.click('#editor summary');await page.fill('#editor [name=sortOrder]','2');
+  await page.click('#editor button.primary');await page.waitForSelector('#editor form',{state:'detached'});
+  const saved=writes.find(w=>w.action==='save');
+  assert.equal(saved.recommended,true);assert.equal(saved.sortOrder,'2');assert.equal(saved.title,'Yoxlama');assert.equal(saved.saleCents,399);
+  await page.click('#detail [role=switch]');await page.waitForFunction(()=>!document.querySelector('main').inert);
+  assert.deepEqual(writes.at(-1),{action:'toggle',id:'71',active:true});
+  await page.locator('#platforms .platform').filter({hasText:'Instagram'}).locator('[role=switch]').click();
   await page.waitForFunction(()=>!document.querySelector('main').inert);
-  assert.deepEqual(writes[2],{action:'toggle',id:'71',active:false});
-  await page.locator('#platforms [role=switch]').first().click();
-  await page.waitForFunction(()=>!document.querySelector('main').inert);
-  assert.deepEqual(writes[3],{action:'group',platform:'Instagram',category:'',enabled:false});
-  await page.route('**/api/admin/panel-services',route=>{
-   assert.equal(route.request().method(),'GET');
-   return route.fulfill({json:{configured:false,groups:[],jobs:[],services:[],totals:{orders:0,sales:0,profit:0}}});
-  });
+  assert.deepEqual(writes.at(-1),{action:'group',platform:'Instagram',category:'',enabled:false});
+  configured=false;
   await page.reload();await page.waitForSelector('#connection.loss');
   assert.equal(await page.innerText('#connection'),'API bağlantısı qurulmayıb');
   assert.doesNotMatch(await page.innerText('body'),/SMMXSERVER_API_KEY/);
-  await page.setViewportSize({width:1280,height:800});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
