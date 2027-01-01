@@ -101,7 +101,7 @@
   return r.json();
  }
  async function worker(){
-  registration??=await navigator.serviceWorker.register('/admin-push-worker.js?v=bd-2',{scope:'/'});
+  registration??=await navigator.serviceWorker.register('/admin-push-worker.js?v=xo-1',{scope:'/'});
   await navigator.serviceWorker.ready;
   return registration;
  }

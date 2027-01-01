@@ -68,6 +68,7 @@ import {ensureNetflixLegacyOrders} from './netflix-room-legacy-migration.mjs';
 import {ensurePartialNetflixRepair} from './partial-netflix-repair.mjs';
 import {createOrderMailTransport} from './order-mail-transport.mjs';
 import {createSupportReplyMail} from './support-reply-mail.mjs';
+import {receiveServiceMail} from '../service-payments.mjs';
 import {readOrderMailWebhook} from './order-mail-webhook.mjs';
 import {approveCardWithReadyStock,readyStockView,saveReadyStock} from './ready-stock.mjs';
 import {saveProductMessage} from './ready-stock-product-messages.mjs';
@@ -370,7 +371,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   let event;
   try{event=await readOrderMailWebhook(req,env.ORDER_MAIL_RESEND_WEBHOOK_SECRET);}
   catch(error){return json(res,error.status||400,{ok:false}),true;}
-  try{const handled=!event||await marketingNotice((await init()).pool,event)||(event.marketing?false:event.support||event.reason==='RESEND_COMPLAINED'?await ((await init()).replyMail?.notice(event)??true):event.seller?await (await init()).sellers.notice(event):await (await init()).orderMailer.notice(event));return json(res,handled?200:503,{ok:handled}),true;}
+  try{const handled=!event||(event.received?await receiveServiceMail((await init()).pool,event.received):await marketingNotice((await init()).pool,event)||(event.marketing?false:event.support||event.reason==='RESEND_COMPLAINED'?await ((await init()).replyMail?.notice(event)??true):event.seller?await (await init()).sellers.notice(event):await (await init()).orderMailer.notice(event)));return json(res,handled?200:503,{ok:handled}),true;}
   catch{console.warn('ORDER_MAIL_WEBHOOK_STORAGE_ERROR');return json(res,503,{ok:false}),true;}
  }
  // RFC8058 one-click requests are authenticated by an unguessable token,

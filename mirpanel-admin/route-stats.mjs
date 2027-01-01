@@ -24,7 +24,7 @@ avatar profile-cover profile-media profile-push profile-summary pubg-uc-preview 
 read ready ready-message recall receipt receipt-probe receipts recent-purchases record recovery redirect-owner register reject release relink remind
 remove renewal renewals reorder repair replace reply reports request-password-reset reservations reserve reset reset-links reset-password reset-user-
 password resolve-report resolved restore-preview result resume resume-ai retry return return-ai review rotate route sales satici save save-status
-search sebet seller seller-balance seller-finance seller-orders sellers send send-verification session settings shell shop shown sign-in sign-out
+search sebet seller seller-balance seller-finance seller-orders sellers send send-verification service-payments session settings shell shop shown sign-in sign-out
 sign-up signout-others social source-catalog spotify-orders staff staff-policy staff-role start state status status-share stock stock-add stop
 storefront storefront-highlights storefront-view stories story-items story-video-uploads submit subscription-reminders subscriptions summary support
 support-invite support-push support-view support-workspace sync tag-message take targets team template templates terms test test-email thread token-

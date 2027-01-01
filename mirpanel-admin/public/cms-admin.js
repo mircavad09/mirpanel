@@ -16,9 +16,9 @@
   const teamViews = window.MirpanelTeam ? new Set(window.MirpanelTeam.views.map(([id]) => id)) : null;
   const homeView = teamViews ? window.MirpanelTeam.views[0][0] : 'dashboard';
   const ownerPrimary = ["products","liveSupport","supportAI","teamChat","ownerTeam","communityUsers","paymentOrders","readyStock",
-    "netflixAccounts","communityShop","settings","paymentCosts","orderGuide"];
+    "netflixAccounts","communityShop","settings","paymentCosts","orderGuide","servicePayments"];
   const viewLabels = viewGroups.flatMap(([, items]) => items);
-  viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"], ["ownerTeam","Komanda"], ["settings","Tənzimləmələr"]);
+  viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"], ["ownerTeam","Komanda"], ["settings","Tənzimləmələr"],["servicePayments","Xidmət ödənişləri"]);
   const ownerLabels = new Map([...viewLabels,["paymentCosts","Maya və qazanc"]].map(item=>[item[0],item]));
   const visibleGroups = teamViews ? viewGroups.map(([group, items]) => [group, items.filter(([id, , href]) => !href && teamViews.has(id))]).filter(([, items]) => items.length) : [
     ["",ownerPrimary.map(id=>id==="teamChat"?[id,"Komanda çatı"]:ownerLabels.get(id))],
@@ -134,6 +134,7 @@
       if (button) activateView(button.dataset.view);
     });
   }
+  const servicePaymentsPage=()=>import('/service-payments.js?v=xo-1');
   function activateView(view, userFilter, restoring=false) {
     if (teamViews && !teamViews.has(view)) view = homeView;
     const hash='#'+viewAddress(view);
@@ -151,6 +152,10 @@
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
       if(!el(`${view}View`))createView(view,'');
       import('/admin-community-panel.js?v=ms-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
+    }
+    if(view==='servicePayments'&&!teamViews){
+      if(!el('servicePaymentsView'))createView('servicePayments','<p role="status">Yüklənir…</p>');
+      servicePaymentsPage().then(m=>m.mountServicePayments(el('servicePaymentsView'),api)).catch(()=>{el('servicePaymentsView').textContent='Bölmə yüklənmədi. Yenidən açın.';});
     }
     if(view==="products"&&el("productsView").classList.contains("hidden"))el("productsView").classList.remove("productEditing");
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
@@ -1791,6 +1796,7 @@ ${teamViews?'':`
       if(document.querySelector('.navBtn.active[data-view]')?.dataset.view===view&&location.hash==='#'+viewAddress(view))return;
       activateView(view,undefined,true);
     };
+    if(!teamViews)setTimeout(()=>void servicePaymentsPage().then(m=>m.watchServicePayments(api)).catch(()=>{}),3000);
     window.addEventListener('popstate',restore);
     window.addEventListener('hashchange',restore);
     window.addEventListener("admin-topup-count", showPendingTopups);
