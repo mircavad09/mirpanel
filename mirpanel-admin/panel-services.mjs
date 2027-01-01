@@ -34,13 +34,13 @@ const publicService=s=>({...display(s),id:s.id,type:s.provider.type,title:s.titl
 export function createPanelServices({pool,security,env=process.env,transport=smmxRequest}){
  let timer,running;
  const db=async()=>{const p=await pool();await ensurePanel(p);return p;};
- const send=async params=>{if(!env.SMMXSERVER_API_KEY)throw fail(503,'SMMXSERVER_API_KEY qorunan server ayarında yoxdur.');return transport(env.SMMXSERVER_API_KEY,params);};
+ const send=async params=>{const key=env.SMMXSERVER_API_KEY?.trim();if(!key)throw fail(503,'API bağlantısı qurulmayıb');return transport(key,params);};
  async function get(id){return (await(await db()).query(`select ${fields},${enabled} as enabled from ${S}panel_services s where id=$1`,[String(id)])).rows[0];}
  async function catalog(){return (await(await db()).query(`select ${fields} from ${S}panel_services s where active and available and reviewed and ${enabled} order by platform,category,id`)).rows.filter(s=>!panelBlock(s)&&s.rate_unit&&s.fx&&s.sale_cents).map(publicService).sort((a,b)=>a.sortOrder-b.sortOrder);}
  async function enrich(data){let services;try{services=await catalog();}catch{return data;}return {...data,products:[...data.products,...services.map(s=>{const fields=[{key:'link',label:'Link',type:'text',required:true},{key:'quantity',label:'Miqdar ('+s.min+'–'+s.max+')',type:'text',required:true},...(s.type==='SEO'?[{key:'keywords',label:'Açar sözlər — hərəsi ayrıca sətirdə',type:'textarea',required:true}]:[])];return {id:'panel_'+s.id,title:s.title,active:true,image:'/assets/logo.png',formFields:fields,plans:[{id:s.id,label:s.category,price:s.saleRateCents/100,formFields:fields}]};})]};}
  async function selection(id,values){return panelSelection(await get(id),values);}
  async function admin(input){const c=await db();if(input?.action==='test'||input?.action==='sync'){
-  const balance=await send({action:'balance'});if(balance.error||!['USD','AZN','EUR','GBP','TRY'].includes(balance.currency))throw fail(502,'Provayder balansı və valyutası təsdiqlənmədi.');
+  const balance=await send({action:'balance'});if(balance.error||!decimal(String(balance.balance).replace(/^-/,''))||!['USD','AZN','EUR','GBP','TRY'].includes(balance.currency))throw fail(502,'Balansı yoxlamaq alınmadı.');
   if(input.action==='test')return {confirmed:true,balance:String(balance.balance),currency:balance.currency};
   const services=await send({action:'services'});if(!Array.isArray(services)||services.length>20000)throw fail(502,'Kataloq cavabı düzgün deyil.');let imported=0;
   const t=await c.connect();try{await t.query('begin');await t.query('select pg_advisory_xact_lock(714025204)');const ids=[],batch=[];
@@ -53,13 +53,41 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
      select id,provider,provider->>'name',provider->>'category',platform,rate,$2
      from jsonb_to_recordset($1::jsonb) as x(id text,provider jsonb,platform text,rate numeric)
      on conflict(id) do update set provider=excluded.provider||jsonb_build_object('presentation',panel_services.provider->'presentation'),
-      rate=excluded.rate,available=true,active=case when panel_services.currency<>excluded.currency
-       or panel_services.provider->>'type'<>excluded.provider->>'type' then false else panel_services.active end,
+      rate=excluded.rate,available=true,reviewed=case when panel_services.currency is distinct from excluded.currency
+       or panel_services.provider->>'type' is distinct from excluded.provider->>'type' then false else panel_services.reviewed end,
       currency=excluded.currency,updated_at=now() returning (xmax=0) inserted`,[JSON.stringify(batch.slice(offset,offset+500)),balance.currency]);
     imported+=r.rows.filter(row=>row.inserted).length;
    }
-   await t.query(`update ${S}panel_services set available=false,active=false where not(id=any($1::text[]))`,[ids]);await t.query('commit');return {imported,total:ids.length,newServicesActive:false,currency:balance.currency};
+   await t.query(`update ${S}panel_services set available=false where available and not(id=any($1::text[]))`,[ids]);await t.query('commit');return {imported,total:ids.length,newServicesActive:false,currency:balance.currency,balance:String(balance.balance)};
   }catch(e){await t.query('rollback');throw e;}finally{t.release();}
+ }
+ if(input?.action==='statuses'){
+  // Only poll existing supplier orders; never dispatch purchases from the dashboard.
+  const batch=(await c.query(`select distinct external_id from ${S}panel_jobs
+   where state='tracking' and external_id>$1 order by external_id limit 100`,[String(input.after||'')])).rows;
+  if(!batch.length)return {updated:0};
+  const ids=batch.map(j=>j.external_id);
+  const result=await send({action:'status',orders:ids.join(',')});
+  const changes=[];
+  for(const id of ids){
+   const status=result?.[id]?.status;
+   if(typeof status!=='string'||!status||status.length>80)continue;
+   changes.push({id,status,state:jobState(status)});
+  }
+  const updated=await c.query(`update ${S}panel_jobs j set state=x.state,provider_status=x.status,reason=null,
+   updated_at=now(),next_at=case when x.state='completed' then now() else now()+interval '30 seconds' end
+   from jsonb_to_recordset($1::jsonb) as x(id text,status text,state text)
+   where j.external_id=x.id and j.state='tracking'`,[JSON.stringify(changes)]);
+  return {updated:updated.rowCount,missing:ids.length-changes.length,after:ids.length===100?ids.at(-1):null};
+ }
+ if(input?.action==='toggle'){
+  const s=await get(input.id);
+  if(!s||typeof input.active!=='boolean')throw fail(400,'Xidməti yoxlayın.');
+  if(input.active&&(!s.reviewed||!s.review_note.trim()||!s.available||!s.rate_unit||!s.fx||!s.sale_cents||panelBlock(s)))throw fail(400,'Əvvəlcə xidməti və qiyməti təsdiqləyin.');
+  const saved=await c.query(`update ${S}panel_services set active=$2,updated_at=now()
+   where id=$1 and (not $2 or (available and reviewed and provider=$3::jsonb))`,[s.id,input.active,s.provider]);
+  if(!saved.rowCount)throw fail(409,'Xidmət dəyişib. Siyahını yeniləyin.');
+  return {saved:true};
  }
  if(input?.action==='group'){
   const platform=normalizePlatform(input.platform),category=String(input.category||'').trim();
@@ -73,19 +101,20 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
  if(!Number.isSafeInteger(presentation.sortOrder)||presentation.sortOrder<0)throw fail(400,'Sıra müsbət tam ədəd olmalıdır.');
  await c.query(`update ${S}panel_services set provider=jsonb_set(provider,'{presentation}',$14::jsonb),title=$2,platform=$3,category=$4,description=$5,rate_unit=$6,fx=$7,sale_cents=$8,markup_percent=$9,markup_fixed_cents=$10,reviewed=$11,review_note=$12,active=$13,updated_at=now() where id=$1`,[s.id,String(input.title||s.title).slice(0,500),normalizePlatform(input.platform||s.platform).slice(0,80),String(input.category||s.category).trim().slice(0,300),String(input.description||'').slice(0,5000),unit,fx,sale,pct,fixed,next.reviewed,String(input.reviewNote||'').slice(0,500),input.active===true,presentation]);}
  if(input?.action==='save')return {saved:true};
- const rows=(await c.query(`select ${fields} from ${S}panel_services order by id limit 20000`)).rows;
+ const rows=(await c.query(`select ${fields},${enabled} as enabled from ${S}panel_services s order by id limit 20000`)).rows;
  const groups=(await c.query(`select platform,category,enabled from ${S}panel_directory order by platform,category`)).rows;
  const jobs=(await c.query(`select o.order_code,j.snapshot->>'title' title,j.state,j.external_id,j.provider_status,j.reason,j.updated_at
   from ${S}panel_jobs j join public.payment_orders o on o.id=j.order_id order by j.updated_at desc limit 100`)).rows;
- const totals=(await c.query(`select count(*)::int delivered,
+ const totals=(await c.query(`select (select count(distinct order_id)::int from ${S}panel_jobs) orders,count(*)::int delivered,
   coalesce(sum((j.snapshot#>>'{panelService,cents}')::bigint),0)::bigint sales,
   coalesce(sum((j.snapshot#>>'{panelService,cents}')::bigint-(j.snapshot#>>'{panelService,costCents}')::bigint),0)::bigint profit
   from ${S}panel_jobs j join public.payment_orders o on o.id=j.order_id
   where j.state='delivered' and o.payment_confirmed and o.status not in ('rejected','cancelled','expired')
   and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'`)).rows[0];
- return {configured:!!env.SMMXSERVER_API_KEY,endpoint:'https://smmxserver.com/api/v2',groups,jobs,
-  totals:{delivered:totals.delivered,sales:Number(totals.sales),profit:Number(totals.profit)},
-  services:rows.map(s=>({...s,...display(s),blockReason:panelBlock(s)}))};}
+ return {configured:!!env.SMMXSERVER_API_KEY?.trim(),groups,jobs,
+  totals:{orders:totals.orders,delivered:totals.delivered,sales:Number(totals.sales),profit:Number(totals.profit)},
+  services:rows.map(s=>({...s,...display(s),costCents:s.fx?panelAmount(s.rate,s.fx,1,1):null,blockReason:panelBlock(s)}))};}
+ function jobState(status){return status==='Completed'?'completed':['Canceled','Cancelled','Partial'].includes(status)?'review':'tracking';}
  async function orders(user){if(!user)throw fail(401,'Hesabınıza daxil olun.');const rows=(await(await db()).query(`select j.order_id,o.order_code,j.line_index,j.state,j.external_id,j.provider_status,j.reason,j.snapshot,j.refill_state,j.cancel_state from ${S}panel_jobs j join ${S}community_order_owners u on u.order_id=j.order_id join public.payment_orders o on o.id=j.order_id where u.user_id=$1 order by j.updated_at desc limit 100`,[user])).rows;return rows.map(({snapshot,...x})=>({...x,title:snapshot.title,quantity:snapshot.panelService.quantity,refill:snapshot.panelService.refill,cancel:snapshot.panelService.cancel}));}
  async function drain(){const c=await db();if(!env.SMMXSERVER_API_KEY)return;
   // Discover only paid orders; immutable commercial terms come from checkout.
@@ -98,7 +127,7 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
        and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object') returning order_id`,[j.order_id,j.line_index]);if(!claimed.rowCount)continue;
     try{const v=JSON.parse(security.decryptSecret(j.snapshot.detailsCipher)),result=await send({action:'add',service:j.snapshot.panelService.serviceId,link:v.link,quantity:j.snapshot.panelService.quantity,...(j.snapshot.panelService.type==='SEO'?{keywords:v.keywords}:{})});if(result.error){await c.query(`update ${S}panel_jobs set state='failed',reason='Provayder sifarişi rədd etdi',updated_at=now() where order_id=$1 and line_index=$2`,[j.order_id,j.line_index]);continue;}if(!/^\d+$/.test(String(result.order)))throw Error('UNKNOWN');await c.query(`update ${S}panel_jobs set state='tracking',external_id=$3,reason=null,next_at=now()+interval '20 seconds',updated_at=now() where order_id=$1 and line_index=$2`,[j.order_id,j.line_index,String(result.order)]);}catch{await c.query(`update ${S}panel_jobs set state='uncertain',reason='Nəticə məlum deyil; avtomatik təkrar alış dayandırılıb',updated_at=now() where order_id=$1 and line_index=$2`,[j.order_id,j.line_index]);}
    }else if(j.external_id&&j.state==='tracking'){
-    try{const r=await send({action:'status',order:j.external_id});if(r.error)throw Error('STATUS');const status=String(r.status);const state=status==='Completed'?'completed':['Canceled','Cancelled','Partial'].includes(status)?'review':'tracking';await c.query(`update ${S}panel_jobs set state=$3,provider_status=$4,reason=null,next_at=case when $3='completed' then now() else now()+interval '30 seconds' end,updated_at=now() where order_id=$1 and line_index=$2`,[j.order_id,j.line_index,state,status]);}catch{await c.query(`update ${S}panel_jobs set reason='Status müvəqqəti alınmır; əvvəlki vəziyyət saxlanılır',next_at=now()+interval '60 seconds' where order_id=$1 and line_index=$2`,[j.order_id,j.line_index]);}
+    try{const r=await send({action:'status',order:j.external_id});if(r.error)throw Error('STATUS');const status=String(r.status);const state=jobState(status);await c.query(`update ${S}panel_jobs set state=$3,provider_status=$4,reason=null,next_at=case when $3='completed' then now() else now()+interval '30 seconds' end,updated_at=now() where order_id=$1 and line_index=$2 and state='tracking'`,[j.order_id,j.line_index,state,status]);}catch{await c.query(`update ${S}panel_jobs set reason='Status müvəqqəti alınmır; əvvəlki vəziyyət saxlanılır',next_at=now()+interval '60 seconds' where order_id=$1 and line_index=$2`,[j.order_id,j.line_index]);}
    }else if(j.state==='completed'){
     const uuid=crypto.createHash('sha256').update('panel:'+j.order_id+':'+j.line_index).digest('hex').slice(0,32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');try{await adminDelivery(c,security,'supplier:auto',j.order_id,{requestId:uuid,line:j.line_index,quantity:j.snapshot.quantity,message:'Panel xidməti provayder tərəfindən tamamlandı.'});await c.query(`update ${S}panel_jobs set state='delivered',updated_at=now() where order_id=$1 and line_index=$2`,[j.order_id,j.line_index]);}catch{}
    }
