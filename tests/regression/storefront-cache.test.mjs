@@ -18,11 +18,12 @@ const version='ms-1';
 const chatAssets=new Set(['cms-site.js','product-request.js','site-header.js','support-widget.js']);
 // SB-2 changed the cart and the place of the support button.
 const cartAssets=new Set(['cart-store.css','cart-store.js']);
-// CX-1 changed the customer chat, which the support button loads.
-const profileVersion=file=>cartAssets.has(file)?'sb-2':file==='support-widget.js'?'cx-1':chatAssets.has(file)?'kl-1':version;
+// SS-1 changed the customer chat, the support button that loads it, the bell and the customer's orders.
+const ss1Assets=new Set(['support-widget.js','browser-nav.js','account-panel.js','profile-entry.js']);
+const profileVersion=file=>cartAssets.has(file)?'sb-2':ss1Assets.has(file)?'ss-1':chatAssets.has(file)?'kl-1':version;
 // MS-1 changed the navigation file: the edge writes this version into every page it serves, whatever
 // the stored page says, and the file itself is never cached.
-const navigationVersion='ms-1';
+const navigationVersion='ss-1';
 const designAssets=new Set(['catalog-card.css','catalog-card.js','cms-site.js','desktop-header.css','desktop-header.js','desktop-purchases.js','home-loading.css','home-sections.css','site-header.js','support-widget.js']);
 const names=assets.map(file=>file.split('/').pop().replaceAll('.','\\.')).join('|');
 

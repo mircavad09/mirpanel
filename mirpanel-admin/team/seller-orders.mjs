@@ -7,13 +7,13 @@ import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSn
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
 import {renewalPresentations} from '../community/renewal-contract.mjs';
-import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './spotify-two-sellers.mjs';
+import {spotifyDateWaiting,spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyReadyToRenew,spotifyVisibility} from './spotify-two-sellers.mjs';
 
 const S='mirpanel_community.';
 const bakuDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'});
 const day=value=>value&&bakuDay.format(new Date(value));
 const amounts=['USD','INR','PKR'];
-const statusKeys=['pending','today','all','cancelled'];
+const statusKeys=['pending','waiting','today','all','cancelled'];
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
 const amount=value=>value==null?null:Math.round(Number(value)*100)/100;
 const safeName=value=>typeof value==='string'?value.replace(/\S+@\S+/g,'[gizlədilib]'):null;
@@ -144,11 +144,13 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   if(!state)return [];
   const shared=['pending','info'].includes(state)&&spotifyOwnOrder(o);
   const visibility=shared?spotifyVisibility(o,claims.get(o.id),pair,account,Date.now()):null;
-  let spotifyClaim;
+  let spotifyClaim,wait=null;
   if(visibility?.visible){
    const value=visibility.state;
    const name=id=>{const p=pair.find(a=>a.id===id);return p?p.login.charAt(0).toUpperCase()+p.login.slice(1):null;};
-   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:value.deadlineAt??null,exclusiveUntil:visibility.exclusiveUntil,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,previousHandler:name([...(value.history||[])].reverse().find(event=>event.action==='take'&&event.actor!==account)?.actor),canFree:pair.length>1&&!value.permanent};
+   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:spotifyDateWaiting(value,Date.now())?null:value.deadlineAt??null,exclusiveUntil:visibility.exclusiveUntil,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,previousHandler:name([...(value.history||[])].reverse().find(event=>event.action==='take'&&event.actor!==account)?.actor),canFree:pair.length>1&&!value.permanent};
+   if(spotifyDateWaiting(value,Date.now()))wait=spotifyClaim.wait={endsOn:value.waitUntil,noticedAt:value.waitNoticedAt??null};
+   else if(spotifyReadyToRenew(value,Date.now()))spotifyClaim.readyOn=value.waitUntil;
   }
   if(state==='completed'&&!completedBySeller)return [];
   if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
@@ -176,7 +178,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   if(!lines.length)return [];
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
-  return [{id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,approvedAt:o.approved_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
+  const entry=(lines,state,spotifyClaim)=>({id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,approvedAt:o.approved_at,day:completedDay??(state==='pending'&&spotifyClaim?.readyOn||day(o.created_at)),completedDay,completedAt,lines,
    customer:{id:o.customer_number},
    passwordUpdatedAt:state==='pending'?o.password_updated_at:null,correction,
    renewal:!!o.checkout_snapshot?.items?.some(item=>['existing','new-account','netflix-new'].includes(item.renewalKind)),
@@ -186,7 +188,10 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
    cancellation:state==='cancelled'?{actor:cancellation?.by?.role||(source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null),
-    reason:evidence?.reasonOmitted?null:evidence?.reason,...(evidence?.reasonOmitted?{reasonOmitted:true}:{}),at:evidence?.at}:null}];
+    reason:evidence?.reasonOmitted?null:evidence?.reason,...(evidence?.reasonOmitted?{reasonOmitted:true}:{}),at:evidence?.at}:null});
+  // The Spotify line waits for its date in its own tab; what else this seller owes from the order stays in Orders.
+  const dated=wait?lines.filter(line=>line.spotify):[],rest=dated.length?lines.filter(line=>!line.spotify):[];
+  return dated.length?[...(rest.length?[entry(rest,state,null)]:[]),entry(dated,'waiting',spotifyClaim)]:[entry(lines,state,spotifyClaim)];
  });
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
@@ -196,7 +201,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   o.lines.some(l=>(!product||product===l.id)&&(!plan||plan===l.plan))&&
   (period==='all'||period==='today'&&o.day===today||period==='yesterday'&&o.day===yesterday||period==='this_month'&&o.day.startsWith(month)||period==='last_month'&&o.day.startsWith(lastMonth)));
  const recent=(a,b)=>(Date.parse(b.completedAt)||0)-(Date.parse(a.completedAt)||0)||b.id.localeCompare(a.id);
- const lists={pending:filtered.filter(o=>['pending','info'].includes(o.state)).sort((a,b)=>compareResponseOrders({id:a.id,created_at:a.createdAt,approved_at:a.approvedAt},{id:b.id,created_at:b.createdAt,approved_at:b.approvedAt},responseTimes)),today:filtered.filter(o=>o.state==='completed'&&o.completedDay===today).sort(recent),all:filtered.filter(o=>o.state==='completed').sort(recent),cancelled:filtered.filter(o=>o.state==='cancelled')};
+ const lists={pending:filtered.filter(o=>['pending','info'].includes(o.state)).sort((a,b)=>Number(!!b.spotifyClaim?.readyOn)-Number(!!a.spotifyClaim?.readyOn)||compareResponseOrders({id:a.id,created_at:a.createdAt,approved_at:a.approvedAt},{id:b.id,created_at:b.createdAt,approved_at:b.approvedAt},responseTimes)),waiting:filtered.filter(o=>o.state==='waiting').sort((a,b)=>a.spotifyClaim.wait.endsOn.localeCompare(b.spotifyClaim.wait.endsOn)||a.id.localeCompare(b.id)),today:filtered.filter(o=>o.state==='completed'&&o.completedDay===today).sort(recent),all:filtered.filter(o=>o.state==='completed').sort(recent),cancelled:filtered.filter(o=>o.state==='cancelled')};
  const completed=orders.filter(o=>o.state==='completed'&&o.completedDay&&o.completedDay<=today&&o.lines.some(l=>l.sale));
  const reportOrders=completed.filter(o=>tab==='today'?o.completedDay===today:o.completedDay.startsWith(month));
  const breakdown=Array.from(new Map(reportOrders.flatMap(o=>o.lines).filter(l=>l.sale).map(l=>[key(l.id,l.plan),l])).values(),l=>({productId:l.id,title:l.title,plan:l.plan,...sellerOrderReport(reportOrders,x=>x.id===l.id&&x.plan===l.plan)}));

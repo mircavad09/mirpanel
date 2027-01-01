@@ -20,11 +20,14 @@
  function readNews(){try{return JSON.parse(localStorage.getItem('mirpanel.news.read:'+user)||'[]');}catch{return [];}}
  function markNews(id){try{localStorage.setItem('mirpanel.news.read:'+user,JSON.stringify([...new Set([...readNews(),id])].slice(-80)));}catch{}paint();}
  function newsLink(n){if(n.kind==='announcement'&&n.href==='/#mirpanel-announcement')return n.href;if(n.kind==='product'&&/^\/mehsul\/[a-z0-9-]+$/.test(n.href))return n.href;return null;}
+ // Pictures of this site only; a missing file falls back to the line icon.
+ function pictureUrl(src){if(!src)return null;try{const u=new URL(src,location.origin+'/');return u.origin===location.origin?u.href:null;}catch{return null;}}
  function makeRow(n,href,readId){
   const a=document.createElement('a'),body=document.createElement('span'),heading=document.createElement('strong'),icon=document.createElement('span'),arrow=document.createElement('span');a.className='account-row bell-row'+(n.unread?' notice-unread':'');a.href=href;
   if(readId)a.dataset.readNotice=readId;if(n.newsId)a.dataset.newsId=n.newsId;
-  icon.className='bell-row-icon';icon.dataset.kind=n.kind||'announcement';icon.append(svg(n.kind));heading.textContent=n.text;body.append(heading);
-  const detail=[n.product,n.createdAt&&Number.isFinite(Date.parse(n.createdAt))?formatTime.format(new Date(n.createdAt)):''].filter(Boolean).join(' · ');
+  icon.className='bell-row-icon';icon.dataset.kind=n.kind||'announcement';icon.append(svg(n.kind));
+  const picture=pictureUrl(n.image);if(picture){const img=document.createElement('img');img.src=picture;img.alt='';img.width=img.height=34;img.decoding='async';img.onerror=()=>{icon.classList.remove('has-picture');icon.replaceChildren(svg(n.kind));};icon.classList.add('has-picture');icon.replaceChildren(img);}heading.textContent=n.text;body.append(heading);
+  const detail=[n.product,!n.image&&n.createdAt&&Number.isFinite(Date.parse(n.createdAt))?formatTime.format(new Date(n.createdAt)):''].filter(Boolean).join(' · ');
   if(detail){const sub=document.createElement('small');sub.textContent=detail;body.append(sub);}
   arrow.className='bell-row-arrow';arrow.append(svg('arrow'));a.append(icon,body,arrow);return a;
  }

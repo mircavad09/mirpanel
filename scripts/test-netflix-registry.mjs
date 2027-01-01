@@ -62,19 +62,23 @@ try{
  const sent=[];const send=async(kind,m)=>{sent.push(m);return {id:'synthetic-'+sent.length};};
  const mailDay=offset=>shiftCalendarDays(day(21),-offset);
  assert.equal((await sendNetflixReminders(pool,send,mailDay(6))).sent,0,'nothing 6 days before');
- assert.equal((await sendNetflixReminders(pool,send,mailDay(5))).sent,2);
- assert.equal((await sendNetflixReminders(pool,send,mailDay(5))).sent,0,'5-day mail only once');
+ assert.equal((await sendNetflixReminders(pool,send,mailDay(5))).sent,0,'SS-1: no 5-day mail');
+ // A customer of the previous version already had that 5-day mail; the 1-day one still comes once.
+ await pool.query("insert into mirpanel_community.netflix_reminder_log(stage,delivery_id,order_id,expires_on,sent_at) select '5d',id,order_id,$2,now() from mirpanel_community.customer_order_deliveries where order_id=$1",[orders[0].id,day(21)]);
  assert.equal((await sendNetflixReminders(pool,send,mailDay(4))).sent,0);
  assert.equal((await sendNetflixReminders(pool,send,mailDay(3))).sent,2);
  assert.equal((await sendNetflixReminders(pool,send,mailDay(3))).sent,0);
+ assert.equal((await sendNetflixReminders(pool,send,mailDay(2))).sent,0);
+ assert.equal((await sendNetflixReminders(pool,send,mailDay(1))).sent,2,'1 day before');
+ assert.equal((await sendNetflixReminders(pool,send,mailDay(1))).sent,0,'1-day mail only once');
  assert.equal((await sendNetflixReminders(pool,send,day(21))).sent,0,'nothing on the expiry day');
  assert.equal((await sendNetflixReminders(pool,send,day(22))).sent,2,'1 day after');
  assert.equal((await sendNetflixReminders(pool,send,day(22))).sent,0);
- assert.deepEqual([...new Set(sent.map(m=>m.subject))],['Netflix otağınızın vaxtı azalır ⏳','Netflix otağınızın zəmanət müddəti bitdi','Netflix otağınızın vaxtı bitdi']);
- assert.match(sent[0].textBody,new RegExp('Hesabın bitmə tarixi: '+dmy(day(21)).replaceAll('.','\\.')));
+ assert.deepEqual([...new Set(sent.map(m=>m.subject))],['Netflix otağınızın zəmanət müddəti bitdi',...new Set(sent.slice(2,4).map(m=>m.subject)),'Netflix otağınızın vaxtı bitdi']);
+ for(const m of sent.slice(2,4)){assert.match(m.subject,/abunəliyiniz sabah bitir · Sifariş № /);assert.match(m.textBody,/Bu xatırlatma № \S+ sifarişinizə aiddir\./);assert.match(m.htmlBody,/profil\?tab=abuneliklerim&amp;renewSource=/);}
  assert.match(sent[0].htmlBody,/#ffd400/);assert.match(sent[0].textBody,/https:\/\/mirpanel\.com\/mehsul\/netflix-sexsi/);
- assert.match(sent[2].textBody,/27 günlük zəmanət/);assert.match(sent[4].textBody,/MirPanel · Canlı dəstək: https:\/\/mirpanel\.com\/elaqe/);
- assert.equal((await pool.query('select count(*)::int n from mirpanel_community.netflix_reminder_log where sent_at is not null')).rows[0].n,6);
+ assert.match(sent[0].textBody,/27 günlük zəmanət/);assert.match(sent[4].textBody,/MirPanel · Canlı dəstək: https:\/\/mirpanel\.com\/elaqe/);
+ assert.equal((await pool.query('select count(*)::int n from mirpanel_community.netflix_reminder_log where sent_at is not null')).rows[0].n,7);
  // A failed send is released and retried next run.
  assert.equal(netflixReminderMail('after','x@example.test',day(1)).subject,'Netflix otağınızın vaxtı bitdi');
 

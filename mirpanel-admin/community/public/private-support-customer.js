@@ -1,14 +1,14 @@
-import {openProblemForm} from './support-problem-ui.js?v=ms-1';
+import {openProblemForm} from './support-problem-ui.js?v=ss-1';
 import {supportLiveFeed} from './support-live-client.js?v=ds-1';
-import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=kl-1';
-import {staffSupportAfterHours,staffSupportDay,supportProblemConfirmation} from './support-staff-display.js?v=ms-1';
+import {supportComposer,supportMessage,messageMenu,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ss-1';
+import {staffSupportAfterHours,staffSupportDay,supportProblemConfirmation} from './support-staff-display.js?v=ss-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
-import {customerNotifications} from './support-customer-notify.js?v=ms-1';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=cb-1';
+import {customerNotifications} from './support-customer-notify.js?v=ss-1';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=ss-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=ms-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=kl-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=ss-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -19,7 +19,7 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=kl-1';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=ss-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
  // A request card is answered by the customer alone, in no kind of "as the customer" view (as order-info-request.js).
@@ -89,12 +89,12 @@ export function mountPrivateSupport(host){
  window.addEventListener('mirpanel:support-draft',takeDraft);
  const cardParam=new URLSearchParams(location.search).get('chatCard');let wantedCard=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cardParam||'')?cardParam.toLowerCase()+':info':null;
  const previewNote=el('p','Müştəri kimi baxış · çat yalnız oxumaq üçündür.','support-private-status');previewNote.hidden=!readOnly();panel.insertBefore(previewNote,form);
- const notifications=customerNotifications(host,{call,start,getData:()=>data,askQuestion:question=>{
+ const notifications=customerNotifications(host,{call,start,getData:()=>data,needLogin:()=>guestGate(true),askQuestion:question=>{
   if(readOnly())return;
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },openHelp:()=>faq.openHelp(),open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=cb-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=ss-1';document.head.append(cardStyles);
  let orderCards=[],motionAccount=null,motionThread=null,orderMotion=createNoticeMotion(),balanceMotion=createNoticeMotion(),firstOrderFeed=true;
  let noticeWave=createNoticeWave();
  // Cards with a form keep their node while nothing about them changed, so a half-written answer survives new messages.
@@ -219,7 +219,7 @@ export function mountPrivateSupport(host){
    for(const [i,m] of rows.entries()){
     while(orderIndex<timeline.length&&Date.parse(timeline[orderIndex].at)<=Date.parse(m.created_at)){appendEvent(timeline[orderIndex++]);above=null;}
     const below=rows[i+1],joined=same(above,m),more=same(m,below)&&!cardBetween(m,below);
-    const row=supportMessage(m,{own:m.sender==='customer',rowNode:typing.take(m,data.thread?.id),problemForm:!readOnly()&&data.authenticated?promptId=>{const threadId=data.thread?.id,owner=account;void openProblemForm({api:call,threadId,promptId,valid:()=>!readOnly()&&account===owner&&data.thread?.id===threadId,complete:d=>{absorb(d);void refresh();}});}:null,grouped:joined,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{lift:true,allow:data.authenticated===true&&!readOnly(),error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
+    const row=supportMessage(m,{own:m.sender==='customer',rowNode:typing.take(m,data.thread?.id),problemForm:!readOnly()&&data.authenticated?promptId=>{const threadId=data.thread?.id,owner=account;void openProblemForm({api:call,threadId,promptId,valid:()=>!readOnly()&&account===owner&&data.thread?.id===threadId,complete:d=>{absorb(d);void refresh();}});}:null,notifyInvite:readOnly()?null:notifications.invite,grouped:joined,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{lift:true,allow:data.authenticated===true&&!readOnly(),error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
    if(m.sender==='bot'){
     const author=row.querySelector('.sc-author');
     if(author){const ai=aiEnabled()&&!m.supportNotice;author.classList.toggle('support-ai-reply-label',ai);author.textContent=ai?'✨ AI köməkçi':'MirPanel dəstək';}
@@ -232,6 +232,7 @@ export function mountPrivateSupport(host){
     }
    }
     if(m.sender!=='system'&&!m.supportNotice){const author=row.querySelector('.sc-author');if(author)row.prepend(author);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');const logo=el('img');logo.src='/community-assets/mirpanel-ai-logo.svg';logo.alt='';logo.width=logo.height=24;avatar.append(logo);row.prepend(avatar);}}
+    row.classList.toggle('sc-greeting',m.problemPayload?.greeting===true);
     if(m.sender!=='customer'&&m.seq)row.dataset.readSeq=m.seq;
     row.classList.toggle('sc-run-more',more);
     // The time and the ticks stand once under a run, unless they really differ.
@@ -278,7 +279,7 @@ export function mountPrivateSupport(host){
   if(same&&d.thread&&Date.parse(data.thread?.lastCustomerAt)>(Date.parse(d.thread.lastCustomerAt)||0))d.thread.lastCustomerAt=data.thread.lastCustomerAt;
   if(same&&d.messages?.length&&latest(d.messages)<latest([...messages.values()]))d={...d,thread:{...d.thread,mode:data.thread.mode,status:data.thread.status,assigned:data.thread.assigned,operatorName:data.thread.operatorName,operator:data.thread.operator}};
   if(same&&d.thread)for(const key of ['staffReadSeq','customerReadSeq'])d.thread[key]=String(BigInt(d.thread[key]||0)>BigInt(data.thread[key]||0)?d.thread[key]||0:data.thread[key]||0);
-  const signedIn=data.authenticated===true,infoChanged=d.infoMark!==undefined&&d.infoMark!==(data.infoMark??'');const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();else if(infoChanged)orderFeed.refresh();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
+  const signedIn=data.authenticated===true,infoChanged=d.infoMark!==undefined&&d.infoMark!==(data.infoMark??'');const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();else if(infoChanged)orderFeed.refresh();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.problemPayload?.kind==='prompt')m.formSent=[...messages.values()].some(x=>x.problemPayload?.kind==='report'&&BigInt(x.seq||0)>BigInt(m.seq||0));if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
  const readOrderCards=new Set();
  const queuedReadSeq=new Map();
  let receiptFrame;
@@ -299,6 +300,8 @@ export function mountPrivateSupport(host){
    if(ok.includes(false))throw Error('ORDER_RECEIPT');
    if(epoch!==turn)return;
    for(const id of cards)readOrderCards.add(id);
+   // System notices count on the badge; once seen, the number is asked again.
+   if(cards.some(id=>id.startsWith('notice:')))void refresh();
    if(cards.some(id=>id.split('|')[0].endsWith(':info')))void refresh();
   })]:[]));
   if(results.some(result=>result.status==='rejected'))throw Error('READ_RECEIPT_RETRY');

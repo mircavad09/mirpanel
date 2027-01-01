@@ -12,6 +12,7 @@ import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount,sellerCorrectionDelivery,correctionRequestSeller,replaceSellerDelivery,sellerAssignedElsewhere} from './seller-order-account.mjs';
 import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,expireSpotifyClaims} from './spotify-two-sellers.mjs';
 import {spotifyOrdersChanged} from './seller-order-event.mjs';
+import {ensureSpotifyWait,publishSpotifyWait} from './spotify-wait.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -220,7 +221,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
  const pendingOrders=new Map();
  async function orders(actor,tab,filters={}){
   if(actor?.role!=='seller')throw denied();
-  if(!['pending','today','all','cancelled'].includes(tab))throw bad(400,'Sifariş bölməsini seçin.');
+  if(!['pending','waiting','today','all','cancelled'].includes(tab))throw bad(400,'Sifariş bölməsini seçin.');
   const scope=crypto.createHash('sha256').update(JSON.stringify([actor.id,actor.version,actor.token,tab,filters])).digest('hex');
   if(pendingOrders.has(scope))return pendingOrders.get(scope);
   const task=poolOperation('seller-orders',()=>loadOrders(actor,tab,filters)).finally(()=>pendingOrders.delete(scope));
@@ -261,18 +262,22 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    return revision?{...result,revision}:result;
   });
  }
- async function spotifyAction(actor,orderId,action){
-  if(actor?.role!=='seller'||!id(orderId)||!['take','pass','free'].includes(action))throw denied();
+ async function spotifyAction(actor,orderId,action,options={}){
+  if(actor?.role!=='seller'||!id(orderId)||!['take','pass','free','wait'].includes(action))throw denied();
   const pool=await ready();
+  if(action==='wait')await ensureSpotifyWait(pool);
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
    const order=(await c.query(sellerOrderRow+' for update',[orderId])).rows[0];
    if(!grants.includes('spotify')||!spotifyOwnOrder(order))throw denied();
    const pair=await spotifyPair(c);if(!pair.some(p=>p.id===account))throw denied();
    const lines=deliveryLines(order),indexes=lines.flatMap((line,i)=>spotifyOwnOrder(order,i)?[i]:[]);
-   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 and line_index=any($4::int[]) and ($2<>'take' or actor<>$3) limit 1`,[orderId,action,'team-seller:'+account,indexes])).rowCount)throw denied();
+   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 and line_index=any($4::int[]) and ($2 not in ('take','wait') or actor<>$3) limit 1`,[orderId,action,'team-seller:'+account,indexes])).rowCount)throw denied();
    for(const index of indexes)if(await sellerAssignedElsewhere(c,orderId,account,index,{ignoreReporter:true,productId:lines.length>1?'spotify':null}))throw denied();
-   return changeSpotifyClaim(c,order,pair,account,action);
+   const changed=await changeSpotifyClaim(c,order,pair,account,action,{endsOn:options.endsOn});
+   // One date, one notice: the card, the letter and the phone notice are saved together with the date itself.
+   if(action==='wait'&&changed.changed)await publishSpotifyWait(c,order,changed.waitUntil);
+   return changed;
   });
   if(action!=='take')void spotifyOrdersChanged(pool,[orderId]);
   return result;

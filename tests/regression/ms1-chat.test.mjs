@@ -58,11 +58,11 @@ test('MS-1 chat: first screen, runs, list, form, header and the press-and-hold m
    const s=await open({width,messages:run(),slow:400}),p=s.page,staff=p.locator('.support-private-message.is-staff');await staff.nth(2).waitFor();
    const shown=sel=>staff.locator(sel).evaluateAll(all=>all.map(n=>n.getClientRects().length>0&&getComputedStyle(n).visibility==='visible'));
    assert.deepEqual(await shown('.sc-author'),[true,false,false],'the name stands over the first message');assert.deepEqual(await shown('.sc-avatar'),[false,false,true],'the picture beside the last');
-   assert.equal(await p.locator('.support-private-message.is-customer .sc-bubble').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 210, 31)');
+   assert.equal(await p.locator('.support-private-message.is-customer .sc-bubble').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(19, 77, 55)');
    assert.equal(await p.locator('.support-private-message.is-customer .sc-receipt.is-read').count(),2);assert.equal(await p.getByText('Görüldü').count(),0);
    const order=await p.locator('.sc-bar').evaluate(bar=>[...bar.querySelectorAll('button,textarea')].filter(n=>n.getClientRects().length).map(n=>n.matches('.sc-attach')?'fayl':n.matches('textarea')?'yazı':n.matches('.sc-emoji-button')?'emoji':'göndər'));assert.deepEqual(order,['fayl','yazı','emoji','göndər']);
    assert.equal(await p.locator('.mp-problem-dialog').count(),0,'the list never opens by itself');
-   await p.getByRole('button',{name:'Məhsullarıma bax'}).click();await p.getByRole('heading',{name:'Hansı məhsulla bağlı kömək edək?'}).waitFor();await p.locator('.mp-problem-choice').first().waitFor();
+   await p.getByRole('button',{name:'Məhsulu seç'}).click();await p.getByRole('heading',{name:'Hansı məhsulla bağlı kömək edək?'}).waitFor();await p.locator('.mp-problem-choice').first().waitFor();
    assert.deepEqual(await p.locator('.mp-problem-section').allTextContents(),['Aktiv · 1','Əvvəlki alışlar · 2']);assert.deepEqual(await p.locator('.mp-problem-choice em').allTextContents(),['24 gün','Bitib','Bitib']);
    assert.match(await p.locator('.mp-problem-choice').nth(1).innerText(),/16 noyabrda bitib/);assert.equal(await p.locator('.mp-problem-content').evaluate(n=>getComputedStyle(n).overflowY),'auto');
    await p.locator('.mp-problem-choice').first().click();await p.getByRole('heading',{name:'Nə ilə bağlı kömək edək?'}).waitFor();

@@ -123,6 +123,7 @@
 .sellerOrders .sellerOrderFilters{display:flex;gap:9px;align-items:center;justify-content:flex-end;min-width:0;margin:0}
 .sellerOrders .moSearch{max-width:320px}
 .sellerOrders .sellerOrderSwitch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 9px}
+.sellerOrders .sellerOrderSwitch:has(>[data-seller-tab="waiting"]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
 .sellerOrders .sellerOrderSwitch .btn{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:auto;height:36px;min-height:0;margin:0;padding:0 4px;border:1px solid #363a41;border-radius:9px;background:#1b1d21;box-shadow:none;color:#e6e8ec;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap}
 .sellerOrders .sellerOrderSwitch .btn b{color:#a4aab3;font-weight:600}
 .sellerOrders .sellerOrderSwitch .btn[aria-pressed=true]{border-color:#f5c842;background:#f5c842;color:#17140b}
@@ -151,6 +152,7 @@
  .sellerOrders .moSearch{max-width:none}
  .sellerOrders .sellerOrderSwitch{gap:6px}
  .sellerOrders .sellerOrderSwitch .btn{flex-direction:column;gap:1px;height:42px;font-size:12px}
+ .sellerOrders .sellerOrderSwitch:has(>[data-seller-tab="waiting"]:not([hidden])) .btn{height:54px;line-height:1.2;white-space:normal;text-align:center}
  .sellerOrders .sellerCurrentReport{padding:7px 10px}
  .sellerOrders .sellerCurrentReport .sellerOrderMetrics{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px}
  .sellerOrders .sellerCurrentReport .sellerOrderMetric{display:block}

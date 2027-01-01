@@ -11,7 +11,7 @@ import {readyDeliverySnapshot} from '../community/ready-stock-availability.mjs';
 import {customerStatus,deliveryLines,deliveryRecords} from '../community/order-delivery.mjs';
 import {cleanSellerLabel,sellerEmailPattern,sellerImage,sellerNoticeMail} from './seller-notice-email.mjs';
 import {disabledNotice,notificationFlags,OWNER_NOTIFY_ID} from './team-settings.mjs';
-import {ensureSpotifyClaims,openSpotifyPriority,spotifyOwnLine,spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './spotify-two-sellers.mjs';
+import {ensureSpotifyClaims,openSpotifyPriority,spotifyDateWaiting,spotifyOwnLine,spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './spotify-two-sellers.mjs';
 
 const S='mirpanel_community.', table=S+'seller_notifications';
 const schema=`create table if not exists ${table}(
@@ -75,7 +75,7 @@ export async function readSellerStockSnapshot(db,relations,catalog,{supplierStoc
 }
 export function createSellerNotifications({pool,send,loadCatalog,readStock,readRegistry,now=()=>new Date(),log=console.warn,
  stockCheckMs,clock={setTimeout,clearTimeout,setInterval,clearInterval}}){
- let started=false,observing,delivering,expiryRun,initializing,metadata,hasSellers=false,expiryDay;
+ let started=false,observing,delivering,expiryRun,returnRun,initializing,metadata,hasSellers=false,expiryDay;
  let stockTimer,eventTimer,expiryTimer,dispatchTimer,dispatchAt=Infinity,unsubscribe,dirtyQueue=false;
  let databaseTail=Promise.resolve();
  const ready=()=>ensureSchema(pool,'seller-notifications-v1',schema);
@@ -203,6 +203,45 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
    }
   });
  }
+ // The date of "Not expired yet" has come: the usual order notice, once per date. The mark is kept in the claim
+ // itself, so a restart neither loses the notice nor repeats it.
+ async function spotifyReturned(){
+  await initialize();
+  if(!metadata.accounts)return;
+  await ensureSpotifyClaims(pool);
+  const queued=await withClient(async(db,discard)=>{
+   let count=0;
+   try{
+    await db.query('begin');
+    const {rows}=await db.query(`select order_id,wait_until::text as day,permanent,only_seller from ${S}spotify_order_claims
+     where wait_until is not null and not delivered and wait_until<=(clock_timestamp() at time zone 'Asia/Baku')::date and returned_on is distinct from wait_until
+     order by wait_until limit 50 for update skip locked`);
+    const pair=rows.length?await spotifyPair(db):[];
+    for(const row of rows){
+     const order=(await db.query(`select id,order_code,created_at,status,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,checkout_snapshot,
+      to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1`,[row.order_id])).rows[0];
+     const index=spotifyOwnOrder(order)?deliveryLines(order).findIndex((line,i)=>spotifyOwnOrder(order,i)):-1;
+     if(index>=0){
+      const line=deliveryLines(order)[index],sellers=(await recipients(db,'spotify')).filter(seller=>pair.some(p=>p.id===seller.id)&&(!row.permanent||row.only_seller===seller.id));
+      for(const seller of sellers){
+       const base='order:'+seller.id+':'+order.id;
+       // The first notice of this order is still on its way to this seller: it is enough.
+       if((await db.query(`select 1 from ${table} where key=$1 and status in ('queued','sending')`,[base+':spotify-own'])).rowCount)continue;
+       const {reason}=await alertRecipient(db,seller,'order');
+       if(await enqueue(db,seller,'order',base+':spotify-return:'+row.day,{productId:line.productId,product:cleanSellerLabel(line.title),plan:cleanSellerLabel(line.planName),
+        quantity:line.quantity,orderNo:order.order_code,createdAt:order.created_at,spotifyOrder:order.id,spotifyLine:index},reason??null))count++;
+      }
+     }
+     await db.query(`update ${S}spotify_order_claims set returned_on=wait_until where order_id=$1`,[row.order_id]);
+    }
+    await db.query('commit');
+   }catch(e){await db.query('rollback').catch(discard);throw e;}
+   return count;
+  });
+  if(queued)requestDispatch();
+  return queued;
+ }
+ const returned=()=>returnRun??=spotifyReturned().catch(()=>log('SELLER_NOTIFICATION_OBSERVE_FAILED','spotify')).finally(()=>{returnRun=null;});
  async function enqueueTest(sellerId,ref){
   await initialize();
   return withClient(async db=>{
@@ -349,7 +388,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   const claim=(await spotifyClaimRows(db,[order.id])).get(order.id),at=now().getTime();
   const {state,visible}=spotifyVisibility(order,claim,pair,sellerId,at);
   if(state.delivered)return {stop:true};
-  if(!visible||state.takenBy&&!(member.login==='hammad'&&state.takenBy===sellerId))return {retryAt:Math.max(at+15000,state.waiting?at+60000:0,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
+  if(!visible||spotifyDateWaiting(state,at)||state.takenBy&&!(member.login==='hammad'&&state.takenBy===sellerId))return {retryAt:Math.max(at+15000,state.waiting?at+60000:0,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
   return {};
  }
  async function delivery(db,discard,outside){
@@ -459,11 +498,12 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },10000);
   eventTimer?.unref?.();
  };
- return {initialize,prepare:ready,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,queueStockDigest,
+ return {initialize,prepare:ready,spotifyReturned,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,queueStockDigest,
   async spotifyChanged(ids){
    await initialize();
    if(ids.length)await withClient(db=>db.query(`update ${table} set next_at=clock_timestamp()
     where status='queued' and payload->>'spotifyOrder'=any($1::text[])`,[ids]));
+   await returned();
    requestDispatch();
   },
   async sellerAccountsChanged(){
@@ -485,10 +525,10 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
    if(started)return;
    started=true;unsubscribe=subscribeSellerStock(notifyStockChanged);
    stockTimer=clock.setInterval(observe,sellerStockInterval(stockCheckMs));
-   expiryTimer=clock.setInterval(expiry,60000);
+   expiryTimer=clock.setInterval(()=>{void returned();return expiry();},60000);
    stockTimer?.unref?.();expiryTimer?.unref?.();
    if(dirtyQueue)requestDispatch();
-   void expiry();
+   void returned();void expiry();
   },
   stop(){
    started=false;unsubscribe?.();

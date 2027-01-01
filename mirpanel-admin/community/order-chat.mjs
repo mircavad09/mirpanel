@@ -6,6 +6,7 @@ import {readOrderRefundEvidence} from '../order-refund-view.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
 import {CARDS_SINCE,chatNoticeCards,isChatNotice,noticeReads,readChatNotices,refundCards,seen} from './chat-notices.mjs';
+import {waitTeamText} from '../team/spotify-wait-text.mjs';
 import {infoChatCards,infoListText,infoTeamCards} from './order-info-chat.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -159,7 +160,7 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
   if(card.kind==='cancelled'||card.kind==='replacement'&&card.orderId)card.customerRead=seen(reads,card.id,card.at);
   else if(card.kind==='preparing')card.customerRead=cards.get(eventId(card.orderId,'paid'))?.customerRead===true;
  }
- const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4,refund:5,balance:6,info:7};
+ const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4,refund:5,balance:6,info:7,wait:8};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
 const partialItem=card=>card.progress&&card.progress.ready<card.progress.total?card.itemIndex:null;
@@ -184,7 +185,7 @@ const azn=cents=>(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 export function noticeText(kind,{cents=0,product='',partial=false,...card}={}){
  return {paid:()=>'Ödəniş qəbul edildi',completed:()=>'Sifariş tamamlandı',
   cancelled:()=>(partial?'Sifariş qismən ləğv edildi':'Sifariş ləğv edildi')+(cents>0?' · '+azn(cents)+' qaytarıldı':''),
-  replacement:()=>'Hesabınız dəyişdirildi'+(product?' · '+product:''),refund:()=>'Geri ödəniş · '+azn(cents),info:()=>infoListText(card),
+  replacement:()=>'Hesabınız dəyişdirildi'+(product?' · '+product:''),refund:()=>'Geri ödəniş · '+azn(cents),info:()=>infoListText(card),wait:()=>card.endsOn?waitTeamText(card.endsOn):'Vaxtını gözləyir',
   balance:()=>cents<0?'Balansdan '+azn(-cents)+' çıxıldı':'Balansa '+azn(cents)+' əlavə edildi'}[kind]?.()||null;
 }
 // Words for the events of one list page. The refunded amount comes only from the customer's own ledger.

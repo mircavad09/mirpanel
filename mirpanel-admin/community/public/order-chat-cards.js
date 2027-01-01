@@ -1,5 +1,5 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=cb-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=ss-1';
 import {orderInfoCard,orderInfoStep} from './order-info-card.js?v=cb-1';
 import {supportDate} from './support-staff-display.js?v=ms-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -111,6 +111,11 @@ function balanceCard(event,options){
  const icon=noticeIcon(event.cents<0?'removed':'added',options.animate,options.wave);
  head.append(icon,title);card.append(head);message.append(card);return message;
 }
+// "Not expired yet": one plain sentence from the system. Nobody is named and nothing is asked.
+function waitCard(event,options){
+ const message=noticeMessage(event,options),card=el('article',event.text,'mp-chat-order mp-wait-card');
+ card.dataset.itemNotice='wait';message.append(card);return message;
+}
 export function orderChatDestination(path,orderCode){
  if(!code.test(orderCode||''))return path;
  const target=new URL(path,location.origin);
@@ -147,6 +152,7 @@ export function orderChatCard(event,options={}){
  if(event.kind==='topup')return topupCard(event,options);
  if(event.kind==='info')return orderInfoCard(event,options);
  if(['balance','refund'].includes(event.kind))return balanceCard(event,options);
+ if(event.kind==='wait')return waitCard(event,options);
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const itemNotice=(paid&&(event.lines?.length>1||event.lines?.[0]?.itemIndex!=null))||event.kind==='replacement'||(event.kind==='completed'&&event.progress&&(event.itemIndex!=null||event.lines?.length===1));
  const message=noticeMessage(event,options),card=el('article',null,'mp-chat-order');message.append(card);

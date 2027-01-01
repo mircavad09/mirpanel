@@ -1,5 +1,5 @@
-import './team-i18n.js?v=sk-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=cx-1';
+import './team-i18n.js?v=ss-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=ss-1';
 import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);

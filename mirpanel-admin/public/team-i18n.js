@@ -303,7 +303,7 @@
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
-  ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
+  ['pending','Gözləyir','Pending'],['ordersTab','Gözləyir','Orders'],['waiting','Tarix gözləyir','Waiting for date'],['today','Bu gün','Delivered'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
   ['empty','Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
   ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],

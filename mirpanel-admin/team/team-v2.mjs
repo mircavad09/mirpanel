@@ -14,6 +14,9 @@ import {createTeamChatProblems} from './team-chat-problems.mjs';
 import {customerStatus as deliveryStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
+import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {activeWaits} from './spotify-wait.mjs';
+import {azDay,waitTeamText} from './spotify-wait-text.mjs';
 import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,spotifyClaimTransition} from './spotify-two-sellers.mjs';
 import {retryAllowed} from '../community/mail-monitor.mjs';
 import {notifyCustomerThread} from '../community/chat-notices.mjs';
@@ -403,12 +406,14 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    if(includeCompleted){
     const claims=await spotifyClaimRows(pool,ids);
     if(claims.size){const pair=await spotifyPair(pool),name=id=>{const p=pair.find(a=>a.id===id);return p?p.login.charAt(0).toUpperCase()+p.login.slice(1):null;};
-     for(const [id,value] of claims){const v=value.delivered?value:spotifyClaimTransition(value,pair,null,'expire',Date.now());(out[id]??={}).spotifyClaim={handler:name(v.takenBy),deadlineAt:v.deadlineAt,waiting:v.waiting,history:(v.history||[]).map(event=>({action:event.action,at:event.at,actor:name(event.actor),other:name(event.other)}))};}
+     for(const [id,value] of claims){const v=value.delivered?value:spotifyClaimTransition(value,pair,null,'expire',Date.now());(out[id]??={}).spotifyClaim={handler:name(v.takenBy),deadlineAt:v.deadlineAt,waiting:v.waiting,history:(v.history||[]).map(event=>({action:event.action,at:event.at,actor:name(event.actor),other:name(event.other),...(event.endsOn?{endsOn:azDay(event.endsOn)}:{})}))};}
     }
    }
    if(!includeCompleted)return out;
    const {rows:orders}=await pool.query(`select id,status,payment_confirmed,product_id,quantity,checkout_snapshot,completed_at,
     to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o where id=any($1::uuid[])`,[ids]);
+   const waits=await activeWaits(pool,orders);
+   for(const [id,endsOn] of waits)if(endsOn>bakuDate()&&out[id]?.spotifyClaim)Object.assign(out[id].spotifyClaim,{wait:waitTeamText(endsOn),...(out[id].spotifyClaim.handler?{deadlineAt:null}:{})});
    const records=await completionActors(pool,ids);
    for(const order of orders){
     const deliveries=records.get(order.id)??[];

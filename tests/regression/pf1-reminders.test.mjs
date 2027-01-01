@@ -12,7 +12,7 @@ test('reminders are on by default and one switch stops both mails, also the wait
  try{
   await addCustomer(pool,{id:'p2',email:'basqa@example.com',password:'Test-Pass-123',name:'Başqa Müştəri'});
   await ensureNetflixRegistry(pool);await pool.query(await readFile(new URL('../../supabase/migrations/202611090904_topup_emails.sql',import.meta.url),'utf8'));
-  const line=(productId='ordinary')=>({at:day(-20),expiresOn:bakuDay(5),items:[{productId,title:'Sınaq',planName:'1 ay'}]});
+  const line=(productId='ordinary')=>({at:day(-20),expiresOn:bakuDay(1),items:[{productId,title:'Sınaq',planName:'1 ay'}]});
   const orders={};for(const user of ['p1','p2'])orders[user]=[await addOrder(fixture,user,line()),await addOrder(fixture,user,line('netflix'))];
   const a=await signedIn(site),turn=async enabled=>{const r=await a('/api/community/subscription-reminders',{enabled});assert.equal(r.status,200,r.text);assert.equal(r.data.enabled,enabled);};
   const queued=async()=>(await pool.query(`select m.*,l.user_id from mirpanel_community.customer_order_mail m join mirpanel_community.community_order_owners l on l.order_id=m.order_id where ${T} order by l.user_id`)).rows;
@@ -25,7 +25,7 @@ test('reminders are on by default and one switch stops both mails, also the wait
   assert.equal(await room(today),1);assert.match(JSON.stringify(netflix[0]),/basqa@example\.com/);assert(!JSON.stringify(netflix).includes('numune@'));
 
   // Switched on again: today's mail is due once, earlier days do not come back.
-  await turn(true);await queueSubscriptionReminders(pool,bakuDay(1));assert.deepEqual((await queued()).map(x=>x.user_id),['p2'],'four days left is not a reminder day');
+  await turn(true);await queueSubscriptionReminders(pool,bakuDay(1));assert.deepEqual((await queued()).map(x=>x.user_id),['p2'],'the last day is not a reminder day');
   assert.equal(await room(bakuDay(1)),0);assert.equal(await room(bakuDay(2)),2);
   await queueSubscriptionReminders(pool);await queueSubscriptionReminders(pool);
   let mine=(await queued()).filter(x=>x.user_id==='p1');assert.equal(mine.length,1);assert.equal((await resolveSubscriptionReminder(pool,mine[0])).account.id,'p1');

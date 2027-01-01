@@ -1,5 +1,6 @@
 import {deliveryLines} from '../community/order-delivery.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
+import {waitChoice,waitEnd} from './spotify-wait-text.mjs';
 
 const forbidden=message=>Object.assign(Error(message),{status:403});
 const conflict=message=>Object.assign(Error(message),{status:409});
@@ -23,6 +24,11 @@ export function spotifyPriority(order){
  return openedAt==null?{}:{openedAt,priorityUntil:openedAt+priorityDuration};
 }
 
+// "Not expired yet": the seller keeps the order until the customer's own plan ends. The moment of return is the
+// ordinary deadline, so the same sweep that frees a 30 minute claim brings this order back after any restart.
+export const spotifyDateWaiting=(state,now)=>!!state?.waitUntil&&!!state.takenBy&&!state.delivered&&!state.waiting&&
+ state.deadlineAt===waitEnd(state.waitUntil)&&state.deadlineAt>now;
+export const spotifyReadyToRenew=(state,now)=>!!state?.waitUntil&&!state.delivered&&waitEnd(state.waitUntil)<=now;
 function expireClaim(state,now){
  return !state.waiting&&state.takenBy&&state.deadlineAt!=null&&state.deadlineAt<=now?
   {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null}:state;
@@ -34,12 +40,12 @@ export function spotifyVisibility(order,claim,pair,actor,now){
  const assigned=pair.some(p=>p.id===state.onlySeller)?state.onlySeller:null;
  const exclusive=primary&&state.priorityUntil>now&&!assigned?state.priorityUntil:null;
  const primaryClaim=primary&&state.takenBy===primary.id&&state.takenAt<state.priorityUntil;
- const visible=!!member&&(!state.delivered||state.takenBy===actor)&&(!assigned||assigned===actor)&&
+ const visible=!!member&&(!spotifyDateWaiting(state,now)||state.takenBy===actor)&&(!state.delivered||state.takenBy===actor)&&(!assigned||assigned===actor)&&
   (!(exclusive||primaryClaim)||primary.id===actor);
  return {state,visible,exclusiveUntil:visible&&primary?.id===actor&&pair.length>1?exclusive:null};
 }
 
-export function spotifyClaimTransition(previous,pair,actor,action,now){
+export function spotifyClaimTransition(previous,pair,actor,action,now,{endsOn}={}){
  const defaults={takenBy:null,takenAt:null,deadlineAt:null,onlySeller:null,permanent:false,waiting:false,...previous};
  const member=pair.find(p=>p.id===actor),other=pair.find(p=>p.id!==actor);
  if(action==='expire'){
@@ -58,6 +64,12 @@ export function spotifyClaimTransition(previous,pair,actor,action,now){
   return {...state,takenBy:actor,takenAt:now,deadlineAt:now+duration,waiting:false};
  }
  if(state.takenBy!==actor||state.waiting)throw forbidden('Take the order first');
+ if(action==='wait'){
+  const day=waitChoice(endsOn,now);
+  if(spotifyDateWaiting(state,now)&&state.waitUntil===day)return previous;
+  return {...state,waitUntil:day,deadlineAt:waitEnd(day),customerRepliedAt:null};
+ }
+ if(spotifyDateWaiting(state,now))throw forbidden('This order is waiting for its date');
  if(action==='deliver-unit')return {...state,onlySeller:actor,permanent:true};
  if(action==='deliver')return {...state,deadlineAt:null,delivered:true};
  if(action==='password')return {...state,waiting:true,deadlineAt:null,customerRepliedAt:null};
@@ -76,16 +88,18 @@ export const spotifyClaimSchema=`create table if not exists ${table} (
  delivered boolean not null default false, customer_replied_at timestamptz,
  history jsonb not null default '[]'::jsonb
 );
-alter table ${table} add column if not exists opened_at timestamptz,add column if not exists priority_until timestamptz;
+alter table ${table} add column if not exists opened_at timestamptz,add column if not exists priority_until timestamptz,
+ add column if not exists wait_until date,add column if not exists wait_noticed_at timestamptz,add column if not exists returned_on date;
 revoke all on ${table} from public,anon,authenticated;`;
 export const ensureSpotifyClaims=pool=>ensureSchema(pool,'spotify-order-claims',spotifyClaimSchema,{indexes:[
  ['mirpanel_community.spotify_order_claims_due','create index concurrently if not exists spotify_order_claims_due on mirpanel_community.spotify_order_claims(deadline_at) where not waiting and not delivered and taken_by is not null'],
- ['mirpanel_community.spotify_order_claims_priority','create index concurrently if not exists spotify_order_claims_priority on mirpanel_community.spotify_order_claims(priority_until) where not delivered']
+ ['mirpanel_community.spotify_order_claims_priority','create index concurrently if not exists spotify_order_claims_priority on mirpanel_community.spotify_order_claims(priority_until) where not delivered'],
+ ['mirpanel_community.spotify_order_claims_wait','create index concurrently if not exists spotify_order_claims_wait on mirpanel_community.spotify_order_claims(wait_until) where wait_until is not null and not delivered']
 ]});
-const columns='order_id,taken_by,taken_at,deadline_at,only_seller,permanent,waiting,delivered,customer_replied_at,history,opened_at,priority_until';
+const columns='order_id,taken_by,taken_at,deadline_at,only_seller,permanent,waiting,delivered,customer_replied_at,history,opened_at,priority_until,wait_until::text wait_until,wait_noticed_at';
 const millis=value=>value==null?null:+new Date(value);
 const instant=value=>value==null?null:new Date(value);
-const projection=row=>row?{takenBy:row.taken_by,takenAt:millis(row.taken_at),deadlineAt:millis(row.deadline_at),onlySeller:row.only_seller,permanent:row.permanent,waiting:row.waiting,delivered:row.delivered,customerRepliedAt:millis(row.customer_replied_at),history:row.history,...(row.opened_at?{openedAt:millis(row.opened_at),priorityUntil:millis(row.priority_until)}:{})}:{};
+const projection=row=>row?{takenBy:row.taken_by,takenAt:millis(row.taken_at),deadlineAt:millis(row.deadline_at),onlySeller:row.only_seller,permanent:row.permanent,waiting:row.waiting,delivered:row.delivered,customerRepliedAt:millis(row.customer_replied_at),history:row.history,...(row.wait_until?{waitUntil:row.wait_until,waitNoticedAt:millis(row.wait_noticed_at)}:{}),...(row.opened_at?{openedAt:millis(row.opened_at),priorityUntil:millis(row.priority_until)}:{})}:{};
 
 export async function spotifyPair(c){
  const rows=(await c.query(`select a.id,lower(trim(a.login)) login from mirpanel_community.team_accounts a
@@ -117,7 +131,7 @@ export async function rememberSpotifyOpening(pool,{orderId,epointId}){
 
 // Every caller must hold the payment_orders row lock, including report and
 // customer correction. No credentials or message text are written to this table.
-export async function changeSpotifyClaim(c,order,pair,actor,action){
+export async function changeSpotifyClaim(c,order,pair,actor,action,options){
  const {rows:[clock]}=await c.query('select clock_timestamp() at');
  const now=millis(clock.at);
  await openSpotifyPriority(c,order);
@@ -126,16 +140,18 @@ export async function changeSpotifyClaim(c,order,pair,actor,action){
  const previous={...spotifyPriority(order),...projection(row)};
  if(previous.delivered)throw conflict('The order was already delivered');
  const expired=spotifyClaimTransition(previous,pair,null,'expire',now);
- const next=spotifyClaimTransition(expired,pair,actor,action,now);
+ const next=spotifyClaimTransition(expired,pair,actor,action,now,options);
  if(next===previous)return previous;
- const history=[...(previous.history||[]),...(expired!==previous?[{action:'expire',actor:previous.takenBy,at:now}]:[]),{action,actor,at:now,other:next.onlySeller||null}];
+ const history=[...(previous.history||[]),...(expired!==previous?[{action:previous.waitUntil&&previous.deadlineAt===waitEnd(previous.waitUntil)?'returned':'expire',actor:previous.takenBy,at:now}]:[]),
+  {action,actor,at:now,other:next.onlySeller||null,...(action==='wait'?{endsOn:next.waitUntil}:{})}];
  if(action==='take'&&expired!==previous)await c.query(`update ${table} set taken_by=null,taken_at=null,deadline_at=null,only_seller=$2 where order_id=$1`,[order.id,expired.onlySeller]);
  const values=[order.id,next.takenBy,instant(next.takenAt),instant(next.deadlineAt),next.onlySeller,!!next.permanent,!!next.waiting,!!next.delivered,instant(next.customerRepliedAt),JSON.stringify(history)];
  if(action!=='take')values.push(row.taken_by);
  const updated=await c.query(`update ${table} set taken_by=$2,taken_at=$3,deadline_at=$4,only_seller=$5,permanent=$6,waiting=$7,delivered=$8,customer_replied_at=$9,history=$10
   where order_id=$1 and ${action==='take'?'taken_by is null':'taken_by is not distinct from $11::uuid'} returning order_id`,values);
  if(updated.rowCount!==1)throw conflict('Another seller changed this order');
- return {...next,history};
+ if(action==='wait')await c.query(`update ${table} set wait_until=$2,wait_noticed_at=$3,returned_on=null where order_id=$1`,[order.id,next.waitUntil,instant(now)]);
+ return {...next,history,...(action==='wait'?{changed:true}:{})};
 }
 
 export async function expireSpotifyClaims(c){
@@ -144,7 +160,7 @@ export async function expireSpotifyClaims(c){
   update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action','priority-ended','at',extract(epoch from s.priority_until)*1000))
   from due where s.order_id=due.order_id`);
  return c.query(`with due as (select order_id from ${table} where deadline_at<=clock_timestamp() and not waiting and not delivered and taken_by is not null order by deadline_at limit 200 for update skip locked)
- update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action','expire','actor',s.taken_by,'at',extract(epoch from clock_timestamp())*1000)),
+ update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action',case when s.deadline_at=(s.wait_until::timestamp at time zone 'Asia/Baku') then 'returned' else 'expire' end,'actor',s.taken_by,'at',extract(epoch from clock_timestamp())*1000)),
  taken_by=null,taken_at=null,deadline_at=null,only_seller=case when permanent then only_seller else null end
  from due where s.order_id=due.order_id and s.deadline_at<=clock_timestamp() and not s.waiting and not s.delivered returning s.order_id`);
 }

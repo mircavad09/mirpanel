@@ -363,3 +363,14 @@ body.sc-lightbox-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.mp-problem-dialog{animation:none}}
 body #supportWidget #aiSupportPanel .mp-problem-own .mp-problem-product{padding:9px 11px}body #supportWidget #aiSupportPanel .mp-problem-own strong{font:600 14px/1.4 system-ui;color:#fff}body #supportWidget #aiSupportPanel .mp-problem-own small{font:12px/1.4 system-ui;color:#a9adb5}
 .mp-problem-own .mp-problem-logo{display:block;line-height:36px;text-align:center}.mp-problem-own .mp-problem-logo img{display:block;width:64px;height:36px;margin:0;border-radius:8px;object-fit:cover}
+/* SS-1: the button of the form calls until the form is sent; the notification button stands still. */
+.mp-problem-open.is-calling{animation:mp-form-call 1.8s ease-in-out infinite}
+.mp-problem-open.is-calling>svg:last-child{animation:mp-form-nudge 1.8s ease-in-out infinite}
+@keyframes mp-form-call{0%,100%{border-color:#8f7415;box-shadow:0 0 0 0 #d9a92e00}45%{border-color:#f0c34c;box-shadow:0 0 0 4px #d9a92e33}}
+@keyframes mp-form-nudge{0%,100%{transform:none}45%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.mp-problem-open.is-calling,.mp-problem-open.is-calling>svg:last-child{animation:none}}
+.sc-notify svg{width:17px;height:17px;flex:none}.sc-notify-button{text-align:left}
+.sc-notify-done{display:flex;align-items:center;gap:8px;margin:8px 0 2px;color:#7fd3a4;font-size:13.5px}
+.sc-notify-note{margin:7px 0 2px;color:#c9ccd2;font-size:13px;line-height:1.45}.sc-notify-note ol{margin:5px 0 0;padding-left:20px}.sc-notify-note li{margin-top:3px}
+/* The greeting of a signed-in customer is a message: the first screen does not greet a second time. */
+.support-private-log:has(.sc-greeting)~.support-faq .support-hello{display:none}

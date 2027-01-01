@@ -3,6 +3,9 @@
 import {profileSettingsInstalled,remindersOff,reminderAllowedSql} from './profile-settings.mjs';
 import crypto from 'node:crypto';
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
+import {endsTomorrowMail} from './reminder-mail.mjs';
+import {reminderDetails} from './subscription-reminders.mjs';
+import {subscriptionReminderEntries} from './subscriptions.mjs';
 
 const S='mirpanel_community.',G=S+'netflix_room_groups',U=S+'netflix_room_units',LOG=S+'netflix_reminder_log';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -60,7 +63,7 @@ export const NETFLIX_WARRANTY_TEXT='Zəmanət: minimum 27 gün (hesablar 27–30
 //  - at most 3 attempts per process (1, 5, 15 min apart); the failure is logged once.
 export const REGISTRY_MIGRATION='netflix-registry-v2';
 const logTableSql=`create table if not exists ${LOG}(
- stage text not null check(stage in ('5d','3d','after')),
+ stage text not null constraint netflix_reminder_stage_v2 check(stage in ('5d','3d','1d','after')),
  delivery_id uuid not null,
  order_id uuid not null,
  expires_on date not null,
@@ -402,8 +405,8 @@ export async function resetRegistryAccount(pool,security,secret,actor,input){
 const fmt=d=>d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const REMINDER_STAGES={
- '5d':{offset:5,subject:'Netflix otağınızın vaxtı azalır ⏳',title:'Netflix otağınızın vaxtı azalır',button:'Yeni otaq al',
-  text:d=>['Salam! Netflix Şəxsi otağınızın vaxtı azalır. Hesabın bitmə tarixi: ',d,'. Kəsintisiz baxmaq istəyirsinizsə, yeni otağı indidən ala bilərsiniz.']},
+ // One day before the end: the letter of reminder-mail.mjs. Its own stage, so the old 5 day letter does not replace it.
+ '1d':{offset:1},
  '3d':{offset:3,subject:'Netflix otağınızın zəmanət müddəti bitdi',title:'Zəmanət müddəti bitdi',button:'Yeni otaq al',
   text:d=>['Salam! Netflix otağınızın 27 günlük zəmanət müddəti başa çatdı. Hesab ',d,' tarixinədək işləməyə davam edə bilər, amma bu müddətdə bağlanarsa, zəmanət artıq qüvvədə deyil. Hesablar 27–30 gün işləyir.']},
  'after':{offset:-1,subject:'Netflix otağınızın vaxtı bitdi',title:'Netflix otağınızın vaxtı bitdi',button:'mirpanel.com-da yeni otaq al',
@@ -421,14 +424,36 @@ export function netflixReminderMail(stage,email,expiresOn){
  return {user:{email},subject:s.subject,textBody,htmlBody};
 }
 
-// Sold Netflix rooms whose expiry (= Gmail date) is 5 days ahead, 3 days ahead or 1 day past.
+// Tables of the previous version know only three stages; the list of allowed words grows, no row changes.
+const stageReady=new WeakMap();
+const allowDayStage=pool=>{
+ if(!stageReady.has(pool))stageReady.set(pool,pool.query(`do $$declare old text;begin
+  if exists(select 1 from pg_constraint where conrelid='${LOG}'::regclass and conname='netflix_reminder_stage_v2') then return;end if;
+  select conname into old from pg_constraint where conrelid='${LOG}'::regclass and contype='c' and pg_get_constraintdef(oid) like '%stage%' limit 1;
+  perform set_config('lock_timeout','3000',true);
+  execute 'alter table ${LOG} '||coalesce('drop constraint '||quote_ident(old)||',','')||' add constraint netflix_reminder_stage_v2 check(stage in (''5d'',''3d'',''1d'',''after''))';
+ end$$`).catch(e=>{stageReady.delete(pool);throw e;}));
+ return stageReady.get(pool);
+};
+async function roomReminderMail(pool,r,today,origin='https://mirpanel.com'){
+ const entries=await subscriptionReminderEntries(pool,[r.user_id],null,today),found=entries.find(e=>e.orderId===r.order_id&&e.productId==='netflix'&&e.id===r.delivery_id)||entries.find(e=>e.orderId===r.order_id&&e.productId==='netflix');
+ const entry=found||{id:r.delivery_id,userId:r.user_id,orderId:r.order_id,productId:'netflix',title:r.title,plan:r.plan,orderCode:r.order_code,startsOn:null};
+ // Renewed by another paid order: nothing is due.
+ if(found?.openRenewal?.paid)return null;
+ const more=await reminderDetails(pool,entry,today,entries);
+ return endsTomorrowMail({email:r.email,name:r.name,title:entry.title||'Netflix',plan:entry.plan,productId:'netflix',image:entry.image,orderCode:entry.orderCode,boughtOn:more.boughtOn,expiresOn:r.expires_on,id:entry.id,other:more.other},origin);
+}
+
+// Sold Netflix rooms whose expiry (= Gmail date) is 1 day ahead, 3 days ahead or 1 day past.
 // The log row is the idempotency record: each stage goes once per customer room (delivery).
 export async function sendNetflixReminders(pool,send,today=bakuDate()){
+ await allowDayStage(pool);
  const due=Object.entries(REMINDER_STAGES).map(([stage,s])=>[stage,shiftCalendarDays(today,s.offset)]);
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0]?.present;
  // Switched off in the profile: nothing is claimed or logged, so the day simply passes.
  const choices=await profileSettingsInstalled(pool);
- const {rows}=await pool.query(`select x.stage,d.id delivery_id,l.user_id,o.id order_id,o.service_expires_on::text expires_on,u.email
+ const {rows}=await pool.query(`select x.stage,d.id delivery_id,l.user_id,o.id order_id,o.service_expires_on::text expires_on,u.email,u.name,o.order_code::text order_code,
+   coalesce(o.checkout_snapshot->'items'->d.line_index->>'title',o.product_title) title,coalesce(o.checkout_snapshot->'items'->d.line_index->>'planName',o.plan_name) plan
   from unnest($1::text[],$2::date[]) x(stage,day)
   join public.payment_orders o on o.service_expires_on=x.day and to_jsonb(o)->>'plan_stopped_at' is null
    and (to_jsonb(o)->'plan_stop_snapshot'->>'kind') is distinct from 'netflix_monthly_conversion'
@@ -451,7 +476,9 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
   if(!claimed.rowCount)continue;
   if((await remindersOff(pool,[r.user_id])).has(r.user_id)){await pool.query(`delete from ${LOG} where stage=$1 and delivery_id=$2 and sent_at is null`,[r.stage,r.delivery_id]);continue;}
   try{
-   await send('order',{...netflixReminderMail(r.stage,r.email,r.expires_on),idempotencyKey:'netflix-reminder:'+r.stage+':'+r.delivery_id});
+   const mail=r.stage==='1d'?await roomReminderMail(pool,r,today):netflixReminderMail(r.stage,r.email,r.expires_on);
+   if(!mail){await pool.query(`delete from ${LOG} where stage=$1 and delivery_id=$2 and sent_at is null`,[r.stage,r.delivery_id]);continue;}
+   await send('order',{...mail,idempotencyKey:'netflix-reminder:'+r.stage+':'+r.delivery_id});
    await pool.query(`update ${LOG} set sent_at=now() where stage=$1 and delivery_id=$2`,[r.stage,r.delivery_id]);
    console.info('NETFLIX_REMINDER',JSON.stringify({stage:r.stage,orderId:r.order_id}));sent++;
   }catch{

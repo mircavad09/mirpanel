@@ -175,3 +175,4 @@
 .mp-info-state{display:inline-block;padding:3px 10px;border-radius:8px;background:#2b250f;color:#f0cf6e;font-size:13px;font-weight:600}
 .mp-info-state.is-sent{background:#13301f;color:#5fce8b}.mp-info-state.is-closed{background:#25282e;color:#c4c6cc}
 .mp-info-day{align-self:center;width:max-content;max-width:100%;margin:8px auto;padding:3px 11px;border:1px solid #2b2e35;border-radius:20px;color:#a1a6b0;font:500 12px/1.4 system-ui,sans-serif}
+.mp-chat-order.mp-wait-card,.mp-chat-order-customer.mp-wait-card,.ps-staff-chat .mp-chat-order.mp-wait-card{padding:10px 13px;border:0;border-radius:14px;background:#22252b;color:#eceef1;font-size:15px;line-height:1.45;overflow-wrap:anywhere}

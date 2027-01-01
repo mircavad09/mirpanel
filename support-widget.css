@@ -178,3 +178,15 @@ body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) :is(.supp
 #aiSupportPanel>header>#aiSupportClose{display:grid;place-items:center}#aiSupportPanel>header>#aiSupportClose svg:first-child{display:none}
 #aiSupportPanel .support-messages>#supportFaqList:only-child:empty::before{content:'Yüklənir…';display:block;padding:40vh 0 0;margin-top:-90px;text-align:center;font-size:13px;color:#9a9ca3}
 @media(max-width:850px){#aiSupportPanel>header>#aiSupportClose svg:first-child{display:block}#aiSupportPanel>header>#aiSupportClose svg:last-child{display:none}}
+/* SS-1: a flat gold circle; the unread number and the green dot stand on its edge, never on the picture. */
+body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)){background:#f5c93d}
+#aiSupportToggle .support-launcher-circle{background:#f5c93d;color:#1a1608;box-shadow:none}
+body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) .support-launcher-circle svg{width:29px;height:29px}
+#aiSupportToggle:not([data-operator-here=true]) .support-launcher-dot{display:none}
+#aiSupportToggle[data-operator-here=true] .support-launcher-dot{background:#35c982;border:0;box-shadow:0 0 0 3px #0f1115}
+#supportWidget #aiSupportToggle .support-private-unread{top:-5px;right:-5px;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#e5484d;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 0 3px #0f1115}
+/* "Operator cavab yazdı" stands left of the button for five seconds. */
+#supportWidget .support-customer-alert{top:auto;right:calc(86px + var(--mir-scrollbar,0px));bottom:calc(var(--support-base) + 28px);transform:translateY(50%);z-index:75;max-width:calc(100vw - 110px);padding:9px 14px;border:0;border-radius:12px 12px 3px 12px;background:#22252b;color:#f0f1f4;font:400 14px/1.4 system-ui;white-space:nowrap;box-shadow:0 6px 20px #0006}
+@media(max-width:850px){#supportWidget .support-customer-alert{right:calc(80px + var(--mir-scrollbar,0px));bottom:calc(var(--support-base) + 28px)}}
+/* Beside an open cart or a payment the pay button stands there: only the number tells of the answer. */
+:is(.mir-cart-modal-layer>#supportWidget,body.paymentCheckoutOpen #supportWidget) .support-customer-alert{display:none}
