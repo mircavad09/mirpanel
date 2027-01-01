@@ -5,23 +5,45 @@ const panel=createPanelServices({pool:async()=>pool,security,env,transport:async
 const shop=createShop({context:async req=>({pool,user:req.user}),catalog:()=>panel.enrich(f.catalog),snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config:{encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')},panelServices:panel});
 // The worker and shop must share the encryption key in production and tests.
 const config={encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')},sec=createPaymentSecurity(config);const worker=createPanelServices({pool:async()=>pool,security:sec,env,transport:async(k,b)=>{if(b.action==='add'){creates++;if(timeout)throw Error('timeout');return {order:10000+creates};}if(b.action==='status'){if(statusFailure)throw Error('status');return {status:'Completed'};}if(b.action==='refill'){refills++;return {refill:44};}if(b.action==='cancel')return [{order:b.orders,cancel:1}];if(b.action==='refill_status')return {status:'Completed'};return [];} }),checkout=createShop({context:async req=>({pool,user:req.user}),catalog:()=>panel.enrich(f.catalog),snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,panelServices:panel});
-try{await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");eq((await panel.admin({action:'test'})).currency,'USD');eq((await panel.admin({action:'sync'})).imported,3);eq((await panel.catalog()).length,0);const input={action:'save',id:'1',title:'My audit',platform:'SEO',category:'Audit',description:'No guaranteed ranking',rateUnit:1000,fx:'1.7',saleCents:250,reviewed:true,reviewNote:'Synthetic official unit confirmation',active:true};await panel.admin(input);eq((await panel.catalog())[0].title,'My audit');await assert.rejects(panel.admin({...input,id:'2'}),{status:400});await assert.rejects(panel.admin({...input,id:'3'}),{status:400});checks+=2;services[0].rate='1.00';await panel.admin({action:'sync'});const s=(await panel.admin()).services.find(x=>x.id==='1');eq(s.title,'My audit');eq(Number(s.sale_cents),250);eq(s.active,true);eq(panelAmount('0.9','1.7',1000,100),16);eq((await panel.selection('1',{link:'https://example.test/page',quantity:'100',keywords:'site audit'})).cents,25);await assert.rejects(panel.selection('1',{link:'https://example.test',quantity:'2'}),{status:400});checks++;
+try{await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");eq((await panel.admin({action:'test'})).currency,'USD');eq((await panel.admin({action:'sync'})).imported,3);eq((await panel.catalog()).length,0);const input={action:'save',id:'1',title:'My audit',platform:'SEO',category:'Audit',description:'No guaranteed ranking',rateUnit:1000,fx:'1.7',saleCents:250,reviewed:true,reviewNote:'Synthetic official unit confirmation',active:true};await panel.admin(input);eq((await panel.catalog())[0].title,'My audit');await assert.rejects(panel.admin({...input,id:'2'}),{status:400});await assert.rejects(panel.admin({...input,id:'3'}),{status:400});checks+=2;services[0].rate='1.00';await panel.admin({action:'sync'});const s=await panel.admin({action:'lookup',id:'1'});eq(s.title,'My audit');eq(Number(s.sale_cents),250);eq(s.active,true);eq(panelAmount('0.9','1.7',1000,100),16);eq((await panel.selection('1',{link:'https://example.test/page',quantity:'100',keywords:'site audit'})).cents,25);await assert.rejects(panel.selection('1',{link:'https://example.test',quantity:'2'}),{status:400});checks++;
 await panel.admin({action:'group',platform:'Test',category:'Audit',enabled:true});
 assert.ok((await panel.admin()).groups.some(g=>g.platform==='Test'&&g.category==='Audit'));
 await panel.admin({...input,recommended:true,sortOrder:8,startTime:'1 saat',refillTime:'3 gün'});
 await panel.admin({action:'sync'});
 const [item]=await panel.catalog();
+const [entry]=(await panel.directory()).services;
+assert.notEqual(entry.id,'1');assert.equal(entry.rate,undefined);
+assert.equal((await panel.selection(entry.id,{link:'https://example.test',quantity:'100',keywords:'test'})).serviceId,'1');
+assert.equal((await panel.admin()).services,undefined);
+await panel.admin({action:'pricing',usd:'1.70',unit:1000});
+services.push(...['Fast','Cheapest','High Quality','Recommended'].map((v,i)=>({...services[1],service:700+i,name:'TikTok Followers ['+v+']',category:'TikTok Followers ['+v+']'})),
+ {...services[0],service:231,name:'Profile Analysis',category:'Instagram Analytics',rate:'1'});
+await panel.admin({action:'sync'});
+const variants=await panel.admin({action:'browse',platform:'TikTok',category:'TikTok izləyiciləri'});
+assert.equal(variants.total,4);assert.ok(variants.services.every(v=>v.blockReason&&v.title.includes('İzləyicilər')));
+assert.equal((await panel.admin({action:'find',term:'izləyicilər'})).categories.find(c=>c.platform==='TikTok').count,4);
+assert.equal((await panel.admin({action:'browse',platform:'TikTok',category:'TikTok izləyiciləri',term:'Sürətli'})).total,1);
+const lookup=await panel.admin({action:'lookup',id:231});
+assert.equal(lookup.costCents,170);assert.equal(lookup.rate_unit,1000);
+await panel.admin({action:'save',id:231,title:'Profil təhlili',saleCents:399,reviewed:true,reviewNote:'Test',active:false});
+await panel.admin({action:'toggle',id:231,active:true});
+await panel.admin({action:'sync'});
+const service=(await panel.directory()).services.find(x=>x.title==='Profil təhlili');
+assert.equal(service.saleRateCents,399);assert.notEqual(service.id,'231');
+assert.equal(service.provider,undefined);assert.equal(service.costCents,undefined);
+await panel.admin({action:'toggle',id:231,active:false});
+assert.ok(!(await panel.directory()).services.some(x=>x.title==='Profil təhlili'));
 assert.equal(item.recommended,true);assert.equal(item.startTime,'1 saat');assert.equal(item.sortOrder,8);
 assert.equal(item.rate,undefined);assert.equal(item.fx,undefined);
 await panel.admin({action:'group',platform:'SEO',enabled:false});
 eq((await panel.catalog()).length,0);
 await assert.rejects(panel.selection('1',{link:'https://example.test',quantity:'100',keywords:'test'}),{status:409});
 await panel.admin({action:'group',platform:'SEO',enabled:true});
-async function buy(nonce=id()){const item={productId:'panel_1',planIndex:0,quantity:1,details:{link:'https://example.test/page/'+nonce,quantity:'1000',keywords:'site audit'}},q=await checkout.quote({user:'a'},[item],owner);assert.equal(q.items[0].panelService,undefined);return checkout.checkout({user:'a'},owner,{items:[{...item,termsVersion:q.items[0].termsVersion}],mode:'wallet',requestId:nonce,consentAccepted:true,expectedTotalCents:250});}
+async function buy(nonce=id(),productId='panel_1'){const item={productId,planIndex:0,quantity:1,details:{link:'https://example.test/page/'+nonce,quantity:'1000',keywords:'site audit'}},q=await checkout.quote({user:'a'},[item],owner);assert.equal(q.items[0].panelService,undefined);return checkout.checkout({user:'a'},owner,{items:[{...item,termsVersion:q.items[0].termsVersion}],mode:'wallet',requestId:nonce,consentAccepted:true,expectedTotalCents:250});}
 const unpaid=await buy();await pool.query("update public.payment_orders set payment_confirmed=false,payment_source='card',receipt_bucket='synthetic',receipt_path='synthetic',receipt_mime='image/png',receipt_size=1,receipt_sha256=$2 where id=$1",[unpaid.orderId,'a'.repeat(64)]);await worker.wake();eq(creates,0);
 const req=id(),[g,duplicate]=await Promise.all([buy(req),buy(req)]);eq(g.orderId,duplicate.orderId);const snap=(await pool.query('select checkout_snapshot from public.payment_orders where id=$1',[g.orderId])).rows[0].checkout_snapshot.items[0];eq(snap.panelService.quantity,1000);eq(snap.panelService.costCents,170);eq(snap.unitCents,250);eq(JSON.stringify(snap).includes('https://example.test'),false);
 await Promise.all([worker.wake(),worker.wake()]);eq(creates,1);await pool.query("update panel_jobs set next_at=now() where order_id=$1",[g.orderId]);statusFailure=true;await worker.wake();eq((await worker.orders('a'))[0].state,'tracking');statusFailure=false;await pool.query('update panel_jobs set next_at=now()');await worker.wake();await worker.wake();eq((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[g.orderId])).rows[0].n,1);await worker.wake();eq(creates,1);eq((await worker.orders('b')).length,0);await assert.rejects(worker.operation('b',{orderId:g.orderId,lineIndex:0,action:'refill'}),{status:404});checks++;
-await Promise.all([worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'}),worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'})]);eq(refills,1);eq((await worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill_status'})).status,'Completed');const cancellable=await buy();await worker.wake();eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status.includes('təqdim edildi'),true);eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status,'requested');
+await Promise.all([worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'}),worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill'})]);eq(refills,1);eq((await worker.operation('a',{orderId:g.orderId,lineIndex:0,action:'refill_status'})).status,'Completed');const cancellable=await buy(id(),'panel_'+entry.id);await worker.wake();eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status.includes('təqdim edildi'),true);eq((await worker.operation('a',{orderId:cancellable.orderId,lineIndex:0,action:'cancel'})).status,'requested');
 const report=await panel.admin();
 assert.equal(report.totals.orders,2);
 await panel.admin({action:'toggle',id:'1',active:false});
@@ -29,7 +51,7 @@ assert.equal((await panel.catalog()).length,0);
 await assert.rejects(panel.admin({action:'toggle',id:'2',active:true}),{status:400});
 services[0].rate='1.20';
 assert.equal((await panel.admin({action:'sync'})).balance,'100');
-const changed=(await panel.admin()).services.find(s=>s.id==='1');
+const changed=await panel.admin({action:'lookup',id:'1'});
 assert.equal(changed.active,false);assert.equal(Number(changed.sale_cents),250);assert.equal(changed.costCents,204);
 await panel.admin({action:'toggle',id:'1',active:true});
 const tracking=createPanelServices({pool:async()=>pool,security,env,transport:async(_,p)=>{

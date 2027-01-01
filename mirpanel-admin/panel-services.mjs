@@ -1,22 +1,29 @@
+import {platforms,resolvePlatform,categoryLabel,labels,searchAlias} from './panel-labels.mjs';
 import fs from 'node:fs';import crypto from 'node:crypto';import {smmxRequest} from './smmx-request.mjs';import {paid,adminDelivery} from './community/order-delivery.mjs';
 import {ensureSchema} from './community/schema-setup.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 export async function ensurePanel(pool){await ensureSchema(pool,'panel-services-v1',fs.readFileSync(new URL('./community/panel-services.sql',import.meta.url),'utf8'),{adopt:`
  select (select count(*) from pg_class where oid in (
   to_regclass('mirpanel_community.panel_services'),to_regclass('mirpanel_community.panel_jobs')) and relrowsecurity)=2 as installed`});
- return ensureSchema(pool,'panel-directory',`
+ await ensureSchema(pool,'panel-directory',`
   create table if not exists mirpanel_community.panel_directory(
     platform text not null, category text not null default '', enabled boolean not null default true,
     primary key(platform,category));
   alter table mirpanel_community.panel_directory enable row level security;
   revoke all on mirpanel_community.panel_directory from public,anon,authenticated;`);
+ return ensureSchema(pool,'panel-pricing',`
+  create table if not exists mirpanel_community.panel_pricing(
+   singleton boolean primary key check(singleton),usd numeric(16,8) not null check(usd>0),unit integer not null check(unit in (1,100,1000)));
+  alter table mirpanel_community.panel_pricing enable row level security;
+  revoke all on mirpanel_community.panel_pricing from public,anon,authenticated;`);
 }
 const fields='id,provider,available,title,platform,category,description,currency,rate,rate_unit,fx,sale_cents,markup_percent,markup_fixed_cents,active,reviewed,review_note';
-const enabled=`not exists (select 1 from mirpanel_community.panel_directory d where lower(d.platform)=lower(s.platform)
+const platformSql=`case when s.platform='Digər' then case ${platforms.slice(0,-1).map(p=>"when s.category ilike '%"+p+"%' then '"+p+"'").join(' ')} else s.platform end else s.platform end`;
+const enabled=`not exists (select 1 from mirpanel_community.panel_directory d where lower(d.platform)=lower(${platformSql})
  and (d.category='' or d.category=s.category) and not d.enabled)`;
 const normalizePlatform=value=>{
  const name=String(value||'').trim();
- return /^(x|twitter|x \(twitter\))$/i.test(name)?'Twitter':['Instagram','TikTok','YouTube','Facebook','Telegram','Kick','SEO'].find(p=>p.toLowerCase()===name.toLowerCase())||name;
+ return /^(x|twitter|x \(twitter\))$/i.test(name)?'Twitter':[...platforms,'SEO'].find(p=>p.toLowerCase()===name.toLowerCase())||name;
 };
 const display=s=>({
  recommended:s.provider.presentation?.recommended===true,
@@ -25,26 +32,88 @@ const display=s=>({
  refillTime:s.provider.refill?s.provider.presentation?.refillTime||'':''
 });
 const engagement=/followers?|likes?|views?|subscribers?|comments?|poll|votes?|watch.?time|listeners?|streams?|members?|reactions?|izləyici|bəyənmə|baxış/i;
-export function panelBlock(s){if(engagement.test(s.provider.name+' '+s.provider.category))return 'Süni auditoriya və ya saxta qarşılıqlı əlaqə xidməti satışa açılmır.';if(!['Default','SEO'].includes(s.provider.type))return 'Bu xidmət növünün əlavə sahə müqaviləsi hələ tətbiq edilməyib.';return null;}
+export function panelBlock(s){if(engagement.test(s.provider.name+' '+s.provider.category))return 'Süni auditoriya və ya saxta qarşılıqlı əlaqə xidməti satışa açılmır.';if(!['Default','SEO'].includes(s.provider.type))return 'Bu xidmət əlavə məlumat tələb edir. Sifariş forması həmin məlumatı hələ qəbul etmir.';return null;}
 const decimal=v=>typeof v==='number'||typeof v==='string'?/^\d+(?:\.\d{1,8})?$/.test(String(v))&&Number.isFinite(Number(v)):false;
 const scaled=v=>BigInt(String(v).split('.')[0])*100000000n+BigInt((String(v).split('.')[1]||'').padEnd(8,'0'));
 export function panelAmount(rate,fx,unit,quantity){if(!decimal(rate)||!decimal(fx)||!Number.isSafeInteger(unit)||unit<1||!Number.isSafeInteger(quantity)||quantity<1)throw fail(400,'Qiymət vahidi, məzənnə və miqdar düzgün deyil.');const den=100000000n*100000000n*BigInt(unit),n=scaled(rate)*scaled(fx)*BigInt(quantity)*100n;const result=Number((n+den-1n)/den);if(!Number.isSafeInteger(result))throw fail(400,'Məbləğ həddi aşılıb.');return result;}
 export function panelSelection(s,values){if(!s?.active||s.enabled===false||!s.available||!s.reviewed||panelBlock(s)||!s.rate_unit||!s.fx||!s.sale_cents)throw fail(409,'Xidmət hazırda satışda deyil.');const quantity=Number(values.quantity);if(!/^\d+$/.test(String(values.quantity||''))||!Number.isSafeInteger(quantity)||quantity<Number(s.provider.min)||quantity>Number(s.provider.max))throw fail(400,'Miqdar '+s.provider.min+'–'+s.provider.max+' aralığında olmalıdır.');if(s.provider.type==='SEO'&&(typeof values.keywords!=='string'||!values.keywords.trim()||values.keywords.length>400))throw fail(400,'Açar sözləri daxil edin.');let link;try{link=new URL(values.link);}catch{throw fail(400,'Linki düzgün daxil edin.');}if(!['https:','http:'].includes(link.protocol)||link.username||link.password||!link.hostname.includes('.'))throw fail(400,'Link düzgün deyil.');const cents=Number((BigInt(s.sale_cents)*BigInt(quantity)+BigInt(s.rate_unit)-1n)/BigInt(s.rate_unit));return {capturedAt:new Date().toISOString(),serviceId:s.id,type:s.provider.type,quantity,cents,rate:String(s.rate),currency:s.currency,fx:String(s.fx),rateUnit:s.rate_unit,saleRateCents:Number(s.sale_cents),costCents:panelAmount(s.rate,s.fx,s.rate_unit,quantity),refill:s.provider.refill===true,cancel:s.provider.cancel===true};}
-const publicService=s=>({...display(s),id:s.id,type:s.provider.type,title:s.title,platform:s.platform,category:s.category,description:s.description,min:Number(s.provider.min),max:Number(s.provider.max),rateUnit:s.rate_unit,saleRateCents:Number(s.sale_cents),refill:s.provider.refill===true,cancel:s.provider.cancel===true});
+const publicKey=id=>'s'+crypto.createHash('sha256').update('panel:'+id).digest('hex').slice(0,24);
+const publicService=s=>({...display(s),id:s.id,type:s.provider.type,...labels(s),description:s.description,min:Number(s.provider.min),max:Number(s.provider.max),rateUnit:s.rate_unit,saleRateCents:Number(s.sale_cents),refill:s.provider.refill===true,cancel:s.provider.cancel===true});
 export function createPanelServices({pool,security,env=process.env,transport=smmxRequest}){
  let timer,running;
  const db=async()=>{const p=await pool();await ensurePanel(p);return p;};
  const send=async params=>{const key=env.SMMXSERVER_API_KEY?.trim();if(!key)throw fail(503,'API bağlantısı qurulmayıb');return transport(key,params);};
  async function get(id){return (await(await db()).query(`select ${fields},${enabled} as enabled from ${S}panel_services s where id=$1`,[String(id)])).rows[0];}
- async function catalog(){return (await(await db()).query(`select ${fields} from ${S}panel_services s where active and available and reviewed and ${enabled} order by platform,category,id`)).rows.filter(s=>!panelBlock(s)&&s.rate_unit&&s.fx&&s.sale_cents).map(publicService).sort((a,b)=>a.sortOrder-b.sortOrder);}
- async function enrich(data){let services;try{services=await catalog();}catch{return data;}return {...data,products:[...data.products,...services.map(s=>{const fields=[{key:'link',label:'Link',type:'text',required:true},{key:'quantity',label:'Miqdar ('+s.min+'–'+s.max+')',type:'text',required:true},...(s.type==='SEO'?[{key:'keywords',label:'Açar sözlər — hərəsi ayrıca sətirdə',type:'textarea',required:true}]:[])];return {id:'panel_'+s.id,title:s.title,active:true,image:'/assets/logo.png',formFields:fields,plans:[{id:s.id,label:s.category,price:s.saleRateCents/100,formFields:fields}]};})]};}
- async function selection(id,values){return panelSelection(await get(id),values);}
- async function admin(input){const c=await db();if(input?.action==='test'||input?.action==='sync'){
+ async function catalog(){return (await(await db()).query(`select ${fields} from ${S}panel_services s where active and available and reviewed and ${enabled} order by platform,category,id`)).rows.filter(s=>!panelBlock(s)&&!labels(s).needsEdit&&s.rate_unit&&s.fx&&s.sale_cents).map(publicService).sort((a,b)=>a.sortOrder-b.sortOrder);}
+ async function enrich(data){let services;try{services=await catalog();}catch{return data;}return {...data,products:[...data.products,...services.flatMap(s=>[s.id,publicKey(s.id)].map(id=>{const fields=[{key:'link',label:'Link',type:'text',required:true},{key:'quantity',label:'Miqdar ('+s.min+'–'+s.max+')',type:'text',required:true},...(s.type==='SEO'?[{key:'keywords',label:'Açar sözlər — hərəsi ayrıca sətirdə',type:'textarea',required:true}]:[])];return {id:'panel_'+id,title:s.title,active:true,image:'/assets/logo.png',formFields:fields,plans:[{id,label:s.category,price:s.saleRateCents/100,formFields:fields}]};}))]};}
+ async function selection(id,values){
+  if(/^s[a-f0-9]{24}$/.test(id)){
+   const result=await(await db()).query(`select id from ${S}panel_services where active and
+    left(encode(sha256(convert_to('panel:'||id,'UTF8')),'hex'),24)=$1 limit 1`,[id.slice(1)]);
+   id=result.rows[0]?.id;
+  }
+  return panelSelection(await get(id),values);
+ }
+ async function priceDefaults(c){
+  return (await c.query(`select usd,unit from ${S}panel_pricing where singleton`)).rows[0]||{};
+ }
+ async function index(c,term=''){
+  const pairs=(await c.query(`select platform,category,coalesce(provider#>>'{presentation,customCategory}','false')='true' as custom,
+    count(*)::int as n from ${S}panel_services
+    where ($1='' or strpos(lower(id||' '||title||' '||category||' '||(provider->>'name')||' '||coalesce(provider#>>'{presentation,serviceName}','')),lower($1))>0
+      or strpos(lower(category||' '||(provider->>'name')),lower($2))>0)
+    group by 1,2,3 order by 1,2`,[term,searchAlias(term)])).rows;
+  const buckets=new Map();
+  for(const raw of pairs){
+   const platform=resolvePlatform(raw.platform,raw.category),category=raw.custom?raw.category:categoryLabel(platform,raw.category);
+   const key=JSON.stringify([platform,category]);
+   if(!buckets.has(key))buckets.set(key,{platform,category,count:0,pairs:[]});
+   const bucket=buckets.get(key);bucket.count+=raw.n;bucket.pairs.push(raw);
+  }
+  return [...buckets.values()];
+ }
+ function adminService(s,pricing){
+  const info=labels(s),fx=s.fx||(s.currency==='USD'?pricing.usd:s.currency==='AZN'?'1':null);
+  return {...s,...info,...display(s),serviceName:s.provider.presentation?.serviceName||info.title,
+   originalCategory:s.category,fx,rate_unit:s.rate_unit||pricing.unit,
+   costCents:fx?panelAmount(s.rate,fx,1,1):null,
+   blockReason:panelBlock(s)||(!s.available?'Təchizatçı bu xidməti artıq təqdim etmir.':null)};
+ }
+ async function browse(c,input){
+  const group=(await index(c)).find(g=>g.platform===input.platform&&g.category===input.category);
+  if(!group)return {services:[],total:0};
+  const pricing=await priceDefaults(c);
+  const term=String(input.term||'').trim().slice(0,100);
+  const offset=Math.max(0,Math.min(20000,Number(input.offset)||0));
+  const rows=(await c.query(`select ${fields},${enabled} as enabled,count(*) over()::int as total
+   from ${S}panel_services s
+   where (s.platform,s.category,coalesce(s.provider#>>'{presentation,customCategory}','false')='true')
+     in (select p.platform,p.category,p.custom from jsonb_to_recordset($1::jsonb) as p(platform text,category text,custom boolean))
+   and ($2='' or strpos(lower(s.id||' '||s.title||' '||s.category||' '||(s.provider->>'name')||' '||coalesce(s.provider#>>'{presentation,serviceName}','')),lower($2))>0
+      or strpos(lower(s.category||' '||(s.provider->>'name')),lower($4))>0)
+   order by s.active desc,s.id limit 50 offset $3`,[JSON.stringify(group.pairs),term,offset,searchAlias(term)])).rows;
+  return {services:rows.map(s=>adminService(s,pricing)),total:rows[0]?.total||0};
+ }
+ async function admin(input){
+  const c=await db();
+  if(input?.action==='browse')return browse(c,input);
+  if(input?.action==='lookup'){
+   const s=await get(input.id);
+   return s?adminService(s,await priceDefaults(c)):null;
+  }
+  if(input?.action==='find')return {categories:(await index(c,String(input.term||'').trim().slice(0,100))).map(({pairs,...g})=>g)};
+  if(input?.action==='pricing'){
+   if(!decimal(input.usd)||Number(input.usd)<=0||Number(input.usd)>=100000000||![1,100,1000].includes(Number(input.unit)))throw fail(400,'Məzənnə və qiymət vahidini yoxlayın.');
+   await c.query(`insert into ${S}panel_pricing(singleton,usd,unit) values(true,$1,$2)
+    on conflict(singleton) do update set usd=excluded.usd,unit=excluded.unit`,[input.usd,input.unit]);
+   return {saved:true};
+  }
+ if(input?.action==='test'||input?.action==='sync'){
   const balance=await send({action:'balance'});if(balance.error||!decimal(String(balance.balance).replace(/^-/,''))||!['USD','AZN','EUR','GBP','TRY'].includes(balance.currency))throw fail(502,'Balansı yoxlamaq alınmadı.');
   if(input.action==='test')return {confirmed:true,balance:String(balance.balance),currency:balance.currency};
   const services=await send({action:'services'});if(!Array.isArray(services)||services.length>20000)throw fail(502,'Kataloq cavabı düzgün deyil.');let imported=0;
   const t=await c.connect();try{await t.query('begin');await t.query('select pg_advisory_xact_lock(714025204)');const ids=[],batch=[];
-   for(const x of services){if(!/^\d+$/.test(String(x.service))||!decimal(x.rate)||!/^\d+$/.test(String(x.min))||!/^\d+$/.test(String(x.max))||!x.name||!x.category)throw fail(502,'Xidmət məlumatı tam deyil; sinxronizasiya saxlanılmadı.');const id=String(x.service),provider={name:String(x.name).slice(0,1000),category:String(x.category).slice(0,500),type:String(x.type),min:String(x.min),max:String(x.max),refill:x.refill===true,cancel:x.cancel===true};ids.push(id);const platform=['Instagram','TikTok','YouTube','Facebook','Telegram','Twitter','Kick','SEO'].find(p=>(provider.category+' '+provider.name).toLowerCase().includes(p.toLowerCase()))||(/\bX\b/.test(provider.category)?'Twitter':'Digər');
+   for(const x of services){if(!/^\d+$/.test(String(x.service))||!decimal(x.rate)||!/^\d+$/.test(String(x.min))||!/^\d+$/.test(String(x.max))||!x.name||!x.category)throw fail(502,'Xidmət məlumatı tam deyil; sinxronizasiya saxlanılmadı.');const id=String(x.service),provider={name:String(x.name).slice(0,1000),category:String(x.category).slice(0,500),type:String(x.type),min:String(x.min),max:String(x.max),refill:x.refill===true,cancel:x.cancel===true};ids.push(id);const platform=[...platforms.filter(p=>p!=='Digər'),'SEO'].find(p=>(provider.category+' '+provider.name).toLowerCase().includes(p.toLowerCase()))||(/\bX\b/.test(provider.category)?'Twitter':'Digər');
     batch.push({id,provider,platform,rate:String(x.rate)});
    }
    if(!batch.length||new Set(ids).size!==ids.length)throw fail(502,'Kataloq boşdur və ya təkrar ID var. Mövcud xidmətlər saxlanıldı.');
@@ -83,6 +152,7 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
  if(input?.action==='toggle'){
   const s=await get(input.id);
   if(!s||typeof input.active!=='boolean')throw fail(400,'Xidməti yoxlayın.');
+  if(input.active&&labels(s).needsEdit)throw fail(400,'Müştəri üçün Azərbaycan dilində ad yazın.');
   if(input.active&&(!s.reviewed||!s.review_note.trim()||!s.available||!s.rate_unit||!s.fx||!s.sale_cents||panelBlock(s)))throw fail(400,'Əvvəlcə xidməti və qiyməti təsdiqləyin.');
   const saved=await c.query(`update ${S}panel_services set active=$2,updated_at=now()
    where id=$1 and (not $2 or (available and reviewed and provider=$3::jsonb))`,[s.id,input.active,s.provider]);
@@ -96,12 +166,22 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
    on conflict(platform,category) do update set enabled=excluded.enabled`,[platform,category,input.enabled]);
   return {saved:true};
  }
-  if(input?.action==='save'){const s=await get(input.id);if(!s)throw fail(404,'Xidmət tapılmadı.');const unit=Number(input.rateUnit),fx=String(input.fx||''),pct=String(input.markupPercent||'0'),fixed=Number(input.markupFixedCents||0);if(![1,100,1000].includes(unit)||!decimal(fx)||Number(fx)<=0||!decimal(pct)||Number(pct)>10000||!Number.isSafeInteger(fixed)||fixed<0)throw fail(400,'Qiymət vahidi və qazanc əlavəsi düzgün deyil.');const cost=panelAmount(s.rate,fx,1,1),sale=input.saleCents?Number(input.saleCents):Number((BigInt(cost)*(10000000000n+scaled(pct))+9999999999n)/10000000000n)+fixed;const next={...s,rate_unit:unit,fx,sale_cents:sale,reviewed:input.reviewed===true};const reason=panelBlock(next);if(input.active===true&&(!next.reviewed||!String(input.reviewNote||'').trim()||!sale||!s.available||reason))throw fail(400,reason||'Xidməti yoxlayıb qiyməti təsdiqləyin.');if(!Number.isSafeInteger(sale)||sale<1)throw fail(400,'Satış qiymətini qəpiklə daxil edin.');
- const presentation={recommended:input.recommended===true,sortOrder:Number(input.sortOrder||0),startTime:String(input.startTime||'').trim().slice(0,100),refillTime:String(input.refillTime||'').trim().slice(0,100)};
+  if(input?.action==='save'){const s=await get(input.id);if(!s)throw fail(404,'Xidmət tapılmadı.');const defaults=await priceDefaults(c);
+ const info=labels(s);
+ const title=String(input.title||'').trim().slice(0,500);
+ if(!title||(title===s.provider.name&&info.needsEdit))throw fail(400,'Müştəri üçün Azərbaycan dilində ad yazın.');
+ const category=String(input.category||info.category).trim().slice(0,300);
+ const customCategory=category!==info.category||s.provider.presentation?.customCategory===true;
+ const unit=Number(input.rateUnit||s.rate_unit||defaults.unit),fx=String(input.fx||s.fx||(s.currency==='USD'?defaults.usd:s.currency==='AZN'?'1':'')||''),pct=String(input.markupPercent||'0'),fixed=Number(input.markupFixedCents||0);if(![1,100,1000].includes(unit)||!decimal(fx)||Number(fx)<=0||!decimal(pct)||Number(pct)>10000||!Number.isSafeInteger(fixed)||fixed<0)throw fail(400,'Qiymət vahidi və qazanc əlavəsi düzgün deyil.');const cost=panelAmount(s.rate,fx,1,1),sale=input.saleCents?Number(input.saleCents):Number((BigInt(cost)*(10000000000n+scaled(pct))+9999999999n)/10000000000n)+fixed;const next={...s,rate_unit:unit,fx,sale_cents:sale,reviewed:input.reviewed===true};const reason=panelBlock(next);if(input.active===true&&(!next.reviewed||!String(input.reviewNote||'').trim()||!sale||!s.available||reason))throw fail(400,reason||'Xidməti yoxlayıb qiyməti təsdiqləyin.');if(!Number.isSafeInteger(sale)||sale<1)throw fail(400,'Satış qiymətini qəpiklə daxil edin.');
+ const presentation={serviceName:String(input.serviceName||title).trim().slice(0,500),publicTitle:title,customCategory,recommended:input.recommended===true,sortOrder:Number(input.sortOrder||0),startTime:String(input.startTime||'').trim().slice(0,100),refillTime:String(input.refillTime||'').trim().slice(0,100)};
  if(!Number.isSafeInteger(presentation.sortOrder)||presentation.sortOrder<0)throw fail(400,'Sıra müsbət tam ədəd olmalıdır.');
- await c.query(`update ${S}panel_services set provider=jsonb_set(provider,'{presentation}',$14::jsonb),title=$2,platform=$3,category=$4,description=$5,rate_unit=$6,fx=$7,sale_cents=$8,markup_percent=$9,markup_fixed_cents=$10,reviewed=$11,review_note=$12,active=$13,updated_at=now() where id=$1`,[s.id,String(input.title||s.title).slice(0,500),normalizePlatform(input.platform||s.platform).slice(0,80),String(input.category||s.category).trim().slice(0,300),String(input.description||'').slice(0,5000),unit,fx,sale,pct,fixed,next.reviewed,String(input.reviewNote||'').slice(0,500),input.active===true,presentation]);}
+ await c.query(`update ${S}panel_services set provider=jsonb_set(provider,'{presentation}',$14::jsonb),title=$2,platform=$3,category=$4,description=$5,rate_unit=$6,fx=$7,sale_cents=$8,markup_percent=$9,markup_fixed_cents=$10,reviewed=$11,review_note=$12,active=$13,updated_at=now() where id=$1`,[s.id,title,normalizePlatform(input.platform||info.platform).slice(0,80),customCategory?category:s.category,String(input.description||'').slice(0,5000),unit,fx,sale,pct,fixed,next.reviewed,String(input.reviewNote||'').slice(0,500),input.active===true,presentation]);}
  if(input?.action==='save')return {saved:true};
- const rows=(await c.query(`select ${fields},${enabled} as enabled from ${S}panel_services s order by id limit 20000`)).rows;
+ const categories=(await index(c)).map(({pairs,...g})=>g);
+ const pricing=await priceDefaults(c);
+ const active=(await c.query(`select count(*)::int as n from ${S}panel_services s
+  where active and available and reviewed and rate_unit is not null and fx is not null and sale_cents>0 and ${enabled}
+  and provider->>'type' in ('Default','SEO') and concat_ws(' ',provider->>'name',provider->>'category') !~* $1`,[engagement.source])).rows[0].n;
  const groups=(await c.query(`select platform,category,enabled from ${S}panel_directory order by platform,category`)).rows;
  const jobs=(await c.query(`select o.order_code,j.snapshot->>'title' title,j.state,j.external_id,j.provider_status,j.reason,j.updated_at
   from ${S}panel_jobs j join public.payment_orders o on o.id=j.order_id order by j.updated_at desc limit 100`)).rows;
@@ -112,10 +192,9 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
   where j.state='delivered' and o.payment_confirmed and o.status not in ('rejected','cancelled','expired')
   and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'`)).rows[0];
  return {configured:!!env.SMMXSERVER_API_KEY?.trim(),groups,jobs,
-  totals:{orders:totals.orders,delivered:totals.delivered,sales:Number(totals.sales),profit:Number(totals.profit)},
-  services:rows.map(s=>({...s,...display(s),costCents:s.fx?panelAmount(s.rate,s.fx,1,1):null,blockReason:panelBlock(s)}))};}
+    pricing,categories,totals:{active,orders:totals.orders,delivered:totals.delivered,sales:Number(totals.sales),profit:Number(totals.profit)}};}
  function jobState(status){return status==='Completed'?'completed':['Canceled','Cancelled','Partial'].includes(status)?'review':'tracking';}
- async function orders(user){if(!user)throw fail(401,'Hesabınıza daxil olun.');const rows=(await(await db()).query(`select j.order_id,o.order_code,j.line_index,j.state,j.external_id,j.provider_status,j.reason,j.snapshot,j.refill_state,j.cancel_state from ${S}panel_jobs j join ${S}community_order_owners u on u.order_id=j.order_id join public.payment_orders o on o.id=j.order_id where u.user_id=$1 order by j.updated_at desc limit 100`,[user])).rows;return rows.map(({snapshot,...x})=>({...x,title:snapshot.title,quantity:snapshot.panelService.quantity,refill:snapshot.panelService.refill,cancel:snapshot.panelService.cancel}));}
+ async function orders(user){if(!user)throw fail(401,'Hesabınıza daxil olun.');const rows=(await(await db()).query(`select j.order_id,o.order_code,j.line_index,j.state,j.snapshot,j.refill_state,j.cancel_state from ${S}panel_jobs j join ${S}community_order_owners u on u.order_id=j.order_id join public.payment_orders o on o.id=j.order_id where u.user_id=$1 order by j.updated_at desc limit 100`,[user])).rows;return rows.map(({snapshot,...x})=>({...x,title:snapshot.title,quantity:snapshot.panelService.quantity,refill:snapshot.panelService.refill,cancel:snapshot.panelService.cancel}));}
  async function drain(){const c=await db();if(!env.SMMXSERVER_API_KEY)return;
   // Discover only paid orders; immutable commercial terms come from checkout.
   await c.query(`insert into ${S}panel_jobs(order_id,line_index,snapshot) select o.id,(i.n-1)::int,i.item from public.payment_orders o cross join lateral jsonb_array_elements(coalesce(o.checkout_snapshot->'items',case when o.checkout_snapshot ? 'panelService' then jsonb_build_array(o.checkout_snapshot||jsonb_build_object('title',o.product_title)) else '[]'::jsonb end)) with ordinality i(item,n) where o.payment_confirmed and o.status not in('rejected','cancelled','expired') and i.item ? 'panelService' on conflict do nothing`);
@@ -139,7 +218,7 @@ export function createPanelServices({pool,security,env=process.env,transport=smm
   const c=await db();
   const [services,groups]=await Promise.all([catalog(),c.query(`select platform,enabled from ${S}panel_directory where category='' order by platform`)]);
   const disabled=groups.rows.filter(g=>!g.enabled&&['Instagram','TikTok','YouTube','Facebook','Telegram','Twitter','Kick'].includes(g.platform));
-  return {services,platforms:groups.rows.filter(g=>g.enabled).map(g=>g.platform),disabled:disabled.map(g=>g.platform)};
+  return {services:services.map(({id,needsEdit,...item})=>({...item,id:publicKey(id)})),platforms:groups.rows.filter(g=>g.enabled).map(g=>g.platform),disabled:disabled.map(g=>g.platform)};
  }
  return {admin,directory,catalog,enrich,selection,orders,operation,wake,start(){if(!timer){timer=setInterval(wake,15000);timer.unref?.();}void wake();},stop(){clearInterval(timer);return running;}};
 }

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Panel xidmətləri</title><link rel="stylesheet" href="/community-assets/panel-services-admin.css?v=panel-desk-2"></head>
+<title>Panel xidmətləri</title><link rel="stylesheet" href="/community-assets/panel-services-admin.css?v=panel-picker-3"></head>
 <body><main>
 <header><h1>Panel xidmətləri</h1><button id="refresh" class="icon" aria-label="Yenilə" title="Yenilə" disabled>
 <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
@@ -13,20 +13,35 @@
 <article>Ümumi satış<strong id="sales">—</strong></article>
 <article>Xalis qazanc<strong id="profit">—</strong></article>
 </section>
-<section><div class="bar"><h2>Platformalar</h2><button id="manage" aria-expanded="false" aria-controls="directory">Platforma və kateqoriya əlavə et</button></div>
-<div id="platforms"></div>
+<section>
+<div class="bar"><h2>Platformalar</h2><button id="manage" aria-expanded="false" aria-controls="directory">Ümumi ayarlar</button></div>
 <div id="directory" hidden>
+<form id="pricing">
+<label>1 dollar neçə manatdır?<input name="usd" inputmode="decimal" required placeholder="Məzənnə"></label>
+<label>Qiymət vahidi<select name="unit" required><option value="">Seçin</option><option value="1">1 ədəd</option><option value="100">100 ədəd</option><option value="1000">1000 ədəd</option></select></label>
+<button class="primary">Yadda saxla</button></form>
+<small>Ayrıca qiymətləndirilmiş xidmətlərin məzənnə və vahidi dəyişmir.</small>
 <form id="group">
 <label>Platforma<input name="platform" required maxlength="80" list="platformNames" placeholder="Seçin və ya yazın"></label>
 <label>Kateqoriya (istəyə görə)<input name="category" maxlength="300" list="categoryNames" placeholder="Yeni kateqoriya"></label>
-<button class="primary">Əlavə et</button></form>
-<div id="categories"></div></div></section>
-<section class="table-area"><div class="bar"><h2>Xidmətlər</h2><button id="all" aria-pressed="true">Hamısı</button>
-<input type="search" id="search" placeholder="Ad və ya ID ilə axtar" aria-label="Xidmət axtar"></div>
-<table><thead><tr><th>ID</th><th>Xidmət adı</th><th>Alış qiyməti</th><th>Satış qiyməti</th><th>Mənim qazancım</th><th>Min. say</th><th>Maks. say</th><th>Aktiv</th><th>Redaktə</th></tr></thead><tbody id="list"></tbody></table>
-<p id="empty" hidden>Xidmət tapılmadı.</p><div id="pages"></div></section>
+<button>Əlavə et</button></form>
+<div id="groupState"></div></div>
+<div id="platforms"></div>
+</section>
+<section class="picker">
+<label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input type="search" id="search" placeholder="Xidmət adı və ya ID ilə axtar" aria-label="Xidmət axtar"></label>
+<h2>Kateqoriya</h2>
+<button id="chooseCategory" class="choose" aria-controls="categoryMenu" aria-expanded="false">Kateqoriya seçin</button>
+<div id="categoryMenu" class="menu" hidden>
+<input id="categorySearch" type="search" placeholder="Kateqoriya axtar" aria-label="Kateqoriya axtar"><div id="categories"></div>
+</div>
+<h2>Xidmət</h2>
+<button id="chooseService" class="choose" disabled aria-controls="serviceMenu" aria-expanded="false">Xidmət seçin</button>
+<div id="serviceMenu" class="menu" hidden><div id="list"></div><div id="pages"></div></div>
+<div id="detail"></div></section>
 <details id="orders"><summary>Sifarişlər</summary><div id="jobs"></div></details>
 </main>
 <dialog id="editor" aria-label="Xidməti redaktə et"></dialog>
 <datalist id="platformNames"></datalist><datalist id="categoryNames"></datalist>
-<script type="module" src="/panel-services-admin.js?v=panel-desk-2"></script></body></html>
+<script type="module" src="/panel-services-admin.js?v=panel-picker-3"></script></body></html>

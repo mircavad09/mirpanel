@@ -12,6 +12,12 @@ function icon(key){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]);svg.append(path);return svg;
 }
 const logos={
+ all:'<path fill="#ffd026" d="M3 5h15v14H3zm19 0h15v14H22zM3 23h15v14H3zm19 0h15v14H22z"/>',
+ whatsapp:'<circle fill="#25d366" cx="20" cy="20" r="20"/><path fill="none" stroke="#fff" stroke-width="2.5" d="m6 34 2-7a14 14 0 1 1 5 5Z"/><path d="M14 12q-3 2-1 7 4 8 12 9 5 0 4-4l-5-3-2 3q-5-2-6-6l2-2-2-5z"/>',
+ twitch:'<rect width="40" height="40" rx="9" fill="#9146ff"/><path fill-rule="evenodd" d="M6 5h29v19l-8 8h-6l-6 5v-5H6zm6 3v17h6v5l5-5h5l4-4V8z"/><path d="M19 12h3v8h-3zm7 0h3v8h-3z"/>',
+ linkedin:'<rect width="40" height="40" rx="7" fill="#0a66c2"/><circle cx="10" cy="10" r="3"/><path d="M7 16h6v17H7zm10 0h5v2q2-3 6-3 6 0 6 8v10h-6V23q0-6-5-2v12h-6Z"/>',
+ googlemaps:'<path fill="#4285f4" d="M7 7A16 16 0 0 1 24 1L12 15Z"/><path fill="#ea4335" d="m24 1 8 5L9 25Q0 12 7 7l5 7Z"/><path fill="#fbbc04" d="M32 6 10 26l5 6 19-20Z"/><path fill="#34a853" d="M32 6q8 12-6 24l-6 10-6-10Z"/><circle cx="20" cy="15" r="6" fill="#181a1e"/>',
+ digər:'<rect width="40" height="40" rx="10" fill="#6366d9"/><circle cx="10" cy="20" r="3"/><circle cx="20" cy="20" r="3"/><circle cx="30" cy="20" r="3"/>',
  instagram:'<rect width="40" height="40" rx="12" fill="none"/><g stroke="white" stroke-width="2.6" fill="none"><rect x="6" y="6" width="28" height="28" rx="8"/><circle cx="20" cy="20" r="6.7"/></g><circle cx="28.4" cy="11.7" r="1.9"/>',
  youtube:'<rect x="1" y="7" width="38" height="26" rx="8" fill="#ff0033"/><path d="M17 14v12l10-6Z"/>',
  facebook:'<circle cx="20" cy="20" r="20" fill="#1877f2"/><path d="M23 40V24h5l1-6h-6v-3q0-4 4-4h3V6q-3-1-6-1-8 0-8 10v3h-5v6h5v16Z"/>',
@@ -22,7 +28,7 @@ const logos={
 };
 
 const refresh=$('refresh'),arrow=refresh.firstElementChild,editor=$('editor'),group=$('group');
-const platforms=['Instagram','TikTok','YouTube','Telegram','Facebook','Twitter','Kick'];
+const platforms=['TikTok','Instagram','Facebook','YouTube','Telegram','Twitter','WhatsApp','Twitch','Kick','LinkedIn','Google Maps','Digər'];
 const states={queued:'Növbədə',sending:'Göndərilir',tracking:'İcradadır',review:'Yoxlanılır',uncertain:'Dəqiqləşdirilir',completed:'Tamamlandı',delivered:'Təhvil verildi',failed:'Rədd edildi'};
 const missing='API bağlantısı qurulmayıb';
 let csrf,configured=false,rows=[],groups=[],selected='',page=0,busy=false,timer;
@@ -60,86 +66,171 @@ function profit(n,cents){
  n.textContent=cents==null?'—':money(cents);
  n.className=cents==null?'':cents<0?'loss':'gain';
 }
-function render(){
- const term=$('search').value.toLocaleLowerCase('az').trim();
- const matches=rows.filter(s=>(!selected||s.platform===selected)&&[s.id,s.title,s.platform,s.category].join(' ').toLocaleLowerCase('az').includes(term));
- const pages=Math.ceil(matches.length/50);page=Math.max(0,Math.min(page,pages-1));
- $('list').replaceChildren(...matches.slice(page*50,page*50+50).map(serviceRow));
- $('empty').hidden=matches.length!==0;
- const nav=$('pages');nav.replaceChildren();
- if(pages>1)for(const [delta,label] of [[-1,'Əvvəlki'],[1,'Növbəti']]){
-  if(page+delta<0||page+delta>=pages)continue;
-  nav.append(button(label,()=>{page+=delta;render();$('search').scrollIntoView({block:'center'});}));
- }
-}
-function serviceRow(s){
- const row=el('tr');
- function cell(label,v,cls){const td=el('td',v,cls);td.dataset.label=label;row.append(td);return td;}
- cell('ID',s.id,'id');
- const name=cell('Ad',s.title,'name');
- name.append(el('small',[s.platform==='Twitter'?'X':s.platform,s.category,s.rate_unit&&s.rate_unit+' ədəd',!s.available?'Mövcud deyil':s.blockReason?'Satışa bağlıdır':!s.reviewed?'Təsdiq gözləyir':s.enabled===false?'Bölmə bağlıdır':''].filter(Boolean).join(' · ')));
- const cost=s.costCents;
- const raw=String(s.rate).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'').replace('.',',')+' '+s.currency;
- const purchase=cell('Alış',cost==null?raw:money(cost));
- if(cost!=null&&s.currency!=='AZN')purchase.append(el('small',raw));
- cell('Satış',s.sale_cents?money(s.sale_cents):'—','sale');
- profit(cell('Qazanc'),cost!=null&&s.sale_cents?Number(s.sale_cents)-cost:null);
- cell('Min.',s.provider?.min??s.min);cell('Maks.',s.provider?.max??s.max);
- const enabled=toggle('Xidmət '+s.id,s.active,()=>{
-  if(!s.active&&(!s.reviewed||!s.sale_cents||!s.review_note))return edit(s,true);
-  void run(async()=>{await api({action:'toggle',id:s.id,active:!s.active});await load();});
- });
- enabled.disabled=!s.active&&(!s.available||!!s.blockReason);
- cell('Aktiv',null,'control').append(enabled);
- const pencil=button('',()=>edit(s),'icon edit');pencil.append(icon('edit'));pencil.setAttribute('aria-label','Redaktə et · '+s.id);
- cell('Redaktə',null,'control').append(pencil);
- return row;
-}
-function select(name){
- selected=name;page=0;$('search').value='';$('all').setAttribute('aria-pressed',String(!name));
- group.elements.platform.value=name;showGroups();render();
-}
 function groupSwitch(platform,category){
  const on=!groups.some(g=>g.platform===platform&&g.category===category&&!g.enabled);
  return toggle(category||platform,on,()=>void run(async()=>{
   await api({action:'group',platform,category,enabled:!on});await load();
  }));
 }
-function categories(platform){
- const names=[...new Set([...rows,...groups].filter(s=>s.platform===platform&&s.category).map(s=>s.category))];
- $('categoryNames').replaceChildren(...names.map(n=>el('option',n)));
- return names;
+const display=name=>name==='Twitter'?'X (Twitter)':name||'Hamısı';
+const cache='panel-picker-v1';
+let directory=[],results=null,category='',categoryPlatform='',serviceId='',current=null,term='',sequence=0,debounce;
+const pricing=$('pricing');
+const fold=s=>s.toLocaleLowerCase('az').replaceAll('ı','i');
+function remember(){
+ try{localStorage.setItem(cache,JSON.stringify({selected,category,categoryPlatform,serviceId}));}catch{}
 }
-function showCategories(){
- const platform=group.elements.platform.value.trim();
- $('categories').replaceChildren(...categories(platform).map(category=>{
-  const n=el('div',category);n.append(groupSwitch(platform,category));return n;
+function menu(type,open){
+ const button=$(type==='category'?'chooseCategory':'chooseService');
+ $(type+'Menu').hidden=!open;
+ button.setAttribute('aria-expanded',String(open));
+}
+function clearChoice(clearCategory=true){
+ sequence++;page=0;serviceId='';current=null;
+ $('list').replaceChildren();$('pages').replaceChildren();$('detail').replaceChildren();
+ if(clearCategory){category=categoryPlatform='';$('chooseCategory').textContent='Kateqoriya seçin';}
+ $('chooseService').disabled=!category;$('chooseService').textContent='Xidmət seçin';
+ menu('service',false);menu('category',false);remember();
+}
+function drawCategories(){
+ const query=fold($('categorySearch').value.trim());
+ const visible=(results||directory).filter(g=>(!selected||selected===g.platform)&&fold(g.category).includes(query));
+ const list=$('categories');
+ list.replaceChildren(...visible.map(g=>{
+  const n=button('',()=>{
+   clearChoice();category=g.category;categoryPlatform=g.platform;remember();
+   $('chooseCategory').textContent=g.category;$('chooseService').disabled=false;$('chooseService').focus();
+  });
+  n.append(el('span',g.category),el('small',g.count));return n;
  }));
+ if(!visible.length)list.append(el('p','Kateqoriya tapılmadı.'));
+}
+function selectPlatform(name){
+ selected=name;term='';results=null;$('search').value='';group.elements.platform.value=name;
+ clearChoice();showGroups();
 }
 function showGroups(){
- const names=[...new Set([...platforms,...rows.map(s=>s.platform),...groups.map(g=>g.platform)])];
+ const names=[...new Set([...platforms,...directory.map(g=>g.platform),...groups.map(g=>g.platform)])];
  $('platformNames').replaceChildren(...names.map(n=>el('option',n)));
- const counts=new Map();
- for(const s of rows)counts.set(s.platform,(counts.get(s.platform)||0)+1);
- $('platforms').replaceChildren(...names.map(name=>{
+ $('platforms').replaceChildren(...['',...names].map(name=>{
   const card=el('div',null,'platform'),logo=el('span',null,'logo');
-  const key=platforms.includes(name)?(name==='Twitter'?'x':name.toLowerCase()):'other';
+  const key=!name?'all':name==='Twitter'?'x':name.toLowerCase().replace(' ','');
   logo.dataset.brand=key;
-  if(key==='other')logo.append(icon('active'));
+  if(!Object.hasOwn(logos,key))logo.append(icon('active'));
   else logo.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true">'+logos[key]+'</svg>';
-  const b=button('',()=>select(name));b.setAttribute('aria-pressed',String(selected===name));
-  b.append(logo,el('b',name==='Twitter'?'X':name),el('small',(counts.get(name)||0)+' xidmət'));
-  card.append(b,groupSwitch(name,''));return card;
+  const b=button('',()=>selectPlatform(name));b.setAttribute('aria-pressed',String(selected===name));
+  const count=directory.filter(g=>!name||g.platform===name).reduce((n,g)=>n+g.count,0);
+  b.append(logo,el('b',display(name)),el('small',count));card.append(b);
+  if(name)card.append(groupSwitch(name,''));
+  return card;
  }));
  showCategories();
 }
+function categories(platform){
+ const names=new Set([...directory,...groups].filter(g=>g.platform===platform&&g.category).map(g=>g.category));
+ $('categoryNames').replaceChildren(...Array.from(names,n=>el('option',n)));
+}
+function showCategories(){
+ const p=group.elements.platform.value.trim(),c=group.elements.category.value.trim();
+ categories(p);
+ const state=$('groupState');state.replaceChildren();
+ if(c&&groups.some(g=>g.platform===p&&g.category===c))state.append(el('span',c),groupSwitch(p,c));
+}
+group.elements.category.oninput=showCategories;
+pricing.onsubmit=e=>{
+ e.preventDefault();
+ void run(async()=>{
+  await api({action:'pricing',unit:Number(pricing.elements.unit.value),usd:pricing.elements.usd.value.trim().replace(',','.')});
+  await load();feedback('Saxlanıldı.');
+ });
+};
+function costLabel(s){
+ return s.costCents!=null?money(s.costCents):Number(s.rate).toString().replace('.',',')+' '+s.currency;
+}
+function controls(s){
+ const pencil=button('',()=>edit(s),'icon edit');pencil.append(icon('edit'));pencil.setAttribute('aria-label','Redaktə et · '+s.id);
+ const on=toggle('Xidmət '+s.id,s.active,()=>{
+  if(!s.active&&(s.blockReason||s.needsEdit||!s.reviewed||!s.sale_cents||!s.review_note))return edit(s,true);
+  void run(async()=>{
+   await api({action:'toggle',id:s.id,active:!s.active});await load();
+   if(!$('serviceMenu').hidden)await variants();
+  });
+ });
+ return [on,pencil];
+}
+function detail(s){
+ current=s;serviceId=s.id;remember();
+ $('chooseService').textContent=s.id+' · '+s.serviceName;
+ const box=$('detail'),title=el('div',null,'bar');
+ title.append(el('b',s.title),...controls(s));box.replaceChildren(title);
+ const values=el('div',null,'numbers');
+ for(const [label,text] of [['Alış',costLabel(s)],['Satış',s.sale_cents?money(s.sale_cents):'—'],['Qazanc',null],['Minimum',s.provider.min],['Maksimum',s.provider.max]]){
+  const stat=el('div'),value=el('b',text);
+  if(!text)profit(value,s.costCents!=null&&s.sale_cents?Number(s.sale_cents)-s.costCents:null);
+  stat.append(el('small',label),value);values.append(stat);
+ }
+ box.append(values);
+ const reason=s.blockReason||(s.needsEdit?'Müştəri üçün adı Azərbaycan dilində yazın.':!s.reviewed?'Qiyməti və satışa uyğunluğu redaktədə təsdiqləyin.':s.enabled===false?'Platforma və ya kateqoriya söndürülüb.':'');
+ if(reason)box.append(el('p',reason,'warning'));
+ if(s.description)box.append(el('p',s.description));
+}
+function variant(s){
+ const row=el('div',null,'variant');
+ const b=button('',()=>{detail(s);menu('service',false);},'select-service');
+ const name=el('span',s.serviceName);
+ if(s.needsEdit)name.append(el('small','Adı redaktə edin','warning'));
+ b.append(el('small',s.id),name,el('b',costLabel(s)));
+ row.append(b,...controls(s));return row;
+}
+async function variants(){
+ const token=++sequence,list=$('list');$('pages').replaceChildren();
+ list.replaceChildren(el('p','Yüklənir…'));
+ try{
+  const data=await api({action:'browse',platform:categoryPlatform,category,term,offset:50*page});
+  if(token!==sequence)return;
+  rows=data.services;list.replaceChildren(...rows.map(variant));
+  if(!rows.length)list.append(el('p','Xidmət tapılmadı.'));
+  list.scrollTop=0;
+  for(const [step,label] of [[-1,'Əvvəlki'],[1,'Növbəti']]){
+   if(page+step>=0&&(page+step)*50<data.total)$('pages').append(button(label,()=>{page+=step;void variants();}));
+  }
+ }catch{if(token===sequence)list.replaceChildren(el('p','Xidmətlər yüklənmədi. Yenidən cəhd edin.'));}
+}
+$('chooseCategory').onclick=()=>{
+ const open=$('categoryMenu').hidden;menu('service',false);menu('category',open);
+ if(open){$('categorySearch').value='';drawCategories();$('categorySearch').focus();}
+};
+$('categorySearch').oninput=drawCategories;
+$('chooseService').onclick=()=>{
+ const open=$('serviceMenu').hidden;menu('category',false);menu('service',open);
+ if(open)void variants();
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu('category',false);menu('service',false);}});
+$('search').oninput=()=>{
+ term=$('search').value.trim();clearTimeout(debounce);page=0;results=null;
+ const token=++sequence;
+ if(category){
+  menu('service',true);menu('category',false);
+  $('list').replaceChildren();$('pages').replaceChildren();
+  debounce=setTimeout(()=>{if(token===sequence)void variants();},240);return;
+ }
+ menu('category',true);$('categorySearch').value='';
+ if(!term)return drawCategories();
+ $('categories').replaceChildren(el('p','Axtarılır…'));
+ debounce=setTimeout(async()=>{
+  if(token!==sequence)return;
+  try{
+   const data=await api({action:'find',term});
+   if(token!==sequence)return;
+   results=data.categories;drawCategories();
+  }catch{if(token===sequence)feedback('Axtarış alınmadı.');}
+ },260);
+};
 $('manage').onclick=()=>{
  $('directory').hidden=!$('directory').hidden;
  $('manage').setAttribute('aria-expanded',String(!$('directory').hidden));
  if(!$('directory').hidden)group.elements.platform.focus();
 };
-$('all').onclick=()=>select('');
-$('search').oninput=()=>{page=0;render();};
 group.elements.platform.oninput=showCategories;
 group.onsubmit=e=>{
  e.preventDefault();
@@ -151,13 +242,16 @@ group.onsubmit=e=>{
 function edit(s,activate=false){
  const form=el('form'),fields=el('fieldset'),head=el('header'),notice=el('p');
  notice.id='editStatus';notice.setAttribute('role','alert');
- head.append(el('h2','Xidməti redaktə et · '+s.id),button('Bağla',()=>editor.close()));
+ head.append(el('h2','Xidməti redaktə et · '+s.id),el('small',s.currency));
  form.append(head,fields,notice);categories(s.platform);
+ const advanced=el('details',null,'wide'),extra=el('div',null,'extra');
+ advanced.append(el('summary','Əlavə ayarlar'),extra);
+ extra.append(el('small','Orijinal: '+s.provider.name,'wide'));
  const prices=el('output');prices.className='wide';
  const amount=c=>c==null?'':(Number(c)/100).toFixed(2).replace('.',',');
  for(const [key,label,value] of [
-  ['title','Xidmət adı',s.title],['sortOrder','Sıra',s.sortOrder],['platform','Platforma',s.platform],['category','Kateqoriya',s.category],
-  ['description','Təsvir',s.description],['startTime','Başlama müddəti',s.startTime],['refillTime','Bərpa müddəti',s.refillTime],
+  ['serviceName','Xidmət adı',s.serviceName],['title','Müştəriyə görünəcək ad',s.needsEdit?'':s.title],['sortOrder','Sıra',s.sortOrder],['platform','Platforma',s.platform],['category','Kateqoriya',s.category],
+  ['description','Azərbaycan dilində təsvir',s.description],['startTime','Başlama müddəti',s.startTime],['refillTime','Bərpa müddəti',s.refillTime],
   ['rateUnit','Qiymət neçə ədəd üçündür?',s.rate_unit],['fx','1 '+s.currency+' neçə manatdır?',s.fx||(s.currency==='AZN'?1:'')],
   ['markupPercent','Qazanc əlavəsi (%)',s.markup_percent||0],['markupFixed','Sabit əlavə (₼)',amount(s.markup_fixed_cents||0)],
   ['sale','Satış qiyməti (₼)',amount(s.sale_cents)],['reviewNote','Qiyməti yoxladığınız mənbə',s.review_note]
@@ -171,22 +265,27 @@ function edit(s,activate=false){
   i.name=key;i.value=value??'';
   if(key==='platform'||key==='category')i.setAttribute('list',key+'Names');
   if(key==='platform')i.oninput=()=>categories(i.value.trim());
-  l.append(i);fields.append(l);
+  l.append(i);
+  (['fx','rateUnit','markupPercent','markupFixed','sortOrder'].includes(key)?extra:fields).append(l);
+  if(i.required&&!i.value&&extra.contains(i))advanced.open=true;
  }
- fields.append(prices);
+ fields.append(prices,el('small','Minimum say: '+s.provider.min),el('small','Maksimum say: '+s.provider.max));
  for(const [key,label,checked] of [['recommended','Tövsiyə olunur',s.recommended],['active','Satış aktivdir',s.active||activate],['reviewed','Xidmətin qanuni marketinq məqsədini, vahidini və qiymətini yoxladım',s.reviewed]]){
   const l=el('label',label,'check'),i=el('input');i.type='checkbox';i.name=key;i.checked=checked;
   if(key==='active'&&(s.blockReason||!s.available)){i.disabled=true;i.checked=false;}
   l.prepend(i);fields.append(l);
  }
- if(s.blockReason||!s.available)fields.append(el('p',!s.available?'Bu xidmət hazırda mövcud deyil.':'Bu xidmət satışa açıla bilməz.','wide'));
- fields.append(el('button','Yadda saxla','primary wide'));
+ if(s.blockReason||s.needsEdit)fields.append(el('p',s.blockReason||'Orijinal adı yoxlayıb müştəri üçün Azərbaycan dilində ad yazın.','warning wide'));
+ fields.append(advanced);
+ form.addEventListener('invalid',e=>{if(extra.contains(e.target))advanced.open=true;},true);
+ fields.append(button('Ləğv et',()=>editor.close()),el('button','Yadda saxla','primary'));
  const value=k=>form.elements[k].value.trim().replace(',','.');
  const cents=k=>Math.round(Number(value(k))*100);
  function preview(){
   const cost=Math.ceil(Number(s.rate)*Number(value('fx'))*100-1e-8);
   const sale=value('sale')?cents('sale'):Math.ceil(cost*(1+Number(value('markupPercent'))/100)-1e-8)+cents('markupFixed');
-  prices.textContent=Number(value('fx'))>0&&Number.isFinite(sale)?'Alış '+money(cost)+' · Satış '+money(sale)+' · Qazanc '+money(sale-cost):'Alış: '+Number(s.rate)+' '+s.currency;
+  prices.className='wide '+(sale<cost?'loss':'gain');
+  prices.textContent=Number(value('fx'))>0&&Number.isFinite(sale)?'Alış '+money(cost)+' · Satış '+money(sale)+(sale<cost?' · Zərər ':' · Mənim qazancım ')+money(Math.abs(sale-cost)):'Alış: '+Number(s.rate)+' '+s.currency;
  }
  form.oninput=e=>{if(['markupPercent','markupFixed'].includes(e.target.name))form.elements.sale.value='';preview();};
  form.onsubmit=e=>{
@@ -195,25 +294,40 @@ function edit(s,activate=false){
   const input={action:'save',id:s.id,...Object.fromEntries(new FormData(form)),fx:value('fx'),markupPercent:value('markupPercent'),
    saleCents:value('sale')?cents('sale'):null,markupFixedCents:cents('markupFixed'),
    recommended:form.elements.recommended.checked,reviewed:form.elements.reviewed.checked,active:form.elements.active.checked};
-  void run(async()=>{await api(input);editor.close();await load();feedback('Saxlanıldı.');});
+  void run(async()=>{await api(input);editor.close();menu('service',false);serviceId=s.id;await load();feedback('Saxlanıldı.');});
  };
  editor.replaceChildren(form);editor.showModal();preview();
 }
 editor.onclose=()=>{editor.replaceChildren();showCategories();};
 async function load(){
  const d=await api();
- const normalize=s=>/^(x|x \(twitter\)|twitter)$/i.test(s.platform)?{...s,platform:'Twitter'}:s;
- rows=d.services.map(normalize);groups=d.groups.map(normalize);configured=d.configured;
+ groups=d.groups;configured=d.configured;directory=d.categories;results=null;
+ pricing.elements.usd.value=d.pricing.usd?Number(d.pricing.usd):'';
+ pricing.elements.unit.value=d.pricing.unit||'';
+ $('active').textContent=d.totals.active;
  $('count').textContent=d.totals.orders;
- $('active').textContent=rows.filter(s=>s.active&&s.available&&s.reviewed&&s.enabled!==false&&!s.blockReason&&s.sale_cents&&s.fx&&s.rate_unit).length;
  $('sales').textContent=money(d.totals.sales);profit($('profit'),d.totals.profit);
  $('jobs').replaceChildren(...d.jobs.map(j=>{
   const row=el('div');row.append(el('b','№ '+j.order_code),el('span',j.title),el('small',states[j.state]||'Yoxlanılır'));
   return row;
  }));
  if(!d.jobs.length)$('jobs').append(el('p','Panel sifarişi yoxdur.'));
- showGroups();render();
+ if(serviceId){
+  const s=await api({action:'lookup',id:serviceId});
+  if(s){
+   if(selected)selected=s.platform;
+   categoryPlatform=s.platform;category=s.category;detail(s);
+  }else clearChoice();
+ }
+ if(category&&!directory.some(g=>g.platform===categoryPlatform&&g.category===category))clearChoice();
+ $('chooseCategory').textContent=category||'Kateqoriya seçin';
+ $('chooseService').disabled=!category;
+ showGroups();
 }
+try{
+ const saved=JSON.parse(localStorage.getItem(cache)||'{}');
+ selected=saved.selected||'';category=saved.category||'';categoryPlatform=saved.categoryPlatform||'';serviceId=saved.serviceId||'';
+}catch{}
 function connection(data){
  const node=$('connection');
  node.textContent=data?'Aktiv':configured?'Bağlantı alınmadı':missing;
