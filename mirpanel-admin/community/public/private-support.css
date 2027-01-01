@@ -364,9 +364,8 @@
  .ps-overview-label{display:none}
 }
 /* CX-1: "E-poçtla xəbər ver" stands at the right end of the same line. */
-.ps-chat-overview.is-mail-only:has(>.ps-mail[hidden]){display:none}
+.ps-chat-overview.is-mail-only:empty{display:none}
 .ps-mail{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
-.ps-mail[hidden]{display:none}
 .ps-mail .ps-mail-tell{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:34px;margin:0;padding:6px 13px;border:1px solid #6e581f;border-radius:10px;background:#1c1a13;color:#f0ca61;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none}
 .ps-mail .ps-mail-tell:hover{background:#28230f}
 .ps-mail .ps-mail-tell:disabled{opacity:.6;cursor:default}

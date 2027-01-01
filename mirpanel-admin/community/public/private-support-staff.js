@@ -525,10 +525,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   }}
  }
  // "E-poçtla xəbər ver": the server says what may be shown; the page only remembers a press that is under way.
- const mailPress=new Map();let mailSlot=null;
+ const mailPress=new Map();let mailSlot=null,mailRow=null;
  const mailTime=at=>new Date(at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'});
  function paintReplyMail(){
-  const slot=mailSlot;if(!slot?.isConnected||slot.dataset.threadId!==selected||!thread)return;
+  const slot=mailSlot,row=mailRow;if(!row?.isConnected||slot.dataset.threadId!==selected||!thread)return;
   const id=selected,press=mailPress.get(id),online=thread.customerPresence?.online||data.threads?.find(t=>t.id===id)?.online,stored=thread.replyMail?.state;
   let state=press?.busy||stored==='sending'?'sending':stored;
   if(['ready','failed','sending'].includes(state)&&!press?.busy&&(online||thread.provisional))state=undefined;
@@ -537,8 +537,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    text={sent:'E-poçt göndərildi · '+(stored==='sent'?mailTime(thread.replyMail.at):''),blocked,uncertain:'E-poçtun getdiyi dəqiq deyil',failed:'Göndərilmədi, yenidən basın'}[state]||'',
    key=[state,text].join('|');
   if(slot.dataset.view===key)return;
-  const focused=slot.contains(document.activeElement);slot.dataset.view=key;slot.dataset.state=state||'';slot.replaceChildren();slot.hidden=!state;
-  slot.parentNode.classList.toggle('has-mail-note',['failed','blocked','uncertain'].includes(state));
+  const focused=slot.contains(document.activeElement);slot.dataset.view=key;slot.dataset.state=state||'';slot.replaceChildren();if(!state)slot.remove();else if(slot.parentNode!==row)row.append(slot);
+  row.classList.toggle('has-mail-note',['failed','blocked','uncertain'].includes(state));
   if(!state)return;
   const button=['ready','failed','sending'].includes(state);
   if(text){const note=el('span',null,'ps-mail-note');if(!button)note.append(smallIcon(state==='sent'?'m5 12.5 4.5 4.5L19 7.5':'M12 8v5m0 3h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18'));note.append(el('span',text));note.title=text;
@@ -665,7 +665,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   }
   title.append(first,tools);append(title);
   const viewerWarning=el('div',null,'ps-viewer-warning');viewerWarning.hidden=true;append(viewerWarning);paintViewers();
-  const mail=el('div',null,'ps-mail');mail.dataset.threadId=id;mail.setAttribute('aria-live','polite');mail.hidden=true;mailSlot=mail;
+  const mail=el('div',null,'ps-mail');mail.dataset.threadId=id;mail.setAttribute('aria-live','polite');mailSlot=mail;
   if(canOrders||thread.overview){
    const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,registeredAt}=thread.overview||{};
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
@@ -675,8 +675,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const orders=btn('',()=>showOrders(id,orders));orders.className='ps-orders-open';
    orders.setAttribute('aria-label',orderCount==null?'Sifarişləri aç':orderCount+' sifariş');orders.append(smallIcon('M5 8h14v13H5zM9 8V6a3 3 0 0 1 6 0v2'),el('b',orderCount??'—'),el('span','sifariş','ps-overview-label'));
    const customer=el('span');customer.append(smallIcon('M4 6h16v15H4zM8 3v5m8-5v5M4 11h16'),el('b',age===null?'—':age>=30?Math.floor(age/30)+' ay':age+' gün'),el('span','müştəri','ps-overview-label'));
-   summary.append(wallet,orders,customer);summary.append(mail);append(summary);
-  }else if(thread.customerId){const summary=el('div',null,'ps-chat-overview is-mail-only');summary.append(mail);append(summary);}
+   summary.append(wallet,orders,customer);mailRow=summary;append(summary);
+  }else if(thread.customerId){const summary=el('div',null,'ps-chat-overview is-mail-only');mailRow=summary;append(summary);}
   paintReplyMail();
   if(admin)append(status);
   if(menuFocused)title.querySelector('.ps-more summary')?.focus({preventScroll:true});
