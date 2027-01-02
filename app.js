@@ -327,7 +327,7 @@ const DATA = {
       "seoRelatedKeywords": " HBO Max Azərbaycan, HBO Max hesab qiyməti",
       "seoKeywords": "HBO Max almaq, HBO Max Azərbaycan, HBO Max hesab qiyməti",
       "seoContent": "HBO Max film və serial izləmək üçün hesab təklifidir. Sifariş üçün mövcud müddəti, qiyməti və paket şərtlərini birlikdə yoxlayın.",
-      "seoUpdatedAt": "2026-12-22T12:15:27.735Z",
+      "seoUpdatedAt": "2027-01-02T06:40:05.483Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "HBO Max almaq | Qiymət və paketlər — MirPanel",
@@ -385,7 +385,7 @@ const DATA = {
           "bestValue": true,
           "stockIdentityId": null,
           "pricingId": "9862f006-0b4b-4c63-97ef-eda5829158da",
-          "label": "1 ay",
+          "label": "1 ay (Ortaq Hesab)",
           "months": 25,
           "price": 3.99,
           "regularPrice": 13
